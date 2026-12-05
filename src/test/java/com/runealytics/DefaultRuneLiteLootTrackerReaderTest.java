@@ -109,6 +109,55 @@ public class DefaultRuneLiteLootTrackerReaderTest
         assertTrue(reader.readForAccount("ghost", Collections.singletonList(file)).isEmpty());
     }
 
+    @Test
+    public void readForAccount_ignoresLeaguesAndBetaProfilesWithSameDisplayName() throws Exception
+    {
+        // RuneLite gives each world type its own rsprofile key, all sharing
+        // the display name. Only the STANDARD profile is the main account.
+        File file = propsFile("p.properties", map(
+                "rsprofile.rsprofile.MAIN.displayName", "Zezima",
+                "rsprofile.rsprofile.MAIN.type", "STANDARD",
+                "rsprofile.rsprofile.LEAGUE.displayName", "Zezima",
+                "rsprofile.rsprofile.LEAGUE.type", "SEASONAL",
+                "rsprofile.rsprofile.BETA.displayName", "Zezima",
+                "rsprofile.rsprofile.BETA.type", "BETA",
+                "loottracker.rsprofile.MAIN.drops_NPC_The Whisperer",
+                loot("NPC", "The Whisperer", 42, "995,4188"),
+                "loottracker.rsprofile.LEAGUE.drops_NPC_The Whisperer",
+                loot("NPC", "The Whisperer", 59, "995,6065,1079,14"),
+                "loottracker.rsprofile.BETA.drops_NPC_Goblin",
+                loot("NPC", "Goblin", 9, "526,9")));
+
+        Map<String, DefaultRuneLiteLootTrackerReader.SourceTotals> result =
+                reader.readForAccount("zezima", Collections.singletonList(file));
+
+        assertFalse(result.containsKey("Goblin"));
+        DefaultRuneLiteLootTrackerReader.SourceTotals whisperer = result.get("The Whisperer");
+        assertEquals(42, whisperer.killCount);
+        assertEquals(Long.valueOf(4188), whisperer.items.get(995));
+        assertFalse(whisperer.items.containsKey(1079));
+    }
+
+    @Test
+    public void readForAccount_untypedProfileTreatedAsStandard() throws Exception
+    {
+        File file = propsFile("p.properties", map(
+                "rsprofile.rsprofile.KEY1.displayName", "Zezima",
+                "loottracker.rsprofile.KEY1.drops_NPC_Goblin", loot("NPC", "Goblin", 1, "526,1")));
+
+        assertTrue(reader.readForAccount("zezima", Collections.singletonList(file)).containsKey("Goblin"));
+    }
+
+    @Test
+    public void canImportHistorical_falseWhenOnlyNonStandardProfiles() throws Exception
+    {
+        File file = propsFile("p.properties", map(
+                "rsprofile.rsprofile.LEAGUE.displayName", "Zezima",
+                "rsprofile.rsprofile.LEAGUE.type", "SEASONAL"));
+
+        assertFalse(reader.canImportHistorical(Collections.singletonList(file)));
+    }
+
     // ── merge / max semantics ─────────────────────────────────────────────────
 
     @Test

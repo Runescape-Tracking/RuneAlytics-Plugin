@@ -2808,24 +2808,9 @@ public class LootTrackerManager
      */
     private java.util.Map<String, String> profileKeyDisplayNames(java.util.Properties props)
     {
-        java.util.Map<String, String> map = new java.util.HashMap<>();
-        if (props == null) return map;
-
-        final String prefix = "rsprofile.rsprofile.";
-        final String suffix = ".displayName";
-
-        for (String key : props.stringPropertyNames())
-        {
-            if (!key.startsWith(prefix) || !key.endsWith(suffix)) continue;
-
-            String rsKey = key.substring(prefix.length(), key.length() - suffix.length());
-            if (rsKey.isEmpty() || rsKey.contains(".")) continue; // guard nested keys
-
-            String normalized =
-                    CurrentPlayerIdentityService.normalizeUsername(props.getProperty(key));
-            if (normalized != null) map.put(rsKey, normalized);
-        }
-        return map;
+        // STANDARD profiles only: Leagues / beta / DMM profiles share the
+        // display name and must not be imported as main-account loot.
+        return DefaultRuneLiteLootTrackerReader.standardProfileKeyToAccount(props);
     }
 
     public String importFromRuneLiteLootTracker(String username)

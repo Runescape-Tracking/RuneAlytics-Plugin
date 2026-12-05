@@ -40,6 +40,15 @@ import java.util.*;
  *       entries — every other account's loot is ignored.</li>
  * </ol>
  *
+ * <h2>Profile types (Leagues / Beta / DMM)</h2>
+ * <p>RuneLite creates a <em>separate</em> RS-profile key for each world type
+ * an account plays on — {@code STANDARD}, {@code SEASONAL} (Leagues),
+ * {@code BETA}, {@code DEADMAN}, {@code TOURNAMENT}, ... — and every one of
+ * them carries the <em>same</em> display name. Matching on display name alone
+ * therefore pulls a player's Leagues (or beta-world) loot into their main
+ * account. Only {@code STANDARD} profiles are read; a profile with no recorded
+ * {@code .type} is treated as {@code STANDARD} (RuneLite's default).</p>
+ *
  * <p>When the current account has no identifiable RS-profile key (e.g. RuneLite
  * never recorded a display name for it), nothing is imported and the caller
  * should show the "history could not be matched" warning. Forward-sync via live
@@ -61,6 +70,10 @@ public class DefaultRuneLiteLootTrackerReader
     /** Account-name mapping: {@code rsprofile.rsprofile.<KEY>.displayName}. */
     private static final String RSPROFILE_KEY_PREFIX = "rsprofile.rsprofile.";
     private static final String DISPLAY_NAME_SUFFIX  = ".displayName";
+    /** RS-profile type: {@code rsprofile.rsprofile.<KEY>.type} (e.g. STANDARD, SEASONAL). */
+    private static final String TYPE_SUFFIX          = ".type";
+    /** The only RS-profile type whose loot belongs to the real (main-game) account. */
+    static final String STANDARD_PROFILE_TYPE        = "STANDARD";
 
     private final RuneLiteTrackerFileCache fileCache = new RuneLiteTrackerFileCache();
 
@@ -191,6 +204,18 @@ public class DefaultRuneLiteLootTrackerReader
      */
     private Map<String, String> readProfileKeyToAccount(Properties props)
     {
+        return standardProfileKeyToAccount(props);
+    }
+
+    /**
+     * Builds {@code <RSPROFILE_KEY> → normalizedDisplayName} for the
+     * {@link #STANDARD_PROFILE_TYPE STANDARD} RS profiles in {@code props}.
+     * Leagues, beta, deadman, tournament etc. profiles reuse the same display
+     * name under a different key and are excluded, so their loot is never
+     * attributed to the main account.
+     */
+    static Map<String, String> standardProfileKeyToAccount(Properties props)
+    {
         if (props == null) return Collections.emptyMap();
 
         Map<String, String> map = new HashMap<>();
@@ -203,11 +228,21 @@ public class DefaultRuneLiteLootTrackerReader
                     key.length() - DISPLAY_NAME_SUFFIX.length());
             if (rsKey.isEmpty() || rsKey.contains(".")) continue; // guard nested keys
 
+            if (!isStandardProfile(props, rsKey)) continue; // Leagues / beta / DMM ...
+
             String name = props.getProperty(key);
             String normalized = CurrentPlayerIdentityService.normalizeUsername(name);
             if (normalized != null) map.put(rsKey, normalized);
         }
         return map;
+    }
+
+    /** {@code true} when the RS profile {@code rsKey} is a STANDARD (or untyped) profile. */
+    private static boolean isStandardProfile(Properties props, String rsKey)
+    {
+        String type = props.getProperty(RSPROFILE_KEY_PREFIX + rsKey + TYPE_SUFFIX);
+        return type == null || type.trim().isEmpty()
+                || STANDARD_PROFILE_TYPE.equalsIgnoreCase(type.trim());
     }
 
     /**
