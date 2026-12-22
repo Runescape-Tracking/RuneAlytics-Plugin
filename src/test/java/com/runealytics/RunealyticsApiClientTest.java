@@ -227,7 +227,7 @@ public class RunealyticsApiClientTest
 
         client.sendHeartbeat(null, Arrays.asList("Friend1", "", null), Collections.emptyList(),
                 PrivacySetting.PRIVATE, null, null, PrivacySetting.PUBLIC,
-                Collections.singletonMap("attack", 5));
+                Collections.singletonMap("attack", 5), 12);
 
         RecordedRequest req = awaitRequest();
         JsonObject sent = new Gson().fromJson(req.getBody().readUtf8(), JsonObject.class);
@@ -235,6 +235,7 @@ public class RunealyticsApiClientTest
         // toJsonArray skips null/empty entries → only "Friend1" remains
         assertEquals(1, sent.getAsJsonArray("friends").size());
         assertEquals(5, sent.getAsJsonObject("xp_preview").get("attack").getAsInt());
+        assertEquals(12, sent.get("membership_days").getAsInt());
 
         // The response callback caches visible players onto shared state.
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
@@ -244,6 +245,17 @@ public class RunealyticsApiClientTest
         }
         assertEquals(1, state.getVisibleMapPlayers().size());
         assertEquals("Ally", state.getVisibleMapPlayers().get(0).getUsername());
+    }
+
+    @Test
+    public void sendHeartbeat_omitsMembershipUntilItIsKnown() throws Exception
+    {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
+        client.sendHeartbeat(null, Collections.emptyList(), Collections.emptyList(),
+                PrivacySetting.PUBLIC, null, null, PrivacySetting.PUBLIC, null, null);
+
+        JsonObject sent = new Gson().fromJson(awaitRequest().getBody().readUtf8(), JsonObject.class);
+        assertFalse(sent.has("membership_days"));
     }
 
     // ── privacy sync result (drives the Applying… / Hidden / failed states) ──

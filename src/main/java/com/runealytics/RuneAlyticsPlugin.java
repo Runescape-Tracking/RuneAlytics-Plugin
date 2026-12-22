@@ -17,6 +17,7 @@ import net.runelite.api.widgets.Widget;
 import java.util.EnumSet;
 import net.runelite.client.RuneLite;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.NpcLootReceived;
@@ -442,6 +443,10 @@ public class RuneAlyticsPlugin extends Plugin
 
     /** Plugin-local game tick counter; incremented every {@link #onGameTick}. */
     private long gameTickCount = 0;
+    /** {@link #gameTickCount} at the last login, hop or reconnect; the client's variables start over there. */
+    private long varsResetTick = 0;
+    /** Ticks (~30 s) after which the membership variable is trusted: it reads 0 until the server sends it. */
+    private static final int MEMBERSHIP_SETTLE_TICKS = 50;
 
     /**
      * NPC index → wall-clock time a zero-loot kill was flushed for it. Under
@@ -1793,6 +1798,11 @@ public class RuneAlyticsPlugin extends Plugin
         // ── Death recovery guard: reset on logout/hop ─────────────────────────
         deathRecoveryGuard.onGameStateChanged(event);
 
+        if (gs == GameState.LOGIN_SCREEN || gs == GameState.HOPPING || gs == GameState.CONNECTION_LOST)
+        {
+            varsResetTick = gameTickCount;
+        }
+
         if (gs == GameState.LOGIN_SCREEN)
         {
             // Forget the account for progress capture and flush what it captured.
@@ -2154,6 +2164,10 @@ public class RuneAlyticsPlugin extends Plugin
             // Non-authoritative preview of the in-progress 30s XP batch window.
             final Map<String, Integer> xpPreview = xpTrackerManager.peekPendingGains();
 
+            // Whole days of membership left (0 = free-to-play); null until the value has settled.
+            final Integer membershipDays = gameTickCount - varsResetTick >= MEMBERSHIP_SETTLE_TICKS
+                    ? client.getVarpValue(VarPlayerID.ACCOUNT_CREDIT) : null;
+
             // Capture clan state if player is in a clan and data is dirty.
             final ClanInfo clan = clanManager.getCurrentClan();
             final boolean clanDataDirty = clanManager.hasDirtyData();
@@ -2171,7 +2185,7 @@ public class RuneAlyticsPlugin extends Plugin
 
                 // Send the standard heartbeat.
                 apiClient.sendHeartbeat(location, friends, ignores, visibility,
-                        equipment, inventory, gearVisibility, xpPreview);
+                        equipment, inventory, gearVisibility, xpPreview, membershipDays);
             });
         });
     }

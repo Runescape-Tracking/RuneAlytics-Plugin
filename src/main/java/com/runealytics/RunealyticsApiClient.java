@@ -370,11 +370,12 @@ public class RunealyticsApiClient
      *                      {@link XpTrackerManager#peekPendingGains()}; may be empty/null.
      *                      The authoritative totals come from {@link #syncXpBatch}; the
      *                      server must not add these values to a player's XP totals.
+     * @param membershipDays whole days of membership left (0 = free-to-play); omitted when {@code null}
      */
     public void sendHeartbeat(PlayerLocationSnapshot location, List<String> friends,
                               List<String> ignores, PrivacySetting visibility,
                               JsonArray equipment, JsonArray inventory, PrivacySetting gearVisibility,
-                              Map<String, Integer> xpPreview)
+                              Map<String, Integer> xpPreview, Integer membershipDays)
     {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
@@ -411,6 +412,8 @@ public class RunealyticsApiClient
         }
 
         payload.addProperty("timestamp",       System.currentTimeMillis() / 1000);
+
+        if (membershipDays != null) payload.addProperty("membership_days", membershipDays);
 
         // Location is optional; omitted when unavailable.
         if (location != null)
