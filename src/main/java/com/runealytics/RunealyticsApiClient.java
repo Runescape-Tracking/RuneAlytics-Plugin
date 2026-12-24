@@ -552,130 +552,51 @@ public class RunealyticsApiClient {
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Sends clan information to {@code /plugin/clan} endpoint.
-     * Includes clan name, tag, player rank, and member count.
-     * Full member list is sent separately via {@link #syncClanMembers}.
+     * Sends the full clan roster to {@code /plugin/clan/members}, then the player's own rank to
+     * {@code /plugin/clan}. Blocking: call from the executor.
      *
-     * <p>Called periodically during heartbeat only if clan data is dirty.</p>
-     *
-     * @param clan the current clan info to sync
+     * @param roster from {@link ClanRosterSync#next}
+     * @return whether the website stored the roster
      */
-    public void syncClanInfo(ClanInfo clan) {
-        String token    = state.getVerificationCode();
-        String username = state.getVerifiedUsername();
+    public boolean syncClanRoster(JsonObject roster) {
+        long now = System.currentTimeMillis() / 1000;
+        JsonObject members = new JsonObject();
+        members.add("clan_name",    roster.get("clan_name"));
+        members.add("member_count", roster.get("member_count"));
+        members.add("members",      roster.get("members"));
+        if (!postClan("/plugin/clan/members", members, now)) return false;
 
-        if (token == null || token.isEmpty()) {
-            return;
-        }
-        if (username == null || username.isEmpty()) {
-            return;
-        }
-        if (clan == null) {
-            return;
-        }
-
-        JsonObject payload = new JsonObject();
-        payload.addProperty("username",     username);
-        payload.add("clan", clan.toJson());
-        payload.addProperty("timestamp",    System.currentTimeMillis() / 1000);
-
-        String payloadJson = gson.toJson(payload);
-        String url         = config.apiUrl() + "/plugin/clan";
-
-        RequestBody body    = RequestBody.create(JSON, payloadJson);
-        Request     request = new Request.Builder()
-                .url(url)
-                .post(body)
-                .addHeader("Authorization", "Bearer " + token)
-                .addHeader("Content-Type",  "application/json")
-                .addHeader("Accept",        "application/json")
-                .build();
-
-        httpClient.newCall(request).enqueue(new Callback() {
-            @Override
-            @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e) {
-                log.debug("[Clan] Network failure: {}", e.getMessage());
-            }
-
-            @Override
-            @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response) {
-                try {
-                    String responseBody = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful()) {
-                        log.debug("[Clan] FAILED HTTP {} — {}", response.code(), responseBody);
-                    }
-                } catch (IOException e) {
-                    log.debug("[Clan] Could not read response body: {}", e.getMessage());
-                } finally {
-                    response.close();
-                }
-            }
-        });
+        JsonObject clan = new JsonObject();
+        clan.add("clan_name",        roster.get("clan_name"));
+        clan.add("player_rank",      roster.get("player_rank"));
+        clan.add("member_count",     roster.get("member_count"));
+        clan.addProperty("joined_at",   roster.has("joined_at") ? roster.get("joined_at").getAsLong() : now);
+        clan.addProperty("last_update", now);
+        JsonObject own = new JsonObject();
+        own.add("clan", clan);
+        postClan("/plugin/clan", own, now);
+        return true;
     }
 
-    /**
-     * Sends the clan member list to {@code /plugin/clan/members} endpoint.
-     * Separate from clan info to avoid oversizing the heartbeat.
-     * Called when member list updates or on periodic sync if members are dirty.
-     *
-     * @param clan the current clan with members to sync
-     */
-    public void syncClanMembers(ClanInfo clan) {
+    private boolean postClan(String path, JsonObject payload, long now) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
+        if (token == null || token.isEmpty() || username == null || username.isEmpty()) return false;
 
-        if (token == null || token.isEmpty()) {
-            return;
-        }
-        if (username == null || username.isEmpty()) {
-            return;
-        }
-        if (clan == null || clan.getMemberCount() == 0) {
-            return;
-        }
-
-        JsonObject payload = new JsonObject();
-        payload.addProperty("username",       username);
-        payload.addProperty("clan_name",      clan.getClanName());
-        payload.add("members",                clan.membersToJsonArray());
-        payload.addProperty("member_count",   clan.getMemberCount());
-        payload.addProperty("timestamp",      System.currentTimeMillis() / 1000);
-
-        String payloadJson = gson.toJson(payload);
-        String url         = config.apiUrl() + "/plugin/clan/members";
-
-        RequestBody body    = RequestBody.create(JSON, payloadJson);
-        Request     request = new Request.Builder()
-                .url(url)
-                .post(body)
+        payload.addProperty("username",  username);
+        payload.addProperty("timestamp", now);
+        Request request = new Request.Builder()
+                .url(config.apiUrl() + path)
+                .post(RequestBody.create(JSON, gson.toJson(payload)))
                 .addHeader("Authorization", "Bearer " + token)
-                .addHeader("Content-Type",  "application/json")
                 .addHeader("Accept",        "application/json")
                 .build();
-
-        httpClient.newCall(request).enqueue(new Callback() {
-            @Override
-            @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e) {
-                log.debug("[Clan Members] Network failure: {}", e.getMessage());
-            }
-
-            @Override
-            @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response) {
-                try {
-                    String responseBody = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful()) {
-                        log.debug("[Clan Members] FAILED HTTP {} — {}", response.code(), responseBody);
-                    }
-                } catch (IOException e) {
-                    log.debug("[Clan Members] Could not read response body: {}", e.getMessage());
-                } finally {
-                    response.close();
-                }
-            }
-        });
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (!response.isSuccessful()) log.debug("[Clan] {} FAILED HTTP {}", path, response.code());
+            return response.isSuccessful();
+        } catch (IOException e) {
+            log.debug("[Clan] {} network failure: {}", path, e.getMessage());
+            return false;
+        }
     }
 }

@@ -121,6 +121,17 @@ public interface RunealyticsConfig extends Config {
         return true;
     }
 
+    @ConfigItem(
+            keyName = "shareClanRoster",
+            name = "Share clan roster",
+            description = "Send your clan's name and member list (names, ranks, join dates) to RuneAlytics' clan directory",
+            section = syncSection,
+            position = 5
+    )
+    default boolean shareClanRoster() {
+        return true;
+    }
+
     // ==================== LOOT TRACKING ====================
 
     @ConfigSection(

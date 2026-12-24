@@ -257,4 +257,45 @@ public class RunealyticsApiClientTest {
         client.syncPrivacySettings(PrivacySetting.PRIVATE, PrivacySetting.PRIVATE, results::add);
         assertEquals("not linked: reported as not confirmed", Boolean.FALSE, results.poll(1, TimeUnit.SECONDS));
     }
+
+    // ── clan roster ──────────────────────────────────────────────────────────
+
+    private static JsonObject clanRoster() {
+        return new Gson().fromJson("{\"clan_name\":\"Iron Legion\",\"player_rank\":\"Owner\",\"member_count\":2,\"joined_at\":1704153600,"
+                + "\"members\":[{\"username\":\"Zezima\",\"rank\":\"Owner\",\"joined_at\":1704153600},{\"username\":\"Woox\",\"rank\":\"Captain\"}]}",
+                JsonObject.class);
+    }
+
+    /** The website's ClanDirectoryTest posts these same two bodies. */
+    @Test
+    public void clanRoster_sendsTheMembersThenTheOwnRank() throws Exception {
+        server.enqueue(new MockResponse().setBody("{\"status\":\"ok\"}"));
+        server.enqueue(new MockResponse().setBody("{\"status\":\"ok\"}"));
+
+        assertTrue(client.syncClanRoster(clanRoster()));
+
+        RecordedRequest members = awaitRequest();
+        assertEquals("/api/plugin/clan/members", members.getPath());
+        assertEquals("Bearer TOKEN", members.getHeader("Authorization"));
+        assertEquals("{\"clan_name\":\"Iron Legion\",\"member_count\":2,\"members\":[{\"username\":\"Zezima\",\"rank\":\"Owner\",\"joined_at\":1704153600},"
+                + "{\"username\":\"Woox\",\"rank\":\"Captain\"}],\"username\":\"Zezima\",\"timestamp\":T}",
+                members.getBody().readUtf8().replaceAll("(\"timestamp\":)\\d+", "$1T"));
+
+        RecordedRequest own = awaitRequest();
+        assertEquals("/api/plugin/clan", own.getPath());
+        assertEquals("{\"clan\":{\"clan_name\":\"Iron Legion\",\"player_rank\":\"Owner\",\"member_count\":2,\"joined_at\":1704153600,\"last_update\":T},"
+                + "\"username\":\"Zezima\",\"timestamp\":T}",
+                own.getBody().readUtf8().replaceAll("(\"(?:timestamp|last_update)\":)\\d+", "$1T"));
+    }
+
+    @Test
+    public void clanRoster_reportsFailureSoItIsRetried() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(429).setBody("{\"error\":\"rate_limited\"}"));
+        assertFalse(client.syncClanRoster(clanRoster()));
+        assertEquals("the own rank waits for the roster", 1, server.getRequestCount());
+
+        state.setVerificationCode(null);
+        assertFalse(client.syncClanRoster(clanRoster()));
+        assertEquals("nothing is sent without a linked account", 1, server.getRequestCount());
+    }
 }
