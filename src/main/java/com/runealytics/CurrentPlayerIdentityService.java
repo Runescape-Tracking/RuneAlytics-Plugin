@@ -139,7 +139,6 @@ public class CurrentPlayerIdentityService
         String currentName = getCurrentNormalizedUsername();
         if (currentName == null)
         {
-            log.debug("[identity] canSync=false: no local player / not logged in");
             return false;
         }
 

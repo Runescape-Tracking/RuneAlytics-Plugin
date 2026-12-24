@@ -93,7 +93,6 @@ public class LootTrackerApiClient
         if (killsByBoss == null || killsByBoss.isEmpty()) return true;
 
         List<JsonObject> killPayloads = new ArrayList<>();
-        int skippedZeroLoot = 0;
 
         for (Map.Entry<String, List<LootStorageData.KillRecord>> e : killsByBoss.entrySet())
         {
@@ -111,7 +110,6 @@ public class LootTrackerApiClient
                 List<LootStorageData.DropRecord> drops = kill.getDrops();
                 if (drops == null || drops.isEmpty())
                 {
-                    skippedZeroLoot++;
                     // Mark synced so they are not retried on the next batch pass.
                     kill.setSyncedToServer(true);
                     continue;
@@ -119,19 +117,9 @@ public class LootTrackerApiClient
 
                 JsonObject killPayload = LootKillJsonBuilder.buildKill(kill, npcName, npcId, prestige);
 
-                if (log.isDebugEnabled())
-                {
-                    log.debug("[bulk-sync] kill '{}' #{} location payload: {}",
-                            npcName, kill.getKillNumber(),
-                            killPayload.has("location") ? killPayload.get("location") : "<none>");
-                }
-
                 killPayloads.add(killPayload);
             }
         }
-
-        if (skippedZeroLoot > 0)
-            log.debug("[bulk-sync] skipped {} zero-loot kill(s) — counted locally only", skippedZeroLoot);
 
         if (killPayloads.isEmpty()) return true;
 
@@ -377,8 +365,6 @@ public class LootTrackerApiClient
             }
 
             String json = response.body().string();
-            if (manualSync)
-                log.debug("History response: {}", json);
 
             JsonObject responseObj = gson.fromJson(json, JsonObject.class);
             if (responseObj == null || !responseObj.has("kills") || !responseObj.get("kills").isJsonArray())
@@ -399,7 +385,6 @@ public class LootTrackerApiClient
     private Map<String, LootStorageData.BossKillData> parseHistory(JsonArray killsArray)
     {
         Map<String, LootStorageData.BossKillData> result = new HashMap<>();
-        int skipped = 0;
 
         for (int i = 0; i < killsArray.size(); i++)
         {
@@ -408,7 +393,6 @@ public class LootTrackerApiClient
                 JsonElement el = killsArray.get(i);
                 if (!el.isJsonObject())
                 {
-                    skipped++;
                     continue;
                 }
                 JsonObject killObj = el.getAsJsonObject();
@@ -417,7 +401,6 @@ public class LootTrackerApiClient
                 if (bossName == null || bossName.isEmpty())
                 {
                     // No boss name = unusable row; skip rather than bucketing under null.
-                    skipped++;
                     continue;
                 }
 
@@ -478,12 +461,8 @@ public class LootTrackerApiClient
             catch (RuntimeException ex)
             {
                 // One malformed row must not discard the whole download.
-                skipped++;
             }
         }
-
-        if (skipped > 0)
-            log.debug("Skipped {} malformed kill record(s) in history response", skipped);
 
         // Re-resolve GE price / high alch for drops stored as 0 (noted, charged,
         // or untradeable items). ItemManager reads the client's item cache and
@@ -518,10 +497,6 @@ public class LootTrackerApiClient
                 }
             }
         });
-
-        log.debug("Fetched {} bosses with total {} kills from server",
-                result.size(),
-                result.values().stream().mapToInt(b -> b.getKills().size()).sum());
 
         return result;
     }
@@ -608,7 +583,6 @@ public class LootTrackerApiClient
                 log.debug("[{}] failed: HTTP {} — {}", contextForLog, response.code(), responseBody);
                 return false;
             }
-            log.debug("[{}] ok", contextForLog);
             return true;
         }
         catch (IOException e)

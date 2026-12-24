@@ -228,8 +228,6 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
                 String payloadJson = payload.toString();
                 String fullUrl     = config.apiUrl() + VERIFY_PATH;
 
-                log.debug("[Verify] POST {} | payload={}", fullUrl, payloadJson);
-
                 RequestBody body    = RequestBody.create(RuneAlyticsHttp.JSON, payloadJson);
                 Request     request = new Request.Builder()
                         .url(fullUrl)
@@ -243,8 +241,6 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
                     int    code2      = response.code();
                     rawResponse   = response.body() != null ? response.body().string() : "";
                     serverMessage = RuneAlyticsJson.extractMessage(rawResponse);
-
-                    log.debug("[Verify] Response HTTP {} | body={}", code2, rawResponse);
 
                     // Only HTTP status matters — 2xx = success
                     success = response.isSuccessful();

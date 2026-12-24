@@ -220,7 +220,6 @@ class RuneAlyticsXpSessionManager
         sessionLastGainWallMs = 0L;
         loadToday(acct);
         economy.setAccount(acct);
-        log.debug("[XP-Session] started for account '{}'", acct);
     }
 
     // ── Active-session clock ──────────────────────────────────────────────────
@@ -454,7 +453,6 @@ class RuneAlyticsXpSessionManager
         pauseStartWall       = loggedIn ? 0L : sessionStartMs;
         sessionLastGainWallMs = 0L;
         economy.resetSession();
-        log.debug("[XP-Session] reset (account='{}')", sessionAccountKey);
     }
 
     /** Removes a single skill's session state; it re-baselines on its next gain. */

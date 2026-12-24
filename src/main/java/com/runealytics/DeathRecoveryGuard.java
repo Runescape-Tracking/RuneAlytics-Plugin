@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
@@ -30,7 +29,7 @@ import java.util.function.LongSupplier;
  *       </ul>
  *   </li>
  *   <li>Suppression lasts a minimum of {@value #DEATH_SUPPRESSION_MS} ms
- *       ({@value #DEATH_SUPPRESSION_MINUTES} minutes) from the death time.</li>
+ *       (5 minutes) from the death time.</li>
  *   <li>Suppression is extended while the player is in the Death's Office
  *       region or while a gravestone widget is open.</li>
  *   <li>Suppression ends when the window expires and the
@@ -49,7 +48,6 @@ import java.util.function.LongSupplier;
  * {@link #shouldSuppressLootEvent()} may be called from background sync threads
  * and reads {@code volatile} fields to ensure visibility.</p>
  */
-@Slf4j
 @Singleton
 public class DeathRecoveryGuard
 {
@@ -73,7 +71,6 @@ public class DeathRecoveryGuard
 
     /** Minimum suppression duration after death, in milliseconds (5 minutes). */
     private static final long DEATH_SUPPRESSION_MS      = 5 * 60 * 1_000L;
-    private static final int  DEATH_SUPPRESSION_MINUTES = 5;
 
     /**
      * Additional idle extension: if no recovery interaction occurs within this
@@ -169,7 +166,6 @@ public class DeathRecoveryGuard
         inRecoveryRegion          = false;
         recoveryWidgetOpen        = false;
         lastRecoveryInteractionAt = 0L;
-        log.debug("[death-guard] Guard reset");
     }
 
     // ── Event handlers (called by RuneAlyticsPlugin) ──────────────────────────
@@ -224,7 +220,6 @@ public class DeathRecoveryGuard
         int group = event.getGroupId();
         if (group == WIDGET_GRAVESTONE || group == WIDGET_DEATHS_COFFER)
         {
-            log.debug("[death-guard] Recovery widget loaded: group={}", group);
             recoveryWidgetOpen = true;
             markRecoveryInteraction("widget loaded: " + group);
         }
@@ -243,7 +238,6 @@ public class DeathRecoveryGuard
 
         if (inRecoveryRegion && !wasInRegion)
         {
-            log.debug("[death-guard] Entered Death's Office region ({})", regionId);
             if (deathDetectedAt == 0L)
             {
                 // Player entered Death's Office without a detected death event.
@@ -251,10 +245,6 @@ public class DeathRecoveryGuard
                 triggerDeath("entered Death's Office region");
             }
             markRecoveryInteraction("Death's Office region entry");
-        }
-        else if (!inRecoveryRegion && wasInRegion)
-        {
-            log.debug("[death-guard] Left Death's Office region");
         }
 
         // Clear the widget-open flag after a tick if the widget is no longer
@@ -293,14 +283,11 @@ public class DeathRecoveryGuard
     {
         deathDetectedAt = clock.getAsLong();
         lastRecoveryInteractionAt = deathDetectedAt;
-        log.debug("[death-guard] Death detected ({}). Suppression active for {} minutes.",
-                reason, DEATH_SUPPRESSION_MINUTES);
     }
 
     private void markRecoveryInteraction(String context)
     {
         lastRecoveryInteractionAt = clock.getAsLong();
-        log.debug("[death-guard] Recovery interaction: {}", context);
     }
 
     private int getCurrentRegionId()

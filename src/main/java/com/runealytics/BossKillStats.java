@@ -2,13 +2,11 @@ package com.runealytics;
 
 import lombok.Getter;
 import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@Slf4j
 @Getter
 @Setter
 public class BossKillStats
@@ -43,7 +41,6 @@ public class BossKillStats
         this.highestDrop    = 0;
         this.killHistory.clear();
         this.preloadedDrops.clear();
-        log.debug("Boss {} prestiged to level {}", npcName, prestige);
     }
 
     public long getLastKillTimestamp()
@@ -100,8 +97,6 @@ public class BossKillStats
 
         if (result.isEmpty() && preloadedDrops != null && !preloadedDrops.isEmpty())
         {
-            if (manualSync)
-                log.debug("{}: using {} preloaded drops", npcName, preloadedDrops.size());
             return new ArrayList<>(preloadedDrops);
         }
 

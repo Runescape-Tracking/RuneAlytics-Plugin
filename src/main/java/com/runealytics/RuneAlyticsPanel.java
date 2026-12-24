@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
@@ -36,7 +35,6 @@ import java.util.Map;
  * server).  The Settings tab is shown whenever the account is not yet verified so
  * the player always sees something actionable, and hidden once verification succeeds.
  */
-@Slf4j
 @Singleton
 public class RuneAlyticsPanel extends PluginPanel
 {
@@ -191,7 +189,6 @@ public class RuneAlyticsPanel extends PluginPanel
             tabRegistry.add(entry);
             tabbedPane.addTab(title, content);
             updateTabLabels();
-            log.debug("Tab added: '{}' (feature={})", title, featureKey);
 
             // If feature flags were already applied before this tab was
             // registered (race between async tab construction and the initial
@@ -235,7 +232,6 @@ public class RuneAlyticsPanel extends PluginPanel
             return;
         }
 
-        log.debug("Applying feature flags: {}", flags);
         lastAppliedFlags = new HashMap<>(flags); // snapshot for late-registering tabs
 
         // Remember which tab is showing, so if it gets disabled below we can move
@@ -261,7 +257,6 @@ public class RuneAlyticsPanel extends PluginPanel
             {
                 insertTabAtLogicalPosition(entry);
                 entry.visible = true;
-                log.debug("Tab '{}' enabled (flag '{}')", entry.title, entry.featureKey);
 
                 // Fire reload callback so the panel gets fresh data
                 Runnable cb = onTabShownCallbacks.get(entry.featureKey);
@@ -277,7 +272,6 @@ public class RuneAlyticsPanel extends PluginPanel
                 {
                     tabbedPane.removeTabAt(idx);
                     entry.visible = false;
-                    log.debug("Tab '{}' disabled (flag '{}')", entry.title, entry.featureKey);
                 }
             }
         }
@@ -385,7 +379,6 @@ public class RuneAlyticsPanel extends PluginPanel
             // added/removed, and the shown label may be shortened).
             String title = registeredTitleAt(idx);
             configManager.setConfiguration(CONFIG_GROUP, CONFIG_LAST_TAB, title);
-            log.debug("Saved last tab: {}", title);
         }
     }
 
@@ -404,7 +397,6 @@ public class RuneAlyticsPanel extends PluginPanel
             if (idx >= 0)
             {
                 tabbedPane.setSelectedIndex(idx);
-                log.debug("Restored last tab: {}", saved.trim());
             }
         });
     }

@@ -52,13 +52,7 @@ public class ProgressApiClient
             // The website's reply says what it did with the batch (e.g. how many
             // records were applied vs. ignored as stale). It contains no credentials.
             String reply = replyPreview(response);
-            if (outcome == ProgressOutbox.Outcome.ACK)
-            {
-                log.debug("[Progress] POST {} kind={} seq={} bytes={} transitions={} -> HTTP {}; reply: {}",
-                        PROGRESS_PATH, batch.getKind(), batch.getSequence(), batch.getBody().length(),
-                        batch.getTransitionCount(), response.code(), reply);
-            }
-            else
+            if (outcome != ProgressOutbox.Outcome.ACK)
             {
                 log.debug("[Progress] upload failed: kind={} seq={} -> HTTP {} ({}); reply: {}",
                         batch.getKind(), batch.getSequence(), response.code(), outcome, reply);

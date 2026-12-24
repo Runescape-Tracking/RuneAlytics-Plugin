@@ -258,7 +258,6 @@ public class SlayerTaskSync
     private void enqueue(SlayerTaskEvent e)
     {
         if (!config.shareSlayerTasks()) return;
-        log.debug("[Slayer] {} {} remaining={}", e.type, e.creatureName, e.remaining);
         outbox.add(e);
         saveDirty = true;
     }

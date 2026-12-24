@@ -775,8 +775,6 @@ public class RuneAlyticsSettingsPanel extends JPanel
                     state.setVerifiedUsername(rsn);
                     state.setVerificationCode(code);
 
-                    log.debug("Verification succeeded for '{}'", rsn);
-
                     rebuild();
                 }
                 else

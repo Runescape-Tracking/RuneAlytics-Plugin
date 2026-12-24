@@ -148,7 +148,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         refreshDebounce = new javax.swing.Timer(250, e -> executeRefresh());
         refreshDebounce.setRepeats(false);
 
-        log.debug("Registering LootTrackerPanel as listener");
         lootManager.addListener(this);
         lootManager.setPanel(this);
         buildUi();
@@ -765,7 +764,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     @Override
     public void onLootUpdated(BossKillStats stats, LootStorageData.KillRecord kill)
     {
-        log.debug("onLootUpdated: '{}' KC={}  drops={}", stats.getNpcName(), stats.getKillCount(), kill.getDrops().size());
         scheduleLootUpdate(stats.getNpcName(), stats);
     }
 
@@ -808,15 +806,12 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
 
     public void updateLoot(String npcName)
     {
-        log.debug("updateLoot called for '{}'", npcName);
         if (!passesFilter(npcName))
         {
-            log.debug("  → filtered out by current filter");
             return;
         }
         if (!showIgnoredItems && lootManager.isBossHidden(npcName))
         {
-            log.debug("  → boss is hidden (showIgnoredItems={})", showIgnoredItems);
             return;
         }
 
@@ -824,23 +819,19 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         BossKillStats stats = lootManager.getBossKillStats(npcName);
         if (stats == null)
         {
-            log.debug("  → stats is null");
             return;
         }
 
         List<BossKillStats.AggregatedDrop> drops = lootManager.getStorageDropsForBoss(npcName);
-        log.debug("  → fetched {} drops from storage", drops.size());
         long totalValue = drops.stream().mapToLong(BossKillStats.AggregatedDrop::getTotalValue).sum();
 
         JPanel card = bossCardMap.get(npcName);
         if (card == null)
         {
-            log.debug("  → card not yet created, triggering refresh");
             invalidateFingerprint();
             refreshDisplay();
             return;
         }
-        log.debug("  → updating existing card (KC={}, drops={}, value={})", stats.getKillCount(), drops.size(), totalValue);
 
         // Defer itemManager calls to avoid blocking the EDT
         executorService.execute(() ->
@@ -938,7 +929,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      */
     public void reconcileBulkUpdate(List<BossKillStats> updatedStats)
     {
-        long startMs = System.currentTimeMillis();
         // Defer to background to avoid blocking EDT with data processing
         executorService.execute(() ->
         {
@@ -951,7 +941,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                 if (newFp.equals(lastDisplayFingerprint))
                 {
                     // Structure same: just update values and kill counts on EDT
-                    long edtStartMs = System.currentTimeMillis();
                     SwingUtilities.invokeLater(() ->
                     {
                         long totalVal = 0;
@@ -975,19 +964,11 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                         }
                         totalKillsLabel.setText("Kills " + formatNumber(totalKills));
                         totalValueLabel.setText("Value " + formatGp(totalVal));
-
-                        long edtMs = System.currentTimeMillis() - edtStartMs;
-                        long totalMs = System.currentTimeMillis() - startMs;
-                        log.debug(LogCategory.UI_UPDATE.format(
-                            "Bulk reconciliation (incremental): %d bosses, total %dms, EDT %dms",
-                            updatedStats.size(), totalMs, edtMs));
                     });
                     return;
                 }
 
                 // Structure changed: invalidate and trigger full refresh
-                log.debug(LogCategory.UI_UPDATE.format(
-                    "Bulk reconciliation (structure changed): falling back to full refresh"));
                 lastDisplayFingerprint = null;
                 SwingUtilities.invokeLater(this::refreshDisplay);
             }
@@ -1011,7 +992,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     {
         if (!refreshing.compareAndSet(false, true)) return;
 
-        long startMs = System.currentTimeMillis();
         executorService.execute(() ->
         {
             try
@@ -1057,7 +1037,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
 
                         if (inPlace)
                         {
-                            long edtStartMs = System.currentTimeMillis();
                             currentBossOrder = newOrder;
                             displayedOrder = newOrder;
                             displayedHighlight = highlightedBoss;
@@ -1068,11 +1047,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                             totalKillsLabel.setText("Kills " + formatNumber(totalKills));
                             totalValueLabel.setText("Value " + formatGp(totalVal));
 
-                            long totalMs = System.currentTimeMillis() - startMs;
-                            long edtMs = System.currentTimeMillis() - edtStartMs;
-                            log.debug(LogCategory.UI_UPDATE.format(
-                                "Fast path: structure stable, totals synced (total %dms, EDT %dms)",
-                                totalMs, edtMs));
                             return;
                         }
 
@@ -1085,8 +1059,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
 
                         if (sameBossSet)
                         {
-                            long edtStartMs = System.currentTimeMillis();
-
                             // Mid path: boss set unchanged, but order changed (e.g., sort by value).
                             // Don't call updateLoot() on all bosses - per-boss mechanism handles those.
                             // Skip expensive removeAll/re-add when order matches current layout.
@@ -1131,12 +1103,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                             totalKillsLabel.setText("Kills " + formatNumber(totalKills));
                             totalValueLabel.setText("Value " + formatGp(totalVal));
 
-                            long totalMs = System.currentTimeMillis() - startMs;
-                            long edtMs = System.currentTimeMillis() - edtStartMs;
-                            log.debug(LogCategory.UI_UPDATE.format(
-                                "Mid path: %s %d bosses (total %dms, EDT %dms)",
-                                orderMatches ? "matched order for" : "reordered",
-                                sorted.size(), totalMs, edtMs));
                             return;
                         }
 
@@ -1178,17 +1144,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                         displayedOrder     = newOrder;
                         displayedHighlight = highlightedBoss;
 
-                        long edtStartMs = System.currentTimeMillis();
                         // Don't call revalidate() - removeAll() already invalidated the panel.
                         // Let the repaint trigger layout validation instead of blocking EDT with explicit traversal.
                         bossListPanel.repaint();
                         scrollPane.getVerticalScrollBar().setValue(savedScroll);
-
-                        long edtMs = System.currentTimeMillis() - edtStartMs;
-                        long totalMs = System.currentTimeMillis() - startMs;
-                        log.debug(LogCategory.UI_UPDATE.format(
-                            "Slow path: rebuilt %d bosses (total %dms, layout %dms)",
-                            sorted.size(), totalMs, edtMs));
                     }
                     catch (Throwable ex)
                     {

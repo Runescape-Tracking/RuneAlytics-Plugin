@@ -1,7 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
-
 /**
  * Coordinates synchronization operations to ensure:
  * 1. Only one full loot sync runs at a time
@@ -9,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
  * 3. The strongest priority level is honored
  * 4. Exception-safe slot release
  */
-@Slf4j
 public class SyncCoordinator
 {
     private volatile boolean syncInProgress = false;
@@ -26,7 +23,6 @@ public class SyncCoordinator
         {
             syncInProgress = true;
             pendingRequest = null;
-            log.debug("[Sync] Starting: {}", request);
             return true;
         }
         else
@@ -35,14 +31,11 @@ public class SyncCoordinator
             if (pendingRequest == null)
             {
                 pendingRequest = request;
-                log.debug("[Sync] Queuing pending: {}", request);
             }
             else
             {
                 SyncRequest merged = pendingRequest.mergeWith(request);
                 pendingRequest = merged;
-                log.debug("[Sync] Coalesced request: {} + {} -> {}",
-                    pendingRequest, request, merged);
             }
             return false;
         }
@@ -57,10 +50,6 @@ public class SyncCoordinator
         syncInProgress = false;
         SyncRequest pending = pendingRequest;
         pendingRequest = null;
-        if (pending != null)
-        {
-            log.debug("[Sync] Releasing slot with pending: {}", pending);
-        }
         return pending;
     }
 

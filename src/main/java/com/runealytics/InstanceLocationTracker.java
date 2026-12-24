@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
@@ -34,7 +33,6 @@ import java.util.Map;
  * <p>Client thread only. Per tick: one instanced-region check and, outside an
  * instance, one world-location read.</p>
  */
-@Slf4j
 @Singleton
 public class InstanceLocationTracker
 {
@@ -123,7 +121,6 @@ public class InstanceLocationTracker
         if (here == null) return;
         if (!client.isInInstancedRegion())
         {
-            if (inInstance) log.debug("[Location] left instance");
             inInstance = false;
             entrance = null;
             lastFought = null;
@@ -135,7 +132,6 @@ public class InstanceLocationTracker
             inInstance = true;
             entrance = lastOutside;
             lastFought = null;
-            log.debug("[Location] entered instance; reporting entrance {}", entrance);
         }
         Actor target = me.getInteracting();
         if (target instanceof NPC)

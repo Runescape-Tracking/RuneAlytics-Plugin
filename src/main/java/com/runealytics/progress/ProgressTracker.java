@@ -125,7 +125,6 @@ public class ProgressTracker
 
     // Instrumentation (client thread).
     private int scans;
-    private long scanNanosTotal;
     private long scanNanosMax;
 
     // ── Flush scheduling (executor) ──────────────────────────────────────────
@@ -175,7 +174,6 @@ public class ProgressTracker
         this.catalogVersion = ProgressReader.catalogVersion();
         this.running = true;
         clientThread.invokeLater(this::resetClientState);
-        log.debug("[Progress] started (catalog {})", catalogVersion);
     }
 
     public synchronized void stop()
@@ -201,7 +199,6 @@ public class ProgressTracker
             currentOutbox = null;
             baseline = null;
         });
-        log.debug("[Progress] stopped");
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -396,7 +393,6 @@ public class ProgressTracker
         {
             // Beta / no-save worlds: progress there is not real account progress.
             currentSkipped = true;
-            log.debug("[Progress] beta world — progress capture skipped");
             return;
         }
         currentSkipped = false;
@@ -500,11 +496,6 @@ public class ProgressTracker
         if (!diff.hasChanges() && !snapshot && !touch) return;
         lastBaselinePushMs = nowMs;
 
-        for (ProgressTransition t : diff.getTransitions())
-        {
-            log.debug("[Progress] CHANGE ({}): {}", t.getDetection(), describe(t));
-        }
-
         final String worldMode = safeWorldMode();
         executor.execute(() ->
         {
@@ -567,48 +558,12 @@ public class ProgressTracker
     private void recordTiming()
     {
         scans++;
-        scanNanosTotal += timing.totalNanos;
         scanNanosMax = Math.max(scanNanosMax, timing.totalNanos);
         if (timing.totalNanos > SLOW_SCAN_NANOS)
         {
             // Logged even with debug logging off (see RuneAlyticsLogGate): the scan runs on the client thread.
             log.debug("[Progress] performance warning: scan #{} took {} µs (quests {} µs)",
                     scans, timing.totalNanos / 1_000, timing.questNanos / 1_000);
-        }
-        else if (scans % 100 == 0)
-        {
-            log.debug("[Progress] scan #{} took {} µs (quests {} µs); avg {} µs, max {} µs",
-                    scans, timing.totalNanos / 1_000, timing.questNanos / 1_000,
-                    scanNanosTotal / scans / 1_000, scanNanosMax / 1_000);
-        }
-    }
-
-    /** Human-readable one-liner for a detected change. */
-    static String describe(ProgressTransition t)
-    {
-        switch (t.getCategory())
-        {
-            case ProgressTransition.CATEGORY_QUEST:
-                return "quest '" + t.getName() + "' (id " + t.getKey() + "): " + t.getFrom() + " -> " + t.getTo();
-            case ProgressTransition.CATEGORY_DIARY:
-                return "diary " + t.getName() + " " + diaryField(t.getField()) + ": " + t.getFrom() + " -> " + t.getTo();
-            case ProgressTransition.CATEGORY_CA_TASK:
-                return "combat achievement task completed (varp:bit " + t.getKey() + ")";
-            case ProgressTransition.CATEGORY_CA_TIER:
-                return "combat achievement tier " + t.getKey() + " " + t.getField() + ": " + t.getFrom() + " -> " + t.getTo();
-            default:
-                return t.getCategory() + " " + t.getKey() + " " + t.getField() + ": " + t.getFrom() + " -> " + t.getTo();
-        }
-    }
-
-    private static String diaryField(String field)
-    {
-        switch (field)
-        {
-            case "complete":   return "tasks complete flag";
-            case "reward":     return "reward claimed flag";
-            case "task_count": return "tasks done";
-            default:           return field;
         }
     }
 
@@ -677,13 +632,6 @@ public class ProgressTracker
                 if (!upload && box.hasWork() && !uploadsOffLogged)
                 {
                     uploadsOffLogged = true;
-                    log.debug("[Progress] changes saved locally; uploads are OFF (needs the server 'achievements' "
-                            + "feature flag and 'Enable Achievement Sync'). They will be sent once both are on.");
-                }
-                else if (upload && box.hasWork() && !box.isBound())
-                {
-                    log.debug("[Progress] changes queued for {}; not uploading because that account is not the "
-                            + "verified RuneAlytics account (or verification is pending)", box.getProfileType());
                 }
                 if (upload)
                 {

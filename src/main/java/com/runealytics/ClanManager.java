@@ -1,7 +1,6 @@
 package com.runealytics;
 
 import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 
 import javax.inject.Singleton;
 import java.util.*;
@@ -17,7 +16,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * Thread-safe: accepts updates from game thread, readable from any thread.
  */
-@Slf4j
 @Singleton
 @Getter
 public class ClanManager
@@ -51,7 +49,6 @@ public class ClanManager
     {
         if (currentClan != null && currentClan.getClanName().equalsIgnoreCase(clanName))
         {
-            log.debug("[Clan] Already in clan: {}", clanName);
             return;
         }
 
@@ -62,7 +59,6 @@ public class ClanManager
         }
         currentClan = newClan;
 
-        log.debug("[Clan] Joined clan: {} tag={}", clanName, clanTag != null ? clanTag : "none");
         listeners.forEach(l -> l.onClanJoined(newClan));
     }
 
@@ -76,7 +72,6 @@ public class ClanManager
             return;
         }
 
-        log.debug("[Clan] Left clan: {}", currentClan.getClanName());
         currentClan = null;
         listeners.forEach(ClanUpdateListener::onClanLeft);
     }
@@ -96,7 +91,6 @@ public class ClanManager
         }
 
         currentClan.upsertMember(username, isTracked);
-        log.debug("[Clan] Member recorded: {} tracked={}", username, isTracked);
     }
 
     /**
@@ -118,7 +112,6 @@ public class ClanManager
             currentClan.upsertMember(username, false); // can't determine if tracked from UI alone
         }
 
-        log.debug("[Clan] Member list updated: {} members", members.size());
         listeners.forEach(l -> l.onMembersUpdated(currentClan));
     }
 
@@ -131,7 +124,6 @@ public class ClanManager
         if (currentClan != null)
         {
             currentClan.setLastSyncAt(System.currentTimeMillis() / 1000);
-            log.debug("[Clan] Marked synced: {}", currentClan.getClanName());
         }
     }
 

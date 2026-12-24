@@ -244,7 +244,6 @@ public class PrivacyWarningManager
                         if (update != Update.FAILED) update = Update.NONE;
                         needResync = isSavedPublic();
                         changed = true;
-                        log.debug("[Privacy] left the Wilderness: trip override ended");
                     }
                 }
             }

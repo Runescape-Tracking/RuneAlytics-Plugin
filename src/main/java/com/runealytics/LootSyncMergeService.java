@@ -114,7 +114,6 @@ public class LootSyncMergeService
         if (!identity.canSync())
         {
             String msg = identity.getMismatchMessage();
-            log.debug("[merge] Sync blocked: {}", msg);
             return MergeResult.blocked(msg);
         }
 
@@ -165,9 +164,6 @@ public class LootSyncMergeService
             return MergeResult.blocked("No RuneScape account detected. Log in before syncing.");
         }
 
-        if (manualSync)
-            log.debug("[merge] Starting merge for account '{}'", accountKey);
-
         // ── 2. Read RuneLite default tracker first (best-effort, account-filtered) ──
         // Read directly from RuneLite's own profiles2/*.properties save file
         // on every sync — never from a plugin-side cache or temp file. This is
@@ -182,8 +178,6 @@ public class LootSyncMergeService
         {
             rlTotals = rlReader.readForAccount(accountKey);
             rlSkippedDueToAccount = rlTotals.isEmpty();
-            if (manualSync)
-                log.debug("[merge] RuneLite tracker: {} sources (account-filtered)", rlTotals.size());
         }
         else
         {
@@ -309,15 +303,9 @@ public class LootSyncMergeService
                     }
                 }
             }
-            if (manualSync)
-                log.debug("[merge] Local plugin data: {} sources merged", localData.getBossKills().size());
         }
 
         List<MergedSource> merged = ctx.build();
-        if (manualSync)
-            log.debug("[merge] Merge complete: {} sources, {} items total",
-                    merged.size(),
-                    merged.stream().mapToInt(s -> s.items.size()).sum());
 
         // ── 6. Apply merged totals to plugin local storage ────────────────────
         applyMergedToLocalStorage(merged, localData, manualSync);
@@ -432,8 +420,6 @@ public class LootSyncMergeService
         }
 
         storageManager.scheduleSave();
-        if (manualSync)
-            log.debug("[merge] Applied merged totals to local storage");
     }
 
     /**

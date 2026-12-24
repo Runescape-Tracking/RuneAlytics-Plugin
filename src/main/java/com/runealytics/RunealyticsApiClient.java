@@ -61,17 +61,14 @@ public class RunealyticsApiClient
 
         if (token == null || token.isEmpty())
         {
-            log.debug("[XP Batch] Skipping — no verification token in state");
             return;
         }
         if (username == null || username.isEmpty())
         {
-            log.debug("[XP Batch] Skipping — no username in state");
             return;
         }
         if (xpGains.isEmpty())
         {
-            log.debug("[XP Batch] Skipping — empty gains map");
             return;
         }
 
@@ -91,17 +88,10 @@ public class RunealyticsApiClient
         {
             JsonObject locationJson = location.toJson();
             payload.add("location", locationJson);
-            log.debug("[XP Batch] location payload: {}", locationJson);
-        }
-        else
-        {
-            log.debug("[XP Batch] no location captured — omitting location field");
         }
 
         String payloadJson = gson.toJson(payload);
         String url         = config.apiUrl() + "/xp/batch";
-
-        log.debug("[XP Batch] POST {} | skills={} payload={}", url, xpGains.size(), payloadJson);
 
         RequestBody body    = RequestBody.create(JSON, payloadJson);
         Request     request = new Request.Builder()
@@ -128,9 +118,7 @@ public class RunealyticsApiClient
                 try
                 {
                     String body = response.body() != null ? response.body().string() : "";
-                    if (response.isSuccessful())
-                        log.debug("[XP Batch] OK HTTP {} — {}", response.code(), body);
-                    else
+                    if (!response.isSuccessful())
                         log.debug("[XP Batch] FAILED HTTP {} — {}", response.code(), body);
                 }
                 catch (IOException e)
@@ -167,17 +155,14 @@ public class RunealyticsApiClient
 
         if (token == null || token.isEmpty())
         {
-            log.debug("[XP Session] Skipping — no verification token in state");
             return;
         }
         if (username == null || username.isEmpty())
         {
-            log.debug("[XP Session] Skipping — no username in state");
             return;
         }
         if (payload == null || payload.skills.isEmpty())
         {
-            log.debug("[XP Session] Skipping — no per-skill session data to send");
             return;
         }
 
@@ -185,9 +170,6 @@ public class RunealyticsApiClient
         String url         = config.apiUrl() + "/plugin/xp/session";
 
         // Log the payload for debugging, but never the token.
-        log.debug("[XP Session] POST {} | skills={} total_xp={} duration={}s ended={} payload={}",
-                url, payload.skills.size(), payload.totalXp,
-                payload.durationSec, payload.ended, payloadJson);
 
         RequestBody body    = RequestBody.create(JSON, payloadJson);
         Request     request = new Request.Builder()
@@ -214,9 +196,7 @@ public class RunealyticsApiClient
                 try
                 {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (response.isSuccessful())
-                        log.debug("[XP Session] OK HTTP {} — {}", response.code(), responseBody);
-                    else
+                    if (!response.isSuccessful())
                         log.debug("[XP Session] FAILED HTTP {} — {}", response.code(), responseBody);
                 }
                 catch (IOException e)
@@ -263,13 +243,11 @@ public class RunealyticsApiClient
 
         if (token == null || token.isEmpty())
         {
-            log.debug("[Privacy] Skipping — no verification token in state");
             report.accept(false);
             return;
         }
         if (username == null || username.isEmpty())
         {
-            log.debug("[Privacy] Skipping — no username in state");
             report.accept(false);
             return;
         }
@@ -282,9 +260,6 @@ public class RunealyticsApiClient
 
         String payloadJson = gson.toJson(payload);
         String url         = config.apiUrl() + "/plugin/privacy";
-
-        log.debug("[Privacy] POST {} | bank={} player={}", url,
-                wireValue(bankPrivacy), wireValue(playerVisibility));
 
         RequestBody body    = RequestBody.create(JSON, payloadJson);
         Request     request = new Request.Builder()
@@ -313,9 +288,7 @@ public class RunealyticsApiClient
                 try
                 {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (ok)
-                        log.debug("[Privacy] OK HTTP {} — {}", response.code(), responseBody);
-                    else
+                    if (!ok)
                         log.debug("[Privacy] FAILED HTTP {} — {}", response.code(), responseBody);
                 }
                 catch (IOException e)
@@ -382,12 +355,10 @@ public class RunealyticsApiClient
 
         if (token == null || token.isEmpty())
         {
-            log.debug("[Heartbeat] Skipping — no verification token in state");
             return;
         }
         if (username == null || username.isEmpty())
         {
-            log.debug("[Heartbeat] Skipping — no username in state");
             return;
         }
 
@@ -424,15 +395,6 @@ public class RunealyticsApiClient
         String payloadJson = gson.toJson(payload);
         String url         = config.apiUrl() + "/plugin/heartbeat";
 
-        log.debug("[Heartbeat] POST {} | visibility={} gear_visibility={} friends={} ignores={} "
-                        + "equipment={} inventory={} location={}",
-                url, wireValue(visibility), wireValue(gearVisibility),
-                friends != null ? friends.size() : 0,
-                ignores != null ? ignores.size() : 0,
-                equipment != null ? equipment.size() : 0,
-                inventory != null ? inventory.size() : 0,
-                location != null);
-
         RequestBody body    = RequestBody.create(JSON, payloadJson);
         Request     request = new Request.Builder()
                 .url(url)
@@ -460,12 +422,10 @@ public class RunealyticsApiClient
                     String responseBody = response.body() != null ? response.body().string() : "";
                     if (response.isSuccessful())
                     {
-                        log.debug("[Heartbeat] OK HTTP {} — {}", response.code(), responseBody);
                         // The website replies with the players this account is
                         // allowed to see; cache them for the minimap overlay.
                         List<MapPlayer> players = parseVisiblePlayers(responseBody);
                         state.setVisibleMapPlayers(players);
-                        log.debug("[Heartbeat] {} visible map player(s) received", players.size());
                         // Server-controlled debug logging; anything other than an
                         // explicit `"debug_logging": true` means off.
                         RuneAlyticsLogGate.setVerbose(RuneAlyticsLogGate.parseDebugLogging(gson, responseBody));
@@ -570,7 +530,6 @@ public class RunealyticsApiClient
             Type                 mapType = new TypeToken<Map<String, Boolean>>() {}.getType();
             Map<String, Boolean> flags   = gson.fromJson(json.get("flags"), mapType);
 
-            log.debug("Feature flags received for {}: {}", username, flags);
             return flags != null ? flags : new HashMap<>();
         }
         catch (IOException e)
@@ -612,7 +571,6 @@ public class RunealyticsApiClient
     {
         if (token == null || token.isEmpty())
         {
-            log.debug("No token provided for verification check");
             return "No verification code provided.";
         }
 
@@ -623,8 +581,6 @@ public class RunealyticsApiClient
         payload.addProperty("verification_code", normCode);
         if (!normRsn.isEmpty())
             payload.addProperty("osrs_rsn", normRsn);
-
-        log.debug("[VerifyCheck] POST /verify-runelite rsn={}", normRsn);
 
         RequestBody body    = RequestBody.create(JSON, gson.toJson(payload));
         Request     request = new Request.Builder()
@@ -637,7 +593,6 @@ public class RunealyticsApiClient
         try (Response response = httpClient.newCall(request).execute())
         {
             String responseBody = response.body() != null ? response.body().string() : "";
-            log.debug("[VerifyCheck] HTTP {} body={}", response.code(), responseBody);
             if (response.isSuccessful()) return null;
 
             // Surface the server's own message so the user sees the real reason.
@@ -665,7 +620,6 @@ public class RunealyticsApiClient
         {
             if (response.isSuccessful())
             {
-                log.debug("Bank data synced successfully");
                 return true;
             }
             log.debug("Failed to sync bank data. Status: {}", response.code());
@@ -693,17 +647,14 @@ public class RunealyticsApiClient
 
         if (token == null || token.isEmpty())
         {
-            log.debug("[Clan] Skipping info sync — no verification token");
             return;
         }
         if (username == null || username.isEmpty())
         {
-            log.debug("[Clan] Skipping info sync — no username");
             return;
         }
         if (clan == null)
         {
-            log.debug("[Clan] Skipping info sync — no clan info");
             return;
         }
 
@@ -714,9 +665,6 @@ public class RunealyticsApiClient
 
         String payloadJson = gson.toJson(payload);
         String url         = config.apiUrl() + "/plugin/clan";
-
-        log.debug("[Clan] POST {} | clan={} members={} payload={}",
-                url, clan.getClanName(), clan.getMemberCount(), payloadJson);
 
         RequestBody body    = RequestBody.create(JSON, payloadJson);
         Request     request = new Request.Builder()
@@ -743,11 +691,7 @@ public class RunealyticsApiClient
                 try
                 {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (response.isSuccessful())
-                    {
-                        log.debug("[Clan] OK HTTP {} — {}", response.code(), responseBody);
-                    }
-                    else
+                    if (!response.isSuccessful())
                     {
                         log.debug("[Clan] FAILED HTTP {} — {}", response.code(), responseBody);
                     }
@@ -778,17 +722,14 @@ public class RunealyticsApiClient
 
         if (token == null || token.isEmpty())
         {
-            log.debug("[Clan Members] Skipping — no verification token");
             return;
         }
         if (username == null || username.isEmpty())
         {
-            log.debug("[Clan Members] Skipping — no username");
             return;
         }
         if (clan == null || clan.getMemberCount() == 0)
         {
-            log.debug("[Clan Members] Skipping — no clan or members");
             return;
         }
 
@@ -801,9 +742,6 @@ public class RunealyticsApiClient
 
         String payloadJson = gson.toJson(payload);
         String url         = config.apiUrl() + "/plugin/clan/members";
-
-        log.debug("[Clan Members] POST {} | clan={} count={} payload_size={}",
-                url, clan.getClanName(), clan.getMemberCount(), payloadJson.length());
 
         RequestBody body    = RequestBody.create(JSON, payloadJson);
         Request     request = new Request.Builder()
@@ -830,11 +768,7 @@ public class RunealyticsApiClient
                 try
                 {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (response.isSuccessful())
-                    {
-                        log.debug("[Clan Members] OK HTTP {} — {}", response.code(), responseBody);
-                    }
-                    else
+                    if (!response.isSuccessful())
                     {
                         log.debug("[Clan Members] FAILED HTTP {} — {}", response.code(), responseBody);
                     }

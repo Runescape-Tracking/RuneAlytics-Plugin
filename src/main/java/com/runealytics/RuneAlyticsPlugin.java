@@ -462,7 +462,6 @@ public class RuneAlyticsPlugin extends Plugin
         // Until the website says otherwise (heartbeat "debug_logging": true), only
         // critical RuneAlytics log lines (failures/errors) are written.
         RuneAlyticsLogGate.install();
-        log.debug("RuneAlytics starting");
 
         // Loot files live in ~/.runelite/plugin-data/runealytics. If the directory
         // can't be resolved, loot tracking still works in memory for the session.
@@ -525,7 +524,6 @@ public class RuneAlyticsPlugin extends Plugin
         overlayManager.add(privacyEyeOverlay);
         overlayManager.add(privacyStatusOverlay);
         mouseManager.registerMouseListener(privacyOverlayMouse);
-        log.debug("RuneAlytics nav button registered");
 
         // Construct the heavy sub-panels on the EDT.
         SwingUtilities.invokeLater(() ->
@@ -555,7 +553,6 @@ public class RuneAlyticsPlugin extends Plugin
                 mainPanel.addTab("XP",           FEATURE_XP_TRACKER,   xpPanel);
                 mainPanel.addTab("Settings",     FEATURE_VERIFICATION, settingsPanel);
                 mainPanel.setTopBanner(injector.getInstance(PrivacyWarningBanner.class));
-                log.debug("RuneAlytics tabs populated");
             }
             catch (Exception ex)
             {
@@ -600,8 +597,6 @@ public class RuneAlyticsPlugin extends Plugin
     @Override
     protected void shutDown()
     {
-        log.debug("RuneAlytics shutting down");
-
         // Stop the live-map heartbeat so no pings fire after the plugin is gone.
         stopHeartbeat();
 
@@ -725,7 +720,6 @@ public class RuneAlyticsPlugin extends Plugin
         if (System.currentTimeMillis() - lastAraxxorHarvestMs < ARAXXOR_HARVEST_OWNS_LOOT_MS
                 && LootTrackerManager.ARAXXOR.equals(LootTrackerManager.normalizeBossName(npc.getName())))
         {
-            log.debug("Araxxor loot event ignored: the corpse harvest already recorded it");
             return;
         }
 
@@ -904,7 +898,6 @@ public class RuneAlyticsPlugin extends Plugin
         // ── Special cases that can't use the generic registry ────────────────
         if (gid == WIDGET_WHISPERER)
         {
-            log.debug("Whisperer widget 834 detected — waiting for drops (KC={})", whispererParsedKC);
             whispererGroundItemWindow = true;
             if (whispererFlushTask != null) whispererFlushTask.cancel(false);
             whispererFlushTask = executorService.schedule(
@@ -1057,7 +1050,6 @@ public class RuneAlyticsPlugin extends Plugin
             // because they are confirmed kill attributions from RuneLite.
             if (deathRecoveryGuard.shouldSuppressLootEvent())
             {
-                log.debug("[death-guard] Inventory diff suppressed during recovery mode");
                 return;
             }
 
@@ -1068,7 +1060,6 @@ public class RuneAlyticsPlugin extends Plugin
             // container/widget reads) are unaffected.
             if (inventoryDiffGuard.shouldSuppressInventoryDiff())
             {
-                log.debug("[diff-guard] Inventory diff suppressed (bank/GE/shop/trade interface active)");
                 return;
             }
 
@@ -1154,7 +1145,6 @@ public class RuneAlyticsPlugin extends Plugin
                     {
                         skillingExpiry.remove(skill);
                         skillingSnapshot.remove(skill);
-                        log.debug("Skilling session expired: {}", skill);
                         continue;
                     }
                     List<ItemStack> snap = skillingSnapshot.get(skill);
@@ -1165,8 +1155,6 @@ public class RuneAlyticsPlugin extends Plugin
 
                     if (!gained.isEmpty() && SKILLING_LOOT_NAMES.contains(skill))
                     {
-                        log.debug("[Loot] Recording {} loot for '{}': {} items: {}",
-                                skill, skill, gained.size(), gained);
                         lootManager.processSkillLoot(skill, new ArrayList<>(gained));
                     }
                     recordSkillEconomy(skill, gained, consumed);
@@ -1179,7 +1167,6 @@ public class RuneAlyticsPlugin extends Plugin
             if (pendingPickpocketNpc == null || pickpocketInventorySnapshot == null) return;
             if (System.currentTimeMillis() > pickpocketWindowExpiry)
             {
-                log.debug("Pickpocket window expired for '{}'", pendingPickpocketNpc);
                 pendingPickpocketNpc        = null;
                 pickpocketInventorySnapshot = null;
                 return;
@@ -1194,7 +1181,6 @@ public class RuneAlyticsPlugin extends Plugin
                 String npc = pendingPickpocketNpc;
                 List<ItemStack> loot = new ArrayList<>(gained);
 
-                log.debug("Pickpocket diff: '{}' gained {} item type(s)", npc, loot.size());
                 lootManager.processPickpocketLoot(npc, loot);
 
                 pickpocketInventorySnapshot = current;
@@ -1257,8 +1243,6 @@ public class RuneAlyticsPlugin extends Plugin
                 || lowerTarget.contains("antique")))
         {
             lampXpSuppressUntilTick = gameTickCount + LAMP_XP_SUPPRESS_TICKS;
-            log.debug("Lamp/book click '{}' on '{}': suppressing skilling snapshot for {} ticks",
-                    option, targetName, LAMP_XP_SUPPRESS_TICKS);
             // fall through — the impling/pickpocket branches below should still run
         }
 
@@ -1269,7 +1253,6 @@ public class RuneAlyticsPlugin extends Plugin
             araxxorHarvestGains.clear();
             araxxorHarvestUntilTick = gameTickCount + ARAXXOR_HARVEST_TICKS;
             lastAraxxorHarvestMs    = System.currentTimeMillis();
-            log.debug("Araxxor harvest clicked: collecting loot for {} ticks", ARAXXOR_HARVEST_TICKS);
             return;
         }
 
@@ -1283,8 +1266,6 @@ public class RuneAlyticsPlugin extends Plugin
             impJarWindowExpiry = System.currentTimeMillis() + IMP_JAR_WINDOW_MS;
             clientThread.invokeLater(() -> {
                 impJarInventorySnapshot = getCurrentInventory();
-                log.debug("Impling jar snapshot for '{}' ({} slots)", targetName,
-                        impJarInventorySnapshot.size());
             });
             return;
         }
@@ -1294,15 +1275,12 @@ public class RuneAlyticsPlugin extends Plugin
         if (!"Pickpocket".equalsIgnoreCase(option) && !"Pick-pocket".equalsIgnoreCase(option))
             return;
 
-        log.debug("Pickpocket click detected: option='{}' target='{}'", option, targetName);
         pendingPickpocketNpc   = targetName;
         pickpocketWindowExpiry = System.currentTimeMillis() + PICKPOCKET_WINDOW_MS;
 
         clientThread.invokeLater(() ->
         {
             pickpocketInventorySnapshot = getCurrentInventory();
-            log.debug("Pickpocket snapshot taken for '{}' ({} slots occupied)",
-                    targetName, pickpocketInventorySnapshot.size());
         });
     }
 
@@ -1341,8 +1319,6 @@ public class RuneAlyticsPlugin extends Plugin
             if (itemLoc != null && itemLoc.distanceTo(playerLoc) <= 12)
             {
                 whispererGroundItems.add(new ItemStack(tile.getId(), tile.getQuantity()));
-                log.debug("Whisperer ground item collected: id={} qty={} at {}",
-                        tile.getId(), tile.getQuantity(), itemLoc);
 
                 if (whispererFlushTask != null) whispererFlushTask.cancel(false);
                 whispererFlushTask = executorService.schedule(
@@ -1434,7 +1410,6 @@ public class RuneAlyticsPlugin extends Plugin
                 inventorySnapshot       = getCurrentInventory();
                 waitingForTemporossLoot = true;
                 crateLootWaitExpiry     = System.currentTimeMillis() + CRATE_LOOT_WINDOW_MS;
-                log.debug("Tempoross: inventory snapshot taken ({} items)", inventorySnapshot.size());
             });
             lastChestSource = "Tempoross";
             return;
@@ -1465,8 +1440,6 @@ public class RuneAlyticsPlugin extends Plugin
             whispererKillTime         = System.currentTimeMillis();
             whispererGroundItems.clear();
 
-            log.debug("The Whisperer: KC detected (game KC={}) – ground-item collection window opened",
-                    whispererParsedKC);
             return;
         }
 
@@ -1504,7 +1477,6 @@ public class RuneAlyticsPlugin extends Plugin
                         }
                         String bossName = lootManager.normalizeBossName(boss.getName());
                         lootManager.appendPetDrop(bossName, petItem);
-                        log.debug("[Pet] drop detected for '{}' (wentToBank={})", bossName, wentToBank);
                     });
                 }
             }
@@ -1536,8 +1508,6 @@ public class RuneAlyticsPlugin extends Plugin
                     {
                         String bossName = lootManager.normalizeBossName(boss.getName());
                         lootManager.appendDropsToLastKill(bossName, gained);
-                        log.debug("Ring of Wealth: {} item type(s) appended to '{}'",
-                                gained.size(), bossName);
                     }
                 });
             }
@@ -1557,7 +1527,6 @@ public class RuneAlyticsPlugin extends Plugin
         if (detected != null && lastChestSource == null)
         {
             lastChestSource = detected;
-            log.debug("Chat: chest source set to '{}'", detected);
         }
     }
 
@@ -1622,8 +1591,6 @@ public class RuneAlyticsPlugin extends Plugin
             long elapsed = System.currentTimeMillis() - whispererKillTime;
             if (elapsed > WHISPERER_GROUND_ITEM_WINDOW_MS + 5_000)
             {
-                log.debug("Whisperer ground-item window force-expired with {} items unclaimed",
-                        whispererGroundItems.size());
                 whispererGroundItemWindow = false;
                 whispererGroundItems.clear();
                 whispererKillTime = 0L;
@@ -1634,8 +1601,6 @@ public class RuneAlyticsPlugin extends Plugin
         if ((waitingForTemporossLoot || waitingForWintertodtLoot)
                 && System.currentTimeMillis() > crateLootWaitExpiry)
         {
-            log.debug("Crate-loot wait window expired (Tempoross={}, Wintertodt={})",
-                    waitingForTemporossLoot, waitingForWintertodtLoot);
             waitingForTemporossLoot  = false;
             waitingForWintertodtLoot = false;
             inventorySnapshot        = null;
@@ -1646,7 +1611,6 @@ public class RuneAlyticsPlugin extends Plugin
         if (pendingPickpocketNpc != null
                 && System.currentTimeMillis() > pickpocketWindowExpiry)
         {
-            log.debug("Pickpocket window ticked out for '{}'", pendingPickpocketNpc);
             pendingPickpocketNpc        = null;
             pickpocketInventorySnapshot = null;
         }
@@ -1657,11 +1621,7 @@ public class RuneAlyticsPlugin extends Plugin
             List<ItemStack> loot = new ArrayList<>(araxxorHarvestGains);
             araxxorHarvestSnapshot = null;
             araxxorHarvestGains.clear();
-            if (loot.isEmpty())
-            {
-                log.debug("Araxxor harvest window ended with no items");
-            }
-            else
+            if (!loot.isEmpty())
             {
                 lootManager.processAraxxorHarvest(loot);
             }
@@ -1670,7 +1630,6 @@ public class RuneAlyticsPlugin extends Plugin
         // ── Expire impling jar attribution window ─────────────────────────────
         if (pendingImpJarName != null && System.currentTimeMillis() > impJarWindowExpiry)
         {
-            log.debug("Impling jar window ticked out for '{}'", pendingImpJarName);
             pendingImpJarName       = null;
             impJarInventorySnapshot = null;
         }
@@ -1683,7 +1642,6 @@ public class RuneAlyticsPlugin extends Plugin
                 if (nowMs > entry.getValue())
                 {
                     skillingSnapshot.remove(entry.getKey());
-                    log.debug("Skilling session ticked out: {}", entry.getKey());
                     return true;
                 }
                 return false;
@@ -1708,7 +1666,6 @@ public class RuneAlyticsPlugin extends Plugin
     public void onGameStateChanged(GameStateChanged event)
     {
         GameState gs = event.getGameState();
-        log.debug("GameState: {}", gs);
 
         // ── Death recovery guard: reset on logout/hop ─────────────────────────
         deathRecoveryGuard.onGameStateChanged(event);
@@ -1870,8 +1827,6 @@ public class RuneAlyticsPlugin extends Plugin
     {
         if (event.getPlayer() != client.getLocalPlayer()) return;
 
-        log.debug("Local player spawned");
-
         // Cache the account name now (client thread) so a logout flush can scope
         // the sync after the local player is gone.
         currentPlayerIdentity.rememberCurrentPlayer();
@@ -1881,7 +1836,6 @@ public class RuneAlyticsPlugin extends Plugin
 
         executorService.schedule(() -> {
             // Load local loot data regardless of verification — tracking always works locally.
-            log.debug("Post-login: loading local loot data (verified={})", state.isVerified());
             lootManager.loadFromStorage();
         }, 2, TimeUnit.SECONDS);
 
@@ -2019,7 +1973,6 @@ public class RuneAlyticsPlugin extends Plugin
         {
             return;
         }
-        log.debug("[Heartbeat] starting live-map heartbeat ({} ms period)", HEARTBEAT_PERIOD_MS);
         heartbeatTask = executorService.scheduleAtFixedRate(
                 this::sendHeartbeatTick,
                 HEARTBEAT_INITIAL_DELAY_MS,
@@ -2032,7 +1985,6 @@ public class RuneAlyticsPlugin extends Plugin
     {
         if (heartbeatTask != null)
         {
-            log.debug("[Heartbeat] stopping live-map heartbeat");
             heartbeatTask.cancel(false);
             heartbeatTask = null;
         }
@@ -2091,7 +2043,6 @@ public class RuneAlyticsPlugin extends Plugin
                 // This is done before heartbeat to keep clan data fresh.
                 if (clan != null && clanDataDirty)
                 {
-                    log.debug("[Clan Heartbeat] Syncing dirty clan data");
                     apiClient.syncClanInfo(clan);
                     apiClient.syncClanMembers(clan);
                     clanManager.markSynced();
@@ -2630,7 +2581,6 @@ public class RuneAlyticsPlugin extends Plugin
                 SyncRequest pending = syncCoordinator.endSync();
                 if (pending != null && pending.isFullReconcile())
                 {
-                    log.debug("[Sync] Starting coalesced follow-up sync: {}", pending);
                     performLootSync(userInitiated);
                 }
             }
@@ -2666,7 +2616,6 @@ public class RuneAlyticsPlugin extends Plugin
                 SyncRequest pending = syncCoordinator.endSync();
                 if (pending != null && pending.isFullReconcile())
                 {
-                    log.debug("[Sync] Starting coalesced follow-up sync after logout: {}", pending);
                     performLootSync(false);
                 }
             }
@@ -2693,14 +2642,10 @@ public class RuneAlyticsPlugin extends Plugin
             userInitiated ? "manual" : "auto"
         );
 
-        PerformanceMetrics metrics = new PerformanceMetrics();
         SyncWatchdog watchdog = new SyncWatchdog();
 
         try
         {
-            log.debug("[plugin] Loot sync start (account='{}', pull={} session={})",
-                accountKey, pull, syncContext.getSessionGeneration());
-
             if (userInitiated && lootTrackerPanel != null)
             {
                 SwingUtilities.invokeLater(() -> lootTrackerPanel.showSyncPhase("Syncing with server…"));
@@ -2709,7 +2654,6 @@ public class RuneAlyticsPlugin extends Plugin
             // 1. Legacy per-kill website history pull + upload.
             //    Pull from website first to establish baseline before merge.
             lootManager.syncLegacyBlocking(accountKey, pull, userInitiated);
-            metrics.markLegacySyncComplete();
 
             if (watchdog.hasTimedOut())
             {
@@ -2729,10 +2673,6 @@ public class RuneAlyticsPlugin extends Plugin
             //    then applies the result back to local storage.
             LootSyncMergeService.MergeResult result =
                     lootSyncMergeService.performMergeForAccount(accountKey, userInitiated);
-            metrics.markMergeComplete(
-                lootManager.getStorageRecordCount(),
-                lootManager.getStorageUniqueItemCount()
-            );
 
             if (watchdog.hasTimedOut())
             {
@@ -2745,7 +2685,6 @@ public class RuneAlyticsPlugin extends Plugin
             // If account switched or session changed, discard result
             if (!syncContext.isStillValid(state))
             {
-                log.debug("[plugin] Discarding stale sync result (context no longer valid): {}", syncContext);
                 return;
             }
 
@@ -2754,15 +2693,12 @@ public class RuneAlyticsPlugin extends Plugin
             // the merged KCs/drops (and any newly-empty placeholders get
             // purged) instead of showing a stale pre-merge snapshot.
             lootManager.refreshFromStorage(userInitiated);
-            metrics.markUiRefreshComplete();
 
             if (watchdog.hasTimedOut())
             {
                 log.debug("[watchdog] Sync timed out during UI refresh phase ({}ms elapsed)",
                         watchdog.getElapsedMs());
             }
-
-            metrics.logSummary(accountKey, syncContext.getReason());
 
             SwingUtilities.invokeLater(() ->
             {
@@ -2835,14 +2771,12 @@ public class RuneAlyticsPlugin extends Plugin
 
             if (whispererGroundItems.isEmpty())
             {
-                log.debug("Whisperer flush: no items");
                 return;
             }
 
             final List<ItemStack> loot = mergeItemStacks(whispererGroundItems);
             whispererGroundItems.clear();
 
-            log.debug("The Whisperer: merged into {} item types, KC={}", loot.size(), kc);
             lootManager.processPlayerLootWithGameKC("The Whisperer", loot, kc);
         });
     }
@@ -3049,7 +2983,6 @@ public class RuneAlyticsPlugin extends Plugin
         }
         if (items.isEmpty()) return;
 
-        log.debug("Reward container '{}': {} items", source, items.size());
         lootManager.processPlayerLoot(source, items);
     }
 
@@ -3131,8 +3064,6 @@ public class RuneAlyticsPlugin extends Plugin
         if (changed || !achievementFlagLogged)
         {
             achievementFlagLogged = true;
-            log.debug("[Progress] server 'achievements' flag is {}{}", enabled ? "ON" : "OFF",
-                    flags.containsKey(FEATURE_ACHIEVEMENTS) ? "" : " (not sent by this server version)");
             progressTracker.onUploadSettingsChanged();
         }
     }
@@ -3147,7 +3078,6 @@ public class RuneAlyticsPlugin extends Plugin
             state.setVerificationCode(token);
             // Mirror into the config field so it always reflects the active account
             config.authToken(token);
-            log.debug("Account '{}' is linked (server confirmed)", rsn);
         }
         else
         {
@@ -3155,7 +3085,6 @@ public class RuneAlyticsPlugin extends Plugin
             state.setVerifiedUsername(null);
             state.setVerificationCode(null);
             config.authToken("");
-            log.debug("Account '{}' is not linked", rsn);
         }
 
         // Re-bind (or unbind) progress uploads for the logged-in account. Runs on
@@ -3268,8 +3197,6 @@ public class RuneAlyticsPlugin extends Plugin
     {
         state.setCurrentGameMode(determineGameMode());
         state.setCurrentAccountSubtype(determineAccountSubtype());
-        log.debug("[GameMode] mode={} subtype={} world={}",
-                state.getCurrentGameMode(), state.getCurrentAccountSubtype(), client.getWorld());
     }
 
     private BufferedImage loadPluginIcon()

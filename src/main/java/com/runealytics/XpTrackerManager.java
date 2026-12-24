@@ -1,8 +1,6 @@
 package com.runealytics;
 
 import net.runelite.api.Skill;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -40,8 +38,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Singleton
 public class XpTrackerManager
 {
-    private static final Logger log = LoggerFactory.getLogger(XpTrackerManager.class);
-
     /** Length of one accumulation window in seconds */
     private static final int BATCH_WINDOW_SECONDS = 30;
 
@@ -115,7 +111,6 @@ public class XpTrackerManager
         // so only one caller ever transitions false → true and schedules the task.
         if (windowOpen.compareAndSet(false, true))
         {
-            log.debug("[XP] Batch window opened — flushing in {}s", BATCH_WINDOW_SECONDS);
             flushTask = executor.schedule(this::flushBatch, BATCH_WINDOW_SECONDS, TimeUnit.SECONDS);
         }
     }
@@ -162,7 +157,6 @@ public class XpTrackerManager
 
         if (!xpBuffer.isEmpty())
         {
-            log.debug("[XP] Immediate flush on shutdown ({} skill(s))", xpBuffer.size());
             flushBatch();
         }
     }
@@ -185,7 +179,6 @@ public class XpTrackerManager
 
         if (xpBuffer.isEmpty())
         {
-            log.debug("[XP] Flush triggered but buffer is empty — nothing to send");
             return;
         }
 
@@ -203,13 +196,6 @@ public class XpTrackerManager
         }
 
         if (toSend.isEmpty()) return;
-
-        log.debug("[XP] Sending batch: {} skill(s) — {}",
-                toSend.size(),
-                toSend.entrySet().stream()
-                        .map(e -> e.getKey() + "+" + e.getValue())
-                        .reduce((a, b) -> a + ", " + b)
-                        .orElse(""));
 
         apiClient.syncXpBatch(toSend);
     }

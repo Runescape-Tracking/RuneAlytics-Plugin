@@ -75,12 +75,6 @@ public class BankDataManager
         data.addProperty("equipment_value", equipValue);
         data.addProperty("total_wealth",    total);
 
-        log.debug("Wealth snapshot built: bank={} ({}gp) inv={} ({}gp) equip={} ({}gp) total={}gp",
-                bankItems.size(),      bankValue,
-                inventoryItems.size(), invValue,
-                equipmentItems.size(), equipValue,
-                total);
-
         return data;
     }
 
@@ -93,30 +87,23 @@ public class BankDataManager
     {
         if (token == null || token.isEmpty())
         {
-            log.debug("No auth token available, skipping bank sync");
             return;
         }
 
         if (username == null || username.isEmpty())
         {
-            log.debug("Username is null/empty, skipping bank sync");
             return;
         }
 
         if (snapshot == null)
         {
-            log.debug("Bank snapshot is null, skipping bank sync");
             return;
         }
 
         try
         {
             boolean success = apiClient.syncBankData(token, snapshot);
-            if (success)
-            {
-                log.debug("Wealth snapshot synced successfully for {}", username);
-            }
-            else
+            if (!success)
             {
                 log.debug("Failed to sync wealth snapshot for {}", username);
             }
@@ -126,5 +113,4 @@ public class BankDataManager
             log.debug("Error syncing wealth snapshot for {}: {}", username, e.getMessage(), e);
         }
     }
-
 }

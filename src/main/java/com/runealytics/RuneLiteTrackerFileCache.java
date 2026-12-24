@@ -1,7 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
-
 import java.io.File;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,7 +12,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>This avoids repeated disk I/O on rapid consecutive syncs since the file
  * rarely changes between game ticks.</p>
  */
-@Slf4j
 public class RuneLiteTrackerFileCache
 {
     private static class CacheEntry
@@ -50,8 +47,6 @@ public class RuneLiteTrackerFileCache
         CacheEntry entry = cache.get(filePath);
         if (entry != null && entry.lastModified == lastModified && entry.fileSize == fileSize)
         {
-            log.debug("[cache] RuneLite tracker cache HIT: {} (lastMod={} size={})",
-                    filePath, lastModified, fileSize);
             return entry.data;
         }
 
@@ -73,8 +68,6 @@ public class RuneLiteTrackerFileCache
         String filePath = file.getAbsolutePath();
 
         cache.put(filePath, new CacheEntry(lastModified, fileSize, data));
-        log.debug("[cache] RuneLite tracker cached: {} (lastMod={} size={})",
-                filePath, lastModified, fileSize);
     }
 
     /**
@@ -83,6 +76,5 @@ public class RuneLiteTrackerFileCache
     public void clear()
     {
         cache.clear();
-        log.debug("[cache] RuneLite tracker cache cleared");
     }
 }

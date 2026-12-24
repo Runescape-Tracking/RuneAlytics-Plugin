@@ -119,7 +119,6 @@ public class LootStorageManager
                         STORAGE_FILE_PREFIX + sanitized + STORAGE_FILE_SUFFIX);
                 if (target.exists())
                 {
-                    log.debug("Skipping legacy loot file {}: {} already exists", name, target.getFileName());
                     continue;
                 }
 
@@ -139,7 +138,6 @@ public class LootStorageManager
                     tmp.moveTo(target, StandardCopyOption.REPLACE_EXISTING);
                 }
                 Files.delete(old.toPath());
-                log.debug("Migrated legacy loot file {} to plugin data directory", name);
             }
             catch (Exception e)
             {
@@ -183,7 +181,6 @@ public class LootStorageManager
             {
                 try (Reader reader = Files.newBufferedReader(legacy.toPath()))
                 {
-                    log.debug("Loaded legacy loot file {}", legacy.getName());
                     loadedFromLegacy = true;
                     return readLoaded(reader, username);
                 }
@@ -191,10 +188,6 @@ public class LootStorageManager
                 {
                     log.debug("Failed to load legacy loot data for {}", username, e);
                 }
-            }
-            else
-            {
-                log.debug("No existing loot data file for {}", username);
             }
         }
 
@@ -213,20 +206,8 @@ public class LootStorageManager
             currentData.setUsername(username);
             loadedFromLegacy = false;
         }
-        int bossCount = 0;
-        int killCount = 0;
-        if (currentData.getBossKills() != null)
-        {
-            bossCount = currentData.getBossKills().size();
-            killCount = currentData.getBossKills().values().stream()
-                    .mapToInt(LootStorageData.BossKillData::getKillCount)
-                    .sum();
-        }
-        log.debug("Loaded loot data for {} - {} bosses, {} total kills",
-                username, bossCount, killCount);
         return currentData;
     }
-
 
     /**
      * Saves current loot data to disk.
@@ -245,14 +226,12 @@ public class LootStorageManager
     {
         String username;
         String json;
-        int bossCount;
         boolean fromLegacy;
 
         synchronized (this)
         {
             if (currentData == null)
             {
-                log.debug("No data to save");
                 return;
             }
 
@@ -264,7 +243,6 @@ public class LootStorageManager
             }
 
             json      = gson.toJson(currentData);
-            bossCount = currentData.getBossKills() == null ? 0 : currentData.getBossKills().size();
             fromLegacy = loadedFromLegacy;
         }
 
@@ -280,7 +258,6 @@ public class LootStorageManager
         // and the old history is orphaned.
         if (!file.exists() && !legacyClearedForWrite(username, fromLegacy))
         {
-            log.debug("Legacy loot file for {} is still outside the plugin directory; not creating a new file", username);
             return;
         }
 
@@ -308,8 +285,6 @@ public class LootStorageManager
                 // plain replace.
                 tmp.moveTo(file, StandardCopyOption.REPLACE_EXISTING);
             }
-
-            log.debug("Saved loot data for {} - {} bosses", username, bossCount);
         }
         catch (Exception e)
         {
@@ -433,9 +408,6 @@ public class LootStorageManager
 
             scheduleSave();
         }
-
-        log.debug("Added kill #{} for {} - {} drops, {} gp",
-                killNumber, npcName, snapshot.size(), killValue);
     }
 
     /**
@@ -487,7 +459,6 @@ public class LootStorageManager
         }
 
         scheduleSave();
-        log.debug("Appended {} drop(s) to last '{}' kill", drops.size(), npcName);
     }
 
     /**
@@ -555,7 +526,6 @@ public class LootStorageManager
         }
 
         scheduleSave();
-        log.debug("Relabeled last '{}' kill to game KC {}", npcName, killNumber);
         return true;
     }
 
@@ -582,7 +552,6 @@ public class LootStorageManager
         if (syncedCount > 0)
         {
             saveData();
-            log.debug("Marked {} kills as synced for {}", syncedCount, npcName);
         }
     }
 
@@ -648,9 +617,6 @@ public class LootStorageManager
      */
     public synchronized void mergeServerData(Map<String, LootStorageData.BossKillData> serverData, boolean manualSync)
     {
-        if (manualSync)
-            log.debug("mergeServerData() called during manual sync");
-
         // Merge into the in-memory copy; load from disk only if nothing is
         // loaded yet this session.
         if (currentData == null)
@@ -667,7 +633,6 @@ public class LootStorageManager
 
         int killsAdded = 0;
         int dropsAdded = 0;
-        int bossesSkipped = 0;
         boolean killCountOnlyUpdated = false;
 
         for (Map.Entry<String, LootStorageData.BossKillData> entry : serverData.entrySet())
@@ -684,17 +649,10 @@ public class LootStorageManager
                 // Client has equal or more kills; keep client data.
                 if (localBoss.getKillCount() >= serverBoss.getKillCount())
                 {
-                    if (manualSync)
-                        log.debug("❌ SKIPPING SERVER DATA: {} - Client KC {} >= Server KC {}",
-                                npcName, localBoss.getKillCount(), serverBoss.getKillCount());
-                    bossesSkipped++;
                     continue; // Skip this boss entirely - client has fresher data
                 }
 
                 // Server has MORE kills - merge the new ones
-                if (manualSync)
-                    log.debug("✅ MERGING: {} - Server KC {} > Client KC {}",
-                            npcName, serverBoss.getKillCount(), localBoss.getKillCount());
             }
             else
             {
@@ -709,15 +667,9 @@ public class LootStorageManager
                                         .anyMatch(d -> d.getTotalQuantity() > 0));
                 if (!serverHasRealData)
                 {
-                    if (manualSync)
-                        log.debug("❌ SKIPPING SERVER DATA: {} - no kills/loot reported, not creating placeholder",
-                                npcName);
-                    bossesSkipped++;
                     continue;
                 }
 
-                if (manualSync)
-                    log.debug("➕ NEW BOSS from server: {} with {} kills", npcName, serverBoss.getKillCount());
                 localBoss = new LootStorageData.BossKillData();
                 localBoss.setNpcName(npcName);
                 localBoss.setNpcId(serverBoss.getNpcId());
@@ -780,10 +732,6 @@ public class LootStorageManager
                 killsAdded++;
                 bossKillsAdded++;
 
-                if (manualSync)
-                    log.debug("Added missing kill #{} from server: {} at timestamp {}",
-                            serverKill.getKillNumber(), npcName, serverKill.getTimestamp());
-
                 // Update aggregated drops
                 for (LootStorageData.DropRecord drop : serverKill.getDrops())
                 {
@@ -818,9 +766,6 @@ public class LootStorageManager
             if (bossKillsAdded > 0 || serverBoss.getKillCount() > localBoss.getKillCount())
             {
                 if (bossKillsAdded == 0) killCountOnlyUpdated = true;
-                int originalKillCount = localBoss.getKillCount();
-                int originalPrestige = localBoss.getPrestige();
-                long originalValue = localBoss.getTotalLootValue();
 
                 localBoss.setKillCount(serverBoss.getKillCount()); // Server has more, use that
                 localBoss.setPrestige(Math.max(localBoss.getPrestige(), serverBoss.getPrestige()));
@@ -835,13 +780,6 @@ public class LootStorageManager
                     }
                 }
                 localBoss.setTotalLootValue(recalculatedValue);
-
-                if (manualSync)
-                    log.debug("Updated {} stats - KC: {} -> {}, Prestige: {} -> {}, Value: {} -> {}",
-                            npcName,
-                            originalKillCount, localBoss.getKillCount(),
-                            originalPrestige, localBoss.getPrestige(),
-                            originalValue, localBoss.getTotalLootValue());
             }
         }
 
@@ -849,15 +787,6 @@ public class LootStorageManager
         {
             currentData.setLastSyncTimestamp(System.currentTimeMillis());
             saveData();
-            if (manualSync)
-                log.debug("Merge complete: Added {} kills, {} drops from server ({} bosses skipped - client data equal/newer)",
-                        killsAdded, dropsAdded, bossesSkipped);
-        }
-        else
-        {
-            if (manualSync)
-                log.debug("Merge complete: No new data from server ({} bosses skipped - client data equal/newer)",
-                        bossesSkipped);
         }
     }
 
@@ -928,8 +857,6 @@ public class LootStorageManager
         currentData = new LootStorageData();
         currentData.setUsername(username);
         saveData();
-
-        log.debug("Cleared all loot data for {}", username);
     }
 
     /**

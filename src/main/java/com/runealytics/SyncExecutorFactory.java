@@ -33,7 +33,6 @@ public class SyncExecutorFactory
         };
 
         ScheduledExecutorService executor = Executors.newScheduledThreadPool(1, threadFactory);
-        log.debug("[sync-executor] Created dedicated sync executor");
         return executor;
     }
 
@@ -52,10 +51,8 @@ public class SyncExecutorFactory
         {
             if (!executor.awaitTermination(5, TimeUnit.SECONDS))
             {
-                log.debug("[sync-executor] Sync executor did not terminate in 5s, forcing shutdown");
                 executor.shutdownNow();
             }
-            log.debug("[sync-executor] Sync executor shut down");
         }
         catch (InterruptedException e)
         {
