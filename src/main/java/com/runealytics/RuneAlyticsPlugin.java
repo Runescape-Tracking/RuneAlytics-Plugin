@@ -243,13 +243,6 @@ public class RuneAlyticsPlugin extends Plugin {
     private long            crateLootWaitExpiry      = 0L;
     private static final long CRATE_LOOT_WINDOW_MS   = 60_000L;
 
-    /** State flags for Doom encounter lifecycle. */
-    private boolean         doomRewardOpen           = false;
-    private boolean         doomConfirmationOpen     = false;
-
-    /** Captured reward items waiting for claim confirmation. */
-    private final List<ItemStack> pendingDoomReward  = new ArrayList<>();
-
     /**
      * True after the Whisperer KC chat message fires. While open, every
      * ItemSpawned near the player is collected and attributed to the kill.
@@ -835,11 +828,6 @@ public class RuneAlyticsPlugin extends Plugin {
             items.add(new ItemStack(i.getId(), i.getQuantity()));
 
         lootManager.processPlayerLoot(source, items);
-
-        // Handle Doom of Mokhaiotl: when loot is received, reset state
-        if (source.contains("Doom")) {
-            resetDoomRewardState();
-        }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -892,19 +880,9 @@ public class RuneAlyticsPlugin extends Plugin {
             return;
         }
 
-        if (gid == WIDGET_DOOM) {
-            lastChestSource = "Doom of Mokhaiotl";
-            doomRewardOpen = true;
-            return;
-        }
-
-        // Widget 289 is the confirmation dialog that opens after widget 919.
-        if (gid == 289) {
-            if (doomRewardOpen) {
-                doomConfirmationOpen = true;
-            }
-            return;
-        }
+        // Shown between delves too, before anything is claimed. The claim itself is
+        // recorded in onScriptPreFired.
+        if (gid == WIDGET_DOOM) return;
 
         // ── Generic registry-driven reads ────────────────────────────────────
         RewardSources.Source src = RewardSources.BY_WIDGET.get(gid);
@@ -918,20 +896,28 @@ public class RuneAlyticsPlugin extends Plugin {
      * Feeds interface closes to the {@link InventoryDiffGuard} so its
      * suppression window ends (after a short cooldown) once the player leaves
      * the bank / GE / shop / trade screen.
-     *
-     * Also handles Doom of Mokhaiotl: when the reward widget closes, the
-     * player has claimed (since PlayerLootReceived doesn't fire for Doom).
      */
     @Subscribe
     public void onWidgetClosed(WidgetClosed event) {
-        int groupId = event.getGroupId();
-        inventoryDiffGuard.onWidgetClosed(groupId);
+        inventoryDiffGuard.onWidgetClosed(event.getGroupId());
+    }
 
-        if (groupId == WIDGET_DOOM) {
-            doomRewardOpen = false;
-            doomConfirmationOpen = false;
-            // Don't reset pending reward here - only reset after claim confirmation
-        }
+    /**
+     * Doom of Mokhaiotl: the game runs this script only once the loot has been claimed, so loot
+     * lost by delving on and dying is never recorded. RuneLite's own loot tracker uses the same signal.
+     */
+    @Subscribe
+    public void onScriptPreFired(ScriptPreFired event) {
+        if (event.getScriptId() != ScriptID.DOM_LOOT_CLAIM || !config.enableLootTracking()) return;
+
+        ItemContainer pile = client.getItemContainer(net.runelite.api.gameval.InventoryID.DOM_LOOTPILE);
+        if (pile == null) return;
+
+        List<ItemStack> items = new ArrayList<>();
+        for (Item item : pile.getItems())
+            if (item != null && item.getId() > 0 && item.getQuantity() > 0)
+                items.add(new ItemStack(item.getId(), item.getQuantity()));
+        lootManager.processPlayerLoot("Doom of Mokhaiotl", items);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -953,18 +939,6 @@ public class RuneAlyticsPlugin extends Plugin {
      */
     @Subscribe
     public void onItemContainerChanged(ItemContainerChanged event) {
-        // ── DOOM REWARD CONTAINER (ID 935 or 923) ──────────────────────────
-        // Containers 935/923 are specific to Doom and hold the actual reward items.
-        // Capture immediately when these containers appear with items, since
-        // ItemContainerChanged may fire before WidgetLoaded.
-        int cid = event.getContainerId();
-        if ((cid == 935 || cid == 923) && lastChestSource != null && lastChestSource.contains("Doom")) {
-            ItemContainer container = event.getItemContainer();
-            if (container != null && container.count() > 0) {
-                captureDoomReward(container);
-            }
-        }
-
         // ── Bank sync (debounced) ───────────────────────────────────────────
         if (event.getContainerId() == InventoryID.BANK.getId()
                 && config.enableBankSync()
@@ -1139,13 +1113,6 @@ public class RuneAlyticsPlugin extends Plugin {
         // Fast pre-filter: ignore irrelevant clicks before any string work.
         String lowerOption = option.toLowerCase();
         if (!RELEVANT_MENU_OPTIONS.contains(lowerOption)) return;
-
-        // ── DOOM CLAIM / CONFIRM DETECTION ─────────────────────────────────
-        if (doomRewardOpen) {
-            if (doomConfirmationOpen && lowerOption.equals("confirm")) {
-                commitDoomReward();
-            }
-        }
 
         String rawTarget = event.getMenuTarget();
         if (rawTarget == null || rawTarget.isEmpty()) return;
@@ -2600,48 +2567,6 @@ public class RuneAlyticsPlugin extends Plugin {
             if (item != null && item.getId() > 0 && item.getQuantity() > 0)
                 items.add(new ItemStack(item.getId(), item.getQuantity()));
         return items;
-    }
-
-    /**
-     * Captures items from a Doom reward container into pending state.
-     * Does not immediately record - waits for claim confirmation.
-     */
-    private void captureDoomReward(ItemContainer container) {
-        if (container == null) return;
-
-        pendingDoomReward.clear();
-        for (Item item : container.getItems()) {
-            if (item == null || item.getId() <= 0 || item.getQuantity() <= 0) continue;
-            pendingDoomReward.add(new ItemStack(item.getId(), item.getQuantity()));
-        }
-    }
-
-    /**
-     * Commits pending Doom reward to loot tracker after claim confirmation.
-     */
-    private void commitDoomReward() {
-        if (!config.enableLootTracking()) {
-            resetDoomRewardState();
-            return;
-        }
-
-        if (pendingDoomReward.isEmpty()) {
-            resetDoomRewardState();
-            return;
-        }
-
-        lootManager.processPlayerLoot("Doom of Mokhaiotl", new ArrayList<>(pendingDoomReward));
-
-        resetDoomRewardState();
-    }
-
-    /**
-     * Resets all Doom state flags after claim is confirmed or abandoned.
-     */
-    private void resetDoomRewardState() {
-        pendingDoomReward.clear();
-        doomRewardOpen = false;
-        doomConfirmationOpen = false;
     }
 
     /**
