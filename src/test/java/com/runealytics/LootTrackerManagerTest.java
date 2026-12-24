@@ -37,9 +37,7 @@ public class LootTrackerManagerTest
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 mock(ScheduledExecutorService.class),
-                new Gson(),
-                mock(DoomEncounterTracker.class),
-                mock(GroundItemAttributor.class));
+                new Gson());
     }
 
     // ── normalizeBossName (static) ──────────────────────────────────────────────
@@ -121,18 +119,6 @@ public class LootTrackerManagerTest
         assertEquals("Fishing", manager.stripSkillingPrefix("Skilling: Fishing"));
         assertEquals("Fishing", manager.stripSkillingPrefix("Fishing"));
         assertNull(manager.stripSkillingPrefix(null));
-    }
-
-    @Test
-    public void implingPrefix_detectionAndStrip()
-    {
-        assertTrue(manager.isImplingSource("Impling: Nature"));
-        assertFalse(manager.isImplingSource("Nature"));
-        assertFalse(manager.isImplingSource(null));
-
-        assertEquals("Nature", manager.stripImplingPrefix("Impling: Nature"));
-        assertEquals("Nature", manager.stripImplingPrefix("Nature"));
-        assertNull(manager.stripImplingPrefix(null));
     }
 
     // ── normalizePickpocketNpc ───────────────────────────────────────────────

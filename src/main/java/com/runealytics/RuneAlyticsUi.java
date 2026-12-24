@@ -23,9 +23,6 @@ public final class RuneAlyticsUi
 
     // ---------- PALETTE / CONSTANTS ----------
 
-    // Slightly softer accent colors for statuses
-    private static final Color POSITIVE_COLOR = new Color(105, 220, 140);
-    private static final Color NEGATIVE_COLOR = new Color(255, 110, 110);
     private static final Color MUTED_TEXT     = new Color(200, 200, 200);
     private static final Color CARD_BORDER    = new Color(60, 60, 60, 180);
 
@@ -33,27 +30,7 @@ public final class RuneAlyticsUi
     // and can render unreadably on dark backgrounds.
     private static final Color LABEL_WHITE    = Color.WHITE;
 
-    private static final int CARD_CORNER_RADIUS = 6;
-
     // ---------- ROOT / PANELS ----------
-
-    /** Standard root panel for settings-like screens */
-    public static void styleRootPanel(JPanel panel)
-    {
-        panel.setLayout(new BorderLayout());
-        panel.setBackground(ColorScheme.DARK_GRAY_COLOR);
-        panel.setOpaque(true);
-    }
-
-    /** Root vertical content panel with padding */
-    public static JPanel rootContentPanel()
-    {
-        JPanel panel = verticalPanel();
-        panel.setBackground(ColorScheme.DARK_GRAY_COLOR);
-        panel.setOpaque(true);
-        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
-        return panel;
-    }
 
     /** Generic vertical panel */
     public static JPanel verticalPanel()
@@ -96,22 +73,6 @@ public final class RuneAlyticsUi
         panel.setBorder(new CompoundBorder(outer, inner));
 
         return panel;
-    }
-
-    /** Style the Material tab strip in one place */
-    public static void styleTabStrip(JComponent tabStrip)
-    {
-        tabStrip.setLayout(new BoxLayout(tabStrip, BoxLayout.X_AXIS));
-        tabStrip.setBorder(new EmptyBorder(4, 4, 4, 4));
-        tabStrip.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-        tabStrip.setOpaque(true);
-    }
-
-    /** Style the main display panel behind tab content */
-    public static void styleDisplayPanel(JPanel display)
-    {
-        display.setBackground(ColorScheme.DARK_GRAY_COLOR);
-        display.setOpaque(true);
     }
 
     // ---------- LABELS ----------
@@ -159,16 +120,6 @@ public final class RuneAlyticsUi
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         label.setHorizontalAlignment(SwingConstants.LEFT);
         return label;
-    }
-
-    public static void stylePositiveStatus(JLabel label)
-    {
-        label.setForeground(POSITIVE_COLOR);
-    }
-
-    public static void styleNegativeStatus(JLabel label)
-    {
-        label.setForeground(NEGATIVE_COLOR);
     }
 
     // ---------- INPUTS ----------
@@ -242,21 +193,6 @@ public final class RuneAlyticsUi
     }
 
     // ---------- TEXT AREAS / API RESPONSE ----------
-
-    /** Generic multi-line info block */
-    public static JTextArea infoTextArea(String text)
-    {
-        JTextArea infoText = new JTextArea(text);
-        infoText.setEditable(false);
-        infoText.setLineWrap(true);
-        infoText.setWrapStyleWord(true);
-        infoText.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-        infoText.setForeground(MUTED_TEXT);
-        infoText.setBorder(new EmptyBorder(10, 10, 10, 10));
-        infoText.setAlignmentX(Component.LEFT_ALIGNMENT);
-        infoText.setFont(cf(Font.PLAIN, 12f));
-        return infoText;
-    }
 
     public static JTextArea apiResponseArea()
     {
@@ -469,20 +405,6 @@ public final class RuneAlyticsUi
         if (choice == JOptionPane.OK_OPTION)
         {
             LinkBrowser.browse(url);
-        }
-    }
-
-    /** Host of {@code url} for the warning dialog (e.g. "oldschool.runescape.wiki"), or the url itself. */
-    public static String siteNameOf(String url)
-    {
-        try
-        {
-            String host = java.net.URI.create(url).getHost();
-            return host != null ? host.replaceFirst("^www\\.", "") : url;
-        }
-        catch (IllegalArgumentException e)
-        {
-            return url;
         }
     }
 

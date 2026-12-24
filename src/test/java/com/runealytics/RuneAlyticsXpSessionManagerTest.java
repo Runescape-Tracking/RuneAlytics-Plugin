@@ -2,7 +2,6 @@ package com.runealytics;
 
 import com.google.gson.Gson;
 import java.util.Collections;
-import net.runelite.api.Experience;
 import net.runelite.api.Skill;
 import net.runelite.client.config.ConfigManager;
 import org.junit.Before;
@@ -135,15 +134,6 @@ public class RuneAlyticsXpSessionManagerTest
 
         assertEquals(1, mgr.snapshotStates().size());               // hidden excluded
         assertEquals(2, mgr.snapshotStates(false, true).size());    // hidden included
-    }
-
-    @Test
-    public void levelsGained_sumsRealLevelDeltas()
-    {
-        // Baseline at level 1 (0 xp), then gain up to level 5.
-        mgr.recordXp(Skill.MINING, 0);
-        mgr.recordXp(Skill.MINING, Experience.getXpForLevel(5));
-        assertEquals(4, mgr.levelsGained());
     }
 
     @Test

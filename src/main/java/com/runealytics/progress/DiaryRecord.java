@@ -85,13 +85,6 @@ public final class DiaryRecord
         return countVarbit;
     }
 
-    /** True when only the observed values differ (varbit ids are the same mapping). */
-    boolean sameValues(DiaryRecord other)
-    {
-        return other != null && completeVar == other.completeVar
-                && rewardVar == other.rewardVar && taskCount == other.taskCount;
-    }
-
     @Override
     public boolean equals(Object o)
     {

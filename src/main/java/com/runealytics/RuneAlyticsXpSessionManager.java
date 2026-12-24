@@ -2,7 +2,6 @@ package com.runealytics;
 
 import com.google.gson.Gson;
 import lombok.Getter;
-import net.runelite.api.Experience;
 import net.runelite.api.Skill;
 import net.runelite.client.config.ConfigManager;
 import org.slf4j.Logger;
@@ -511,18 +510,6 @@ class RuneAlyticsXpSessionManager
         }
         if (elapsed < 3_000L) return 0L;
         return total * 3_600_000L / elapsed;
-    }
-
-    int levelsGained()
-    {
-        int sum = 0;
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
-            int start = Math.min(st.getStartLevel(),   Experience.MAX_REAL_LEVEL);
-            int now   = Math.min(st.getCurrentLevel(), Experience.MAX_REAL_LEVEL);
-            if (now > start) sum += (now - start);
-        }
-        return sum;
     }
 
     boolean hasAnyGains()

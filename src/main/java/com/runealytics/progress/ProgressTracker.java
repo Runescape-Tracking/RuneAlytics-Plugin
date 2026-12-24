@@ -107,7 +107,6 @@ public class ProgressTracker
     private volatile long generation;
     private long tick;
     private String currentKey;
-    private String currentProfileType;
     private boolean currentSkipped;
     private ProgressOutbox currentOutbox;
     private ProgressBaseline baseline;
@@ -238,7 +237,6 @@ public class ProgressTracker
         gate.suspend();
         needsGate = true;
         currentKey = null;
-        currentProfileType = null;
         currentSkipped = false;
         currentOutbox = null;
         baseline = null;
@@ -386,7 +384,6 @@ public class ProgressTracker
         generation++;
         final long gen = generation;
         currentKey = key;
-        currentProfileType = type.name();
         currentOutbox = null;
         baseline = null;
         baselineLoaded = false;
@@ -614,7 +611,6 @@ public class ProgressTracker
             default:           return field;
         }
     }
-
 
     // ═════════════════════════════════════════════════════════════════════════
     //  STORAGE + UPLOAD (executor)

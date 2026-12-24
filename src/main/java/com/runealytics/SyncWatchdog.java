@@ -1,7 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
-
 /**
  * Timeout/watchdog mechanism for long-running sync operations.
  *
@@ -14,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
  * {@link #hasTimedOut()} periodically during long operations and take
  * appropriate action.</p>
  */
-@Slf4j
 public class SyncWatchdog
 {
     /** Maximum time a sync operation is allowed to run (milliseconds). */
@@ -42,27 +39,5 @@ public class SyncWatchdog
     public long getElapsedMs()
     {
         return System.currentTimeMillis() - startTimeMs;
-    }
-
-    /**
-     * @return remaining time before timeout (milliseconds), or 0 if already timed out
-     */
-    public long getRemainingMs()
-    {
-        long remaining = SYNC_TIMEOUT_MS - getElapsedMs();
-        return Math.max(0, remaining);
-    }
-
-    /**
-     * Logs a warning if elapsed time is significant (> 15 seconds).
-     * Useful for detecting slow syncs before they timeout.
-     */
-    public void logWarningIfSlow()
-    {
-        long elapsed = getElapsedMs();
-        if (elapsed > 15_000) // 15 seconds
-        {
-            log.debug("[watchdog] Sync operation running slowly: {}ms elapsed", elapsed);
-        }
     }
 }

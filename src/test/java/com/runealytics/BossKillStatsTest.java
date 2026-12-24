@@ -8,7 +8,6 @@ import java.util.List;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -124,24 +123,6 @@ public class BossKillStatsTest
         List<BossKillStats.AggregatedDrop> drops = stats.getAggregatedDrops();
         assertEquals(1, drops.size());
         assertEquals("Scale", drops.get(0).getItemName());
-    }
-
-    @Test
-    public void getAggregatedDropsSorted_placesPetsFirstThenByValueDesc()
-    {
-        LootStorageData.DropRecord cheapPet = drop(13_247, "Pet", 1, 0L);
-        cheapPet.setPet(true);
-        LootStorageData.DropRecord bigItem = drop(20_997, "Twisted bow", 1, 1_000_000L);
-        LootStorageData.DropRecord midItem = drop(11_235, "Dark bow", 1, 100_000L);
-
-        BossKillStats stats = new BossKillStats("boss", 1);
-        stats.addKill(kill(1L, bigItem, cheapPet, midItem));
-
-        List<BossKillStats.AggregatedDrop> sorted = stats.getAggregatedDropsSorted();
-        assertTrue(sorted.get(0).isPet());
-        assertEquals(1_000_000L, sorted.get(1).getTotalValue());
-        assertEquals(100_000L, sorted.get(2).getTotalValue());
-        assertFalse(sorted.get(1).isPet());
     }
 
     @Test

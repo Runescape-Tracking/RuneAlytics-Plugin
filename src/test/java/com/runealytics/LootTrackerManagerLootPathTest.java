@@ -87,9 +87,7 @@ public class LootTrackerManagerLootPathTest
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 executor,
-                new Gson(),
-                mock(DoomEncounterTracker.class),
-                mock(GroundItemAttributor.class));
+                new Gson());
     }
 
     private void runInvokeInline()

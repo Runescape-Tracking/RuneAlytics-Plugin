@@ -52,9 +52,7 @@ public class LootTrackerVisibilityTest
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 mock(ScheduledExecutorService.class),
-                new Gson(),
-                mock(DoomEncounterTracker.class),
-                mock(GroundItemAttributor.class));
+                new Gson());
     }
 
     private static LootStorageData.DropRecord drop(int id, String name, int qty, long total, int ge, int alch)

@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Skill;
 import net.runelite.client.game.SkillIconManager;
 import net.runelite.client.ui.ColorScheme;
@@ -51,7 +50,6 @@ import java.util.Map;
  * a Swing timer that only runs while the tab is attached, and reuses skill rows
  * so a live-updating session does not thrash the layout.</p>
  */
-@Slf4j
 @Singleton
 public class RuneAlyticsXpTrackerPanel extends PluginPanel
 {

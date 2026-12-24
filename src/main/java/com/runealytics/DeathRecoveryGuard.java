@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
@@ -10,9 +9,6 @@ import net.runelite.api.events.*;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.LongSupplier;
 
 /**
@@ -37,8 +33,7 @@ import java.util.function.LongSupplier;
  *       ({@value #DEATH_SUPPRESSION_MINUTES} minutes) from the death time.</li>
  *   <li>Suppression is extended while the player is in the Death's Office
  *       region or while a gravestone widget is open.</li>
- *   <li>Suppression ends when {@link #endRecoveryMode()} is called explicitly
- *       (UI "End Recovery Mode" button) or when the window expires and the
+ *   <li>Suppression ends when the window expires and the
  *       player is no longer in a recovery region.</li>
  * </ol>
  *
@@ -118,13 +113,6 @@ public class DeathRecoveryGuard
     /** Time of the last recovery interaction, used for idle-extension logic. */
     private volatile long lastRecoveryInteractionAt = 0L;
 
-    /** Running count of item-gain events suppressed this session. */
-    @Getter
-    private volatile int suppressedEventCount = 0;
-
-    /** Locally recorded ignored items (for UI display). */
-    private final List<IgnoredRecoveryItem> ignoredItems = new ArrayList<>();
-
     @Inject
     public DeathRecoveryGuard(Client client)
     {
@@ -173,41 +161,6 @@ public class DeathRecoveryGuard
     }
 
     /**
-     * Returns {@code true} if recovery mode is currently active (death was
-     * detected and the suppression window has not yet expired).
-     */
-    public boolean isRecovering()
-    {
-        return shouldSuppressLootEvent();
-    }
-
-    /**
-     * Record an item pickup that was suppressed during recovery mode.
-     * Used for UI display and optional audit upload.
-     */
-    public synchronized void recordIgnoredItem(int itemId, String itemName, int quantity, String reason)
-    {
-        suppressedEventCount++;
-        ignoredItems.add(new IgnoredRecoveryItem(itemId, itemName, quantity, reason,
-                Instant.now(), getCurrentRegionId()));
-
-        log.debug("[death-guard] Ignored item during recovery: {} x{} — {}",
-                itemName, quantity, reason);
-    }
-
-    /**
-     * Explicitly ends recovery mode (called from UI "End Recovery Mode" button
-     * or from {@link RuneAlyticsPlugin} when the player returns to a safe area).
-     */
-    public void endRecoveryMode()
-    {
-        log.debug("[death-guard] Recovery mode ended manually");
-        deathDetectedAt = 0L;
-        inRecoveryRegion = false;
-        recoveryWidgetOpen = false;
-    }
-
-    /**
      * Resets the guard completely — called on plugin startup and account switch.
      */
     public synchronized void reset()
@@ -216,17 +169,7 @@ public class DeathRecoveryGuard
         inRecoveryRegion          = false;
         recoveryWidgetOpen        = false;
         lastRecoveryInteractionAt = 0L;
-        suppressedEventCount      = 0;
-        ignoredItems.clear();
         log.debug("[death-guard] Guard reset");
-    }
-
-    /**
-     * Returns an unmodifiable snapshot of all ignored recovery items this session.
-     */
-    public synchronized List<IgnoredRecoveryItem> getIgnoredItems()
-    {
-        return java.util.Collections.unmodifiableList(new ArrayList<>(ignoredItems));
     }
 
     // ── Event handlers (called by RuneAlyticsPlugin) ──────────────────────────
@@ -373,29 +316,5 @@ public class DeathRecoveryGuard
         return regionId == REGION_DEATHS_OFFICE
                 || regionId == REGION_DEATHS_OFFICE_ALT1
                 || regionId == REGION_DEATHS_OFFICE_ALT2;
-    }
-
-    // ── Nested data class ─────────────────────────────────────────────────────
-
-    /** An item that was suppressed (not counted as loot) during recovery mode. */
-    public static class IgnoredRecoveryItem
-    {
-        public final int     itemId;
-        public final String  itemName;
-        public final int     quantity;
-        public final String  reason;
-        public final Instant timestamp;
-        public final int     regionId;
-
-        IgnoredRecoveryItem(int itemId, String itemName, int quantity,
-                String reason, Instant timestamp, int regionId)
-        {
-            this.itemId    = itemId;
-            this.itemName  = itemName;
-            this.quantity  = quantity;
-            this.reason    = reason;
-            this.timestamp = timestamp;
-            this.regionId  = regionId;
-        }
     }
 }

@@ -215,7 +215,7 @@ public class LootSyncMergeService
         LootStorageData localData = storageManager.getCurrentData();
 
         // ── 5. Item + kill-count merge ────────────────────────────────────────
-        MergeContext ctx = new MergeContext(accountKey);
+        MergeContext ctx = new MergeContext();
 
         // RuneLite default tracker leg — merged first.
         // RuneLite stores only item IDs, so names are resolved via ItemManager —
@@ -527,12 +527,6 @@ public class LootSyncMergeService
         private final Map<String, String>  killCountWinners = new LinkedHashMap<>();
         /** Map: sourceKey → display name, captured even if a source has no items. */
         private final Map<String, String>  killCountSourceNames = new LinkedHashMap<>();
-        private final String accountKey;
-
-        MergeContext(String accountKey)
-        {
-            this.accountKey = accountKey;
-        }
 
         void mergeItem(String sourceKey, String sourceName, String sourceType,
                 int itemId, String itemName, long quantity, String source)
@@ -547,7 +541,7 @@ public class LootSyncMergeService
             MutableItem item = sourceMap.get(itemKey);
             if (item == null)
             {
-                item = new MutableItem(itemKey, itemId, itemName, sourceType);
+                item = new MutableItem(itemId, itemName, sourceType);
                 sourceMap.put(itemKey, item);
             }
 
@@ -630,7 +624,6 @@ public class LootSyncMergeService
 
     private static class MutableItem
     {
-        final String itemKey;
         int    itemId;
         String itemName;
         String sourceType;
@@ -638,9 +631,8 @@ public class LootSyncMergeService
         String winnerSource;
         final Map<String, String> sourceNames = new LinkedHashMap<>();
 
-        MutableItem(String itemKey, int itemId, String itemName, String sourceType)
+        MutableItem(int itemId, String itemName, String sourceType)
         {
-            this.itemKey    = itemKey;
             this.itemId     = itemId;
             this.itemName   = itemName;
             this.sourceType = sourceType;
@@ -734,23 +726,6 @@ public class LootSyncMergeService
         {
             return new MergeResult(true, null, accountKey, sources, items,
                     uploaded, rlSkipped, uploadError);
-        }
-
-        /** Returns a one-line summary suitable for UI display. */
-        public String toSummaryLine()
-        {
-            if (!success) return "Loot sync blocked: " + blockedReason;
-
-            String base = String.format("Loot synced for %s: %d source(s), %d item(s)%s",
-                    accountKey, sourcesCount, itemsCount,
-                    uploadedToWebsite ? " — uploaded to website" : " (website upload failed)");
-
-            if (runeliteHistorySkipped)
-            {
-                base += ". RuneLite Loot Tracker history was not imported (cannot verify account ownership).";
-            }
-
-            return base;
         }
     }
 }

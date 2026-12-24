@@ -9,7 +9,6 @@ import net.runelite.api.events.ChatMessage;
 
 import org.junit.Test;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -159,40 +158,9 @@ public class DeathRecoveryGuardTest
     public void reset_clearsAllState()
     {
         guard.onChatMessage(gameMessage("Oh dear, you are dead!"));
-        guard.recordIgnoredItem(4151, "Abyssal whip", 1, "recovery");
 
         guard.reset();
 
         assertFalse(guard.shouldSuppressLootEvent());
-        assertEquals(0, guard.getSuppressedEventCount());
-        assertTrue(guard.getIgnoredItems().isEmpty());
-    }
-
-    @Test
-    public void endRecoveryMode_clearsSuppression()
-    {
-        guard.onChatMessage(gameMessage("Oh dear, you are dead!"));
-        guard.endRecoveryMode();
-        assertFalse(guard.shouldSuppressLootEvent());
-    }
-
-    @Test
-    public void recordIgnoredItem_countsAndReturnsUnmodifiableSnapshot()
-    {
-        guard.recordIgnoredItem(4151, "Abyssal whip", 1, "recovery");
-        guard.recordIgnoredItem(995, "Coins", 100, "recovery");
-
-        assertEquals(2, guard.getSuppressedEventCount());
-        assertEquals(2, guard.getIgnoredItems().size());
-
-        try
-        {
-            guard.getIgnoredItems().add(null);
-            org.junit.Assert.fail("expected snapshot to be unmodifiable");
-        }
-        catch (UnsupportedOperationException expected)
-        {
-            // snapshot is immutable, as intended
-        }
     }
 }

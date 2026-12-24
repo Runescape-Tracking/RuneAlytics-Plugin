@@ -39,7 +39,6 @@ public class LootTrackerApiClient
     private static final String LOOT_HISTORY_PATH      = "/loot/history/";
     private static final String LOOT_SNAPSHOT_PATH     = "/runelite/loot/snapshot";
     private static final String LOOT_SYNC_ABSOLUTE_PATH = "/runelite/loot/sync-absolute";
-    private static final String PLAYER_DEATH_EVENT_PATH = "/runelite/player/death-event";
 
     private final OkHttpClient       httpClient;
     private final RunealyticsConfig  config;
@@ -309,62 +308,6 @@ public class LootTrackerApiClient
 
         return postJson(LOOT_SYNC_ABSOLUTE_PATH, envelope,
                 "sync-absolute " + sources.size() + " sources");
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  DEATH EVENT  –  POST /runelite/player/death-event
-    // ═════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Notifies the website of a player death or item-recovery event.
-     *
-     * <p>Recovered items sent in this call are stored as metadata only and
-     * are never counted toward loot totals.</p>
-     *
-     * @return true on HTTP 2xx
-     */
-    public boolean sendDeathEvent(String username,
-            String eventType,
-            int world,
-            int regionId,
-            PlayerLocationSnapshot location,
-            List<LootStorageData.DropRecord> recoveredItems) throws IOException
-    {
-        JsonObject envelope = new JsonObject();
-        envelope.addProperty("username",          username);
-        envelope.addProperty("game",              "osrs");
-        envelope.addProperty("event_type",        eventType);
-        envelope.addProperty("client_timestamp",
-                DateTimeFormatter.ISO_INSTANT.format(Instant.now()));
-        envelope.addProperty("world",             world);
-        envelope.addProperty("region_id",         regionId);
-
-        if (location != null)
-        {
-            JsonObject loc = new JsonObject();
-            loc.addProperty("x",     location.getWorldX());
-            loc.addProperty("y",     location.getWorldY());
-            loc.addProperty("plane", location.getPlane());
-            envelope.add("location", loc);
-        }
-
-        if (recoveredItems != null && !recoveredItems.isEmpty())
-        {
-            JsonArray reclaimed = new JsonArray();
-            for (LootStorageData.DropRecord dr : recoveredItems)
-            {
-                JsonObject r = new JsonObject();
-                r.addProperty("item_id",   dr.getItemId());
-                r.addProperty("item_name", dr.getItemName());
-                r.addProperty("quantity",  dr.getQuantity());
-                reclaimed.add(r);
-            }
-            JsonObject ctx = new JsonObject();
-            ctx.add("items_recovered", reclaimed);
-            envelope.add("death_context", ctx);
-        }
-
-        return postJson(PLAYER_DEATH_EVENT_PATH, envelope, "death-event " + eventType);
     }
 
     // ═════════════════════════════════════════════════════════════════════════

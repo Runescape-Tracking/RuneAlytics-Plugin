@@ -71,15 +71,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     private JLabel            syncStatusLabel;
     private javax.swing.Timer syncResetTimer;
     private javax.swing.Timer cooldownTickTimer;
-    /** Shown when RuneLite tracker history can't be tied to the current account. */
-    private JPanel            rlHistoryWarningPanel;
-    /** Status panel for account sync / death recovery guard. */
-    private JPanel            syncStatusPanel;
-    /** Label showing the current RuneScape account key and RuneAlytics link status. */
-    private JLabel            accountStatusLabel;
-    /** Banner shown while death recovery suppression is active. */
-    private JPanel            deathRecoveryBanner;
-    private JLabel            deathRecoveryLabel;
     /** Reference to the plugin — set after construction via {@link #setPlugin}. */
     private RuneAlyticsPlugin plugin;
     private JButton           filterAllButton;
@@ -596,19 +587,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         plugin.performLootSync(true);
     }
 
-    public void showSyncCompleted()
-    {
-        if (SwingUtilities.isEventDispatchThread())
-        {
-            invalidateFingerprint();
-            flashSyncButton(true);
-        }
-        else
-        {
-            SwingUtilities.invokeLater(() -> { invalidateFingerprint(); flashSyncButton(true); });
-        }
-    }
-
     public void showSyncFailed(String error)
     {
         if (SwingUtilities.isEventDispatchThread())
@@ -943,173 +921,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                         card.repaint();
                 }
             });
-        });
-    }
-
-    /**
-     * Incremental update for a single boss kill count and name label.
-     * Used when a kill event arrives for a boss that's already displayed.
-     * Does not rebuild the entire panel, just updates existing labels.
-     */
-    public void updateBossKillLabel(String npcName, int newKillCount)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JLabel nameLabel = bossNameLabelMap.get(npcName);
-            if (nameLabel != null)
-            {
-                nameLabel.setText(buildNameLabel(npcName, newKillCount));
-            }
-        });
-    }
-
-    /**
-     * Incremental update for a single boss total loot value.
-     * Used when item values are updated without structure change.
-     */
-    public void updateBossValue(String npcName, long totalValue)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JLabel valueLabel = bossValueLabelMap.get(npcName);
-            if (valueLabel != null)
-            {
-                valueLabel.setText(totalValue > 0 ? formatGp(totalValue) : "");
-            }
-        });
-    }
-
-    /**
-     * Reorder all boss cards to match the given order without rebuilding.
-     * Used when sort mode or filter changes but the boss set remains the same.
-     * Pre-condition: All bosses in newOrder must already be in bossListPanel.
-     */
-    public void reorderBossCards(List<String> newOrder)
-    {
-        if (newOrder.equals(currentBossOrder)) return; // No reordering needed
-
-        SwingUtilities.invokeLater(() ->
-        {
-            try
-            {
-                // Build a new component list in the desired order
-                List<Component> reorderedComps = new ArrayList<>();
-                for (String npcName : newOrder)
-                {
-                    JPanel card = bossCardMap.get(npcName);
-                    if (card != null) reorderedComps.add(card);
-                    // Skip struts for now, they'll be re-added below
-                }
-
-                // Remove all but keep component maps intact
-                bossListPanel.removeAll();
-
-                // Re-add in new order with struts
-                for (int i = 0; i < reorderedComps.size(); i++)
-                {
-                    if (i > 0) bossListPanel.add(Box.createVerticalStrut(5));
-                    bossListPanel.add(reorderedComps.get(i));
-                }
-
-                currentBossOrder = newOrder;
-                bossListPanel.revalidate();
-                bossListPanel.repaint();
-            }
-            catch (Throwable ex)
-            {
-                log.debug("Boss card reordering failed, falling back to refresh", ex);
-                refreshDisplay();
-            }
-        });
-    }
-
-    /**
-     * Toggle visibility of a boss card without rebuilding the entire panel.
-     * Used when a filter change only affects one or a few bosses.
-     * Pre-condition: Card must exist in bossCardMap.
-     */
-    public void setBossCardVisibility(String npcName, boolean visible)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JPanel card = bossCardMap.get(npcName);
-            if (card != null && card.isVisible() != visible)
-            {
-                card.setVisible(visible);
-                bossListPanel.revalidate();
-                bossListPanel.repaint();
-            }
-        });
-    }
-
-    /**
-     * Remove a single boss card incrementally without full rebuild.
-     * Used when a boss is cleared or removed from data.
-     * Falls back to full refresh if card doesn't exist.
-     *
-     * @param npcName the boss to remove
-     */
-    public void removeBossCard(String npcName)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JPanel card = bossCardMap.get(npcName);
-            if (card == null)
-            {
-                // Card doesn't exist, just refresh
-                invalidateFingerprint();
-                refreshDisplay();
-                return;
-            }
-
-            try
-            {
-                // Remove strut before the card (if it exists)
-                Component[] components = bossListPanel.getComponents();
-                int cardIndex = -1;
-                for (int i = 0; i < components.length; i++)
-                {
-                    if (components[i] == card)
-                    {
-                        cardIndex = i;
-                        break;
-                    }
-                }
-
-                if (cardIndex >= 0)
-                {
-                    // Remove strut before (if exists and is a strut)
-                    if (cardIndex > 0 && components[cardIndex - 1] instanceof javax.swing.Box.Filler)
-                        bossListPanel.remove(cardIndex - 1);
-                    // Remove the card itself
-                    bossListPanel.remove(card);
-                }
-
-                // Update indexes
-                bossCardMap.remove(npcName);
-                bossValueLabelMap.remove(npcName);
-                bossNameLabelMap.remove(npcName);
-                bossGridWrapperMap.remove(npcName);
-                currentBossOrder.remove(npcName);
-
-                // Remove item slots for this boss
-                itemSlotMap.keySet().removeIf(k -> k.startsWith(npcName + "_"));
-
-                // Clear debounce timer for this boss
-                javax.swing.Timer debounce = lootDebounceMap.get(npcName);
-                if (debounce != null) debounce.stop();
-                lootDebounceMap.remove(npcName);
-
-                invalidateFingerprint();
-                bossListPanel.revalidate();
-                bossListPanel.repaint();
-            }
-            catch (Throwable ex)
-            {
-                log.debug("Incremental boss removal failed, falling back to refresh", ex);
-                invalidateFingerprint();
-                refreshDisplay();
-            }
         });
     }
 
@@ -1917,41 +1728,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                     "<html><font color='#FFA040'>RuneLite Loot Tracker history could not be safely matched "
                     + "to this account. Live events only.</font></html>");
                 syncStatusLabel.setForeground(new Color(255, 160, 64));
-            }
-        });
-    }
-
-    /**
-     * Shows a prominent banner when death-recovery suppression is active.
-     *
-     * <p>Must be called on the EDT.</p>
-     *
-     * @param suppressedCount  number of item-gain events suppressed so far
-     */
-    public void showDeathRecoveryActive(int suppressedCount)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            if (syncStatusLabel != null)
-            {
-                syncStatusLabel.setText(
-                    "<html><b><font color='#FF6060'>⚠ Death recovery detected.</font></b> "
-                    + "Item pickups are temporarily ignored ("
-                    + suppressedCount + " suppressed).</html>");
-                syncStatusLabel.setForeground(new Color(255, 100, 100));
-            }
-        });
-    }
-
-    /** Clears the death-recovery banner once recovery mode ends. */
-    public void clearDeathRecoveryBanner()
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            if (syncStatusLabel != null)
-            {
-                syncStatusLabel.setText(" ");
-                syncStatusLabel.setForeground(new Color(0, 0, 0, 0));
             }
         });
     }

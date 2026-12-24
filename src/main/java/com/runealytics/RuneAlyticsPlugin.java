@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.inject.Provides;
@@ -13,7 +12,6 @@ import net.runelite.api.*;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.*;
 import net.runelite.api.vars.AccountType;
-import net.runelite.api.widgets.Widget;
 import java.util.EnumSet;
 import net.runelite.client.RuneLite;
 import net.runelite.client.callback.ClientThread;
@@ -29,7 +27,6 @@ import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
-import okhttp3.OkHttpClient;
 
 import javax.inject.Inject;
 import javax.swing.*;
@@ -137,7 +134,6 @@ public class RuneAlyticsPlugin extends Plugin
     // ─ Pre-compiled regex patterns to avoid recompilation on hot paths ─
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]*>");
     private static final Pattern KILL_COUNT_PATTERN = Pattern.compile("kill count is:?\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern NON_DIGIT_PATTERN = Pattern.compile("[^0-9]");
 
     private final Map<String, List<ItemStack>> skillingSnapshot = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, Long>            skillingExpiry   = new java.util.concurrent.ConcurrentHashMap<>();
@@ -166,8 +162,6 @@ public class RuneAlyticsPlugin extends Plugin
     @Inject private ClientThread             clientThread;
     @Inject private RunealyticsConfig        config;
     @Inject private ClientToolbar            clientToolbar;
-    @Inject private OkHttpClient             okHttpClient;
-    @Inject private Gson                     gson;
     @Inject private ConfigManager            configManager;
     @Inject private ItemManager              itemManager;
     @Inject private LootTrackerManager       lootManager;
@@ -184,8 +178,6 @@ public class RuneAlyticsPlugin extends Plugin
     @Inject private LootSyncMergeService     lootSyncMergeService;
     @Inject private DeathRecoveryGuard       deathRecoveryGuard;
     @Inject private ClanManager              clanManager;
-    @Inject private DoomEncounterTracker     doomEncounterTracker;
-    @Inject private GroundItemAttributor     groundItemAttributor;
     @Inject private ProgressTracker          progressTracker;
     @Inject private com.runealytics.slayer.SlayerTaskSync slayerTasks;
     @Inject private PrivacyWarningManager    privacyWarnings;
@@ -206,18 +198,8 @@ public class RuneAlyticsPlugin extends Plugin
     private ExecutorHealthMonitor sharedExecutorMonitor;
 
     // ── Caching ───────────────────────────────────────────────────────────────
-    /** Caches static item metadata (name, alch value, etc.). */
-    private final ItemMetadataCache itemMetadataCache = new ItemMetadataCache();
-    /** Caches Grand Exchange prices with 5-minute TTL. */
-    private final GePriceCache gePriceCache = new GePriceCache();
-    /** Caches merge results, invalidated when tracker files change. */
-    private final TrackerResultsCache trackerResultsCache = new TrackerResultsCache();
 
     // ── Monitoring ────────────────────────────────────────────────────────────
-    /** Tracks queue depth of sync executor (if available). */
-    private AsyncQueueDepthTracker syncQueueTracker;
-    /** Tracks queue depth of shared executor (if available). */
-    private AsyncQueueDepthTracker sharedQueueTracker;
 
     // ── UI ───────────────────────────────────────────────────────────────────
     @Getter private RuneAlyticsPanel mainPanel;
@@ -266,8 +248,6 @@ public class RuneAlyticsPlugin extends Plugin
     /** State flags for Doom encounter lifecycle. */
     private boolean         doomRewardOpen           = false;
     private boolean         doomConfirmationOpen     = false;
-    private boolean         doomClaimPending         = false;
-    private int             doomRewardContainerId    = -1;
 
     /** Captured reward items waiting for claim confirmation. */
     private final List<ItemStack> pendingDoomReward  = new ArrayList<>();
@@ -286,7 +266,6 @@ public class RuneAlyticsPlugin extends Plugin
     private final List<ItemStack> whispererGroundItems = new ArrayList<>();
     private static final long WHISPERER_GROUND_ITEM_WINDOW_MS = 5_000;
     private ScheduledFuture<?> whispererFlushTask;
-    private static final int WHISPERER_DEBOUNCE_MS = 450;
     private int whispererParsedKC = -1;
 
     private NPC             lastKilledBoss           = null;
@@ -511,16 +490,6 @@ public class RuneAlyticsPlugin extends Plugin
         sharedExecutorMonitor = new ExecutorHealthMonitor(executorService, "shared");
         sharedExecutorMonitor.start();
 
-        // Initialize queue depth trackers if executors are ThreadPoolExecutor instances
-        // Note: ScheduledExecutorService doesn't expose queue directly, so tracking
-        // may not be available for the dedicated syncExecutor
-        if (executorService instanceof java.util.concurrent.ThreadPoolExecutor)
-        {
-            sharedQueueTracker = new AsyncQueueDepthTracker(
-                (java.util.concurrent.ThreadPoolExecutor) executorService, "shared");
-            log.debug("[monitoring] Shared executor queue depth tracking enabled");
-        }
-
         // Quest / diary / combat-achievement progress. Capture follows the config
         // toggle; uploads additionally need the server "achievements" flag.
         slayerTasks.start(progressStore);
@@ -652,9 +621,6 @@ public class RuneAlyticsPlugin extends Plugin
         try { if (sharedExecutorMonitor != null) sharedExecutorMonitor.stop(); } catch (Exception e) { log.debug("Shared executor health monitor stop failed: {}", e.getMessage()); }
 
         // Clear all caches on shutdown.
-        try { itemMetadataCache.clear(); } catch (Exception e) { log.debug("Item metadata cache clear failed: {}", e.getMessage()); }
-        try { gePriceCache.clear(); } catch (Exception e) { log.debug("GE price cache clear failed: {}", e.getMessage()); }
-        try { trackerResultsCache.clear(); } catch (Exception e) { log.debug("Tracker results cache clear failed: {}", e.getMessage()); }
 
         // Flush accumulated XP before the executor shuts down.
         try { xpTrackerManager.flushImmediate(); } catch (Exception e) { log.debug("XP flush on shutdown failed: {}", e.getMessage()); }
@@ -857,23 +823,11 @@ public class RuneAlyticsPlugin extends Plugin
         // ── Death recovery guard: detect local player death ───────────────────
         deathRecoveryGuard.onActorDeath(event);
 
-
         if (!config.enableLootTracking()) return;
 
         if (!(actor instanceof NPC)) return;
 
         NPC npc = (NPC) actor;
-
-        // ── Doom of Mokhaiotl NPC kill tracking ────────────────────────────────
-        if (isDoomNpc(npc))
-        {
-            String account = state.getVerifiedUsername();
-            if (account != null)
-            {
-                int world = client.getWorld();
-                doomEncounterTracker.onNpcKilled(npc, account, world);
-            }
-        }
 
         if (!damagedNpcs.containsKey(npc.getIndex())) return;
 
@@ -926,11 +880,6 @@ public class RuneAlyticsPlugin extends Plugin
         // Handle Doom of Mokhaiotl: when loot is received, reset state
         if (source.contains("Doom"))
         {
-            String account = state.getVerifiedUsername();
-            if (account != null)
-            {
-                doomEncounterTracker.markComplete(account);
-            }
             resetDoomRewardState();
         }
     }
@@ -1070,7 +1019,6 @@ public class RuneAlyticsPlugin extends Plugin
             if (container != null && container.count() > 0)
             {
                 captureDoomReward(container);
-                doomRewardContainerId = cid;
             }
         }
 
@@ -1281,14 +1229,9 @@ public class RuneAlyticsPlugin extends Plugin
         if (!RELEVANT_MENU_OPTIONS.contains(lowerOption)) return;
 
         // ── DOOM CLAIM / CONFIRM DETECTION ─────────────────────────────────
-        // Listen for Claim Loot / Confirm buttons
         if (doomRewardOpen)
         {
-            if (lowerOption.contains("claim") && lowerOption.contains("loot"))
-            {
-                doomClaimPending = true;
-            }
-            else if (doomConfirmationOpen && lowerOption.equals("confirm"))
+            if (doomConfirmationOpen && lowerOption.equals("confirm"))
             {
                 commitDoomReward();
             }
@@ -1475,34 +1418,6 @@ public class RuneAlyticsPlugin extends Plugin
 
         // ── Slayer task: completed / cancelled / assignment lines ────────────
         slayerTasks.onChatMessage(event);
-
-        // ── Doom of Mokhaiotl death detection ───────────────────────────────────
-        if (event.getType() == ChatMessageType.GAMEMESSAGE)
-        {
-            String msg = event.getMessage().toLowerCase();
-            if (msg.contains("oh dear") && msg.contains("you are dead"))
-            {
-                String account = state.getVerifiedUsername();
-                if (account != null)
-                {
-                    DoomRunState run = doomEncounterTracker.getCurrentRun(account);
-                    if (run != null && run.getPendingLootValue() > 0)
-                    {
-                        long lostValue = run.getPendingLootValue();
-                        long totalLost = doomEncounterTracker.getTotalLostLootValue();
-
-                        doomEncounterTracker.abandonRun(account, "death");
-
-                        // Send red chat message about lost loot
-                        String lostMsg = String.format(
-                                "<col=ff0000>❌ Doom of Mokhaiotl death: Lost %,d gp (Session: %,d | Total: %,d)",
-                                lostValue, lostValue, totalLost + lostValue);
-                        clientThread.invokeLater(() ->
-                                client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", lostMsg, ""));
-                    }
-                }
-            }
-        }
 
         if (!config.enableLootTracking()) return;
 
@@ -1921,7 +1836,6 @@ public class RuneAlyticsPlugin extends Plugin
             });
         }
     }
-
 
     // ═════════════════════════════════════════════════════════════════════════
     //  ACHIEVEMENT PROGRESS EVENTS
@@ -2850,9 +2764,6 @@ public class RuneAlyticsPlugin extends Plugin
 
             metrics.logSummary(accountKey, syncContext.getReason());
 
-            // Log cache statistics and memory pressure at end of sync
-            logMonitoringMetrics();
-
             SwingUtilities.invokeLater(() ->
             {
                 if (lootTrackerPanel == null) return;
@@ -2874,100 +2785,6 @@ public class RuneAlyticsPlugin extends Plugin
                 });
             }
         }
-    }
-
-    /**
-     * Logs monitoring metrics including cache statistics and memory pressure.
-     * Called at the end of sync pipeline to capture performance data.
-     */
-    private void logMonitoringMetrics()
-    {
-        // Cache statistics
-        double itemCacheHitRate = itemMetadataCache.getHitRate();
-        double geCacheHitRate = gePriceCache.getHitRate();
-        double trackerCacheHitRate = trackerResultsCache.getHitRate();
-
-        log.debug(LogCategory.PERF.format(
-            "Sync metrics - ItemCache: %.1f%% (%d/%d) | " +
-            "GECache: %.1f%% (%d/%d) | MergeCache: %.1f%% (%d/%d)",
-            itemCacheHitRate, itemMetadataCache.getHits(),
-            itemMetadataCache.getHits() + itemMetadataCache.getMisses(),
-            geCacheHitRate, gePriceCache.getHits(),
-            gePriceCache.getHits() + gePriceCache.getMisses(),
-            trackerCacheHitRate, trackerResultsCache.getHits(),
-            trackerResultsCache.getHits() + trackerResultsCache.getMisses()
-        ));
-
-        // Log queue depth if available
-        if (sharedQueueTracker != null)
-        {
-            log.debug(LogCategory.EXECUTOR.format(
-                "Shared executor - Queue: %d | Active: %d | Peak: %d | " +
-                "Submitted: %d | Completed: %d",
-                sharedQueueTracker.getQueueDepth(),
-                sharedQueueTracker.getActiveThreadCount(),
-                sharedQueueTracker.getPeakQueueDepth(),
-                sharedQueueTracker.getTotalSubmitted(),
-                sharedQueueTracker.getTotalCompleted()
-            ));
-        }
-    }
-
-    /**
-     * Exposes the DeathRecoveryGuard to the panel UI so the "End Recovery Mode"
-     * button can call it.
-     */
-    public DeathRecoveryGuard getDeathRecoveryGuard()
-    {
-        return deathRecoveryGuard;
-    }
-
-    /**
-     * Exposes the CurrentPlayerIdentityService for panel account-status display.
-     */
-    public CurrentPlayerIdentityService getCurrentPlayerIdentity()
-    {
-        return currentPlayerIdentity;
-    }
-
-    /**
-     * Exposes the item metadata cache for use by other components.
-     */
-    public ItemMetadataCache getItemMetadataCache()
-    {
-        return itemMetadataCache;
-    }
-
-    /**
-     * Exposes the GE price cache for use by other components.
-     */
-    public GePriceCache getGePriceCache()
-    {
-        return gePriceCache;
-    }
-
-    /**
-     * Exposes the tracker results cache for use by other components.
-     */
-    public TrackerResultsCache getTrackerResultsCache()
-    {
-        return trackerResultsCache;
-    }
-
-    /**
-     * Exposes the sync executor queue depth tracker (if available).
-     */
-    public AsyncQueueDepthTracker getSyncQueueTracker()
-    {
-        return syncQueueTracker;
-    }
-
-    /**
-     * Exposes the shared executor queue depth tracker (if available).
-     */
-    public AsyncQueueDepthTracker getSharedQueueTracker()
-    {
-        return sharedQueueTracker;
     }
 
     @net.runelite.client.task.Schedule(
@@ -3075,33 +2892,6 @@ public class RuneAlyticsPlugin extends Plugin
     }
 
     /**
-     * Gets the current combined inventory and bank contents.
-     * Used for Doom loot detection since items can go to either location.
-     */
-    private List<ItemStack> getInventoryAndBank()
-    {
-        List<ItemStack> combined = new ArrayList<>();
-
-        ItemContainer inv = client.getItemContainer(InventoryID.INVENTORY);
-        if (inv != null)
-        {
-            for (Item item : inv.getItems())
-                if (item != null && item.getId() > 0 && item.getQuantity() > 0)
-                    combined.add(new ItemStack(item.getId(), item.getQuantity()));
-        }
-
-        ItemContainer bank = client.getItemContainer(InventoryID.BANK);
-        if (bank != null)
-        {
-            for (Item item : bank.getItems())
-                if (item != null && item.getId() > 0 && item.getQuantity() > 0)
-                    combined.add(new ItemStack(item.getId(), item.getQuantity()));
-        }
-
-        return combined;
-    }
-
-    /**
      * Captures items from a Doom reward container into pending state.
      * Does not immediately record - waits for claim confirmation.
      */
@@ -3136,12 +2926,6 @@ public class RuneAlyticsPlugin extends Plugin
 
         lootManager.processPlayerLoot("Doom of Mokhaiotl", new ArrayList<>(pendingDoomReward));
 
-        String account = state.getVerifiedUsername();
-        if (account != null)
-        {
-            doomEncounterTracker.markComplete(account);
-        }
-
         resetDoomRewardState();
     }
 
@@ -3153,157 +2937,6 @@ public class RuneAlyticsPlugin extends Plugin
         pendingDoomReward.clear();
         doomRewardOpen = false;
         doomConfirmationOpen = false;
-        doomClaimPending = false;
-        doomRewardContainerId = -1;
-    }
-
-    /**
-     * Checks if a Doom encounter is currently active (reward pending).
-     */
-    private boolean isDoomEncounterActive()
-    {
-        return doomRewardOpen || doomConfirmationOpen || doomClaimPending;
-    }
-
-    /**
-     * Checks if an NPC is a Doom of Mokhaiotl encounter NPC.
-     * Doom boss NPC IDs: 14707 (normal), 14709 (burrowed), 14708, and others in range.
-     */
-    private boolean isDoomNpc(NPC npc)
-    {
-        if (npc == null) return false;
-        int id = npc.getId();
-        // Main Doom of Mokhaiotl NPC variants
-        if (id >= 14707 && id <= 14710) return true;
-        // Also support delve NPCs if they exist in the range
-        return id >= 12681 && id <= 12690;
-    }
-
-    /**
-     * Extracts the pending loot value from a Doom widget.
-     * Looks for text like "Value: 20,482 GP" in the widget tree.
-     * MUST run on the client thread.
-     *
-     * @param widgetGroup the widget group to extract from (919 for preview, 289 for confirmation)
-     * @return pending loot value in GP, or 0 if not found
-     */
-    private long extractDoomPendingLootValue(int widgetGroup)
-    {
-        Widget widget = client.getWidget(widgetGroup, 0);
-        if (widget == null) return 0;
-
-        // Recursively search for "Value:" text in the widget tree
-        long[] result = {0};
-        searchForValue(widget, result);
-        return result[0];
-    }
-
-    private void searchForValue(Widget w, long[] result)
-    {
-        if (w == null || result[0] > 0) return;
-
-        String text = w.getText();
-        if (text != null && text.contains("Value:"))
-        {
-            try
-            {
-                String valueStr = NON_DIGIT_PATTERN.matcher(text).replaceAll("");
-                if (!valueStr.isEmpty())
-                {
-                    result[0] = Long.parseLong(valueStr);
-                    return;
-                }
-            }
-            catch (NumberFormatException ignore)
-            {
-                log.debug("Failed to parse numeric value");
-            }
-        }
-
-        Widget[] children = w.getChildren();
-        if (children != null)
-            for (Widget child : children)
-                searchForValue(child, result);
-
-        Widget[] dynamic = w.getDynamicChildren();
-        if (dynamic != null)
-            for (Widget child : dynamic)
-                searchForValue(child, result);
-    }
-
-    /**
-     * Reads items from the Doom of Mokhaiotl reward widget.
-     * Returns the items without processing them (for storage/accumulation).
-     * MUST run on the client thread.
-     *
-     * @return list of items shown in the Doom reward widget
-     */
-    private List<ItemStack> readDoomWidgetLoot(int widgetGroup)
-    {
-        List<ItemStack> items = new ArrayList<>();
-
-        // Try all child indices of the specified widget group
-        for (int idx = 0; idx < 10; idx++)
-        {
-            Widget widget = client.getWidget(widgetGroup, idx);
-            if (widget == null) continue;
-
-            // Recursively collect items from this widget
-            collectWidgetItemsDeep(widget, items, 15);
-
-            if (!items.isEmpty())
-            {
-                break;
-            }
-        }
-
-        // If still no items, try parent widget
-        if (items.isEmpty())
-        {
-            Widget widget = client.getWidget(widgetGroup, 0);
-            if (widget != null)
-            {
-                Widget parent = client.getWidget(widget.getParentId());
-                if (parent != null)
-                {
-                    collectWidgetItemsDeep(parent, items, 15);
-                }
-            }
-        }
-
-        return items;
-    }
-
-    /**
-     * Recursively collects items from a widget and its children.
-     * Used for parsing reward widgets. Logs widget structure for debugging.
-     */
-    private void collectWidgetItemsDeep(Widget w, List<ItemStack> items, int depth)
-    {
-        if (w == null || depth < 0) return;
-
-        int itemId = w.getItemId();
-        int itemQty = w.getItemQuantity();
-        if (itemId > 0 && itemQty > 0)
-        {
-            items.add(new ItemStack(itemId, itemQty));
-        }
-
-        if (depth == 0) return;
-
-        Widget[] children = w.getChildren();
-        if (children != null && children.length > 0)
-        {
-            for (Widget child : children)
-                collectWidgetItemsDeep(child, items, depth - 1);
-        }
-
-        Widget[] dynamic = w.getDynamicChildren();
-        if (dynamic != null && dynamic.length > 0)
-        {
-            for (Widget child : dynamic)
-                collectWidgetItemsDeep(child, items, depth - 1);
-        }
     }
 
     /**

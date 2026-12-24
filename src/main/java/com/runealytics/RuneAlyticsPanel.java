@@ -208,27 +208,6 @@ public class RuneAlyticsPanel extends PluginPanel
     //  Tab-shown callbacks
     // ═════════════════════════════════════════════════════════════════════════
 
-    /**
-     * Registers a callback that fires on the EDT whenever the tab for
-     * {@code featureKey} transitions from hidden to visible.
-     *
-     * <p>Example — reload loot data when the Loot Tracker tab is re-enabled:
-     * <pre>
-     * mainPanel.registerOnTabShownCallback(FEATURE_LOOT,
-     *     () -> lootManager.loadFromStorage());
-     * </pre>
-     *
-     * @param featureKey the feature key of the tab to watch
-     * @param callback   action to run on the EDT when the tab becomes visible
-     */
-    public void registerOnTabShownCallback(String featureKey, Runnable callback)
-    {
-        if (featureKey != null && callback != null)
-        {
-            onTabShownCallbacks.put(featureKey, callback);
-        }
-    }
-
     // ═════════════════════════════════════════════════════════════════════════
     //  Feature flags  (single authoritative write path)
     // ═════════════════════════════════════════════════════════════════════════

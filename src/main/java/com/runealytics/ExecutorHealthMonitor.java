@@ -98,22 +98,4 @@ public class ExecutorHealthMonitor
                 executorName, e.getMessage());
         }
     }
-
-    /**
-     * @return the timestamp of the last successful probe execution
-     */
-    public long getLastProbeExecutionTimeMs()
-    {
-        return lastProbeExecutionTimeMs.get();
-    }
-
-    /**
-     * @return true if no probe has executed for > 30 seconds (executor likely dead)
-     */
-    public boolean isLikelyDead()
-    {
-        long lastProbeMs = getLastProbeExecutionTimeMs();
-        long timeSinceLastProbeMs = System.currentTimeMillis() - lastProbeMs;
-        return timeSinceLastProbeMs > 30_000;
-    }
 }

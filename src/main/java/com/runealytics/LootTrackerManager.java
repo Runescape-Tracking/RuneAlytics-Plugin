@@ -52,7 +52,6 @@ public class LootTrackerManager
     private static final long PLAYER_LOOT_DEDUP_MS = 2_000;
 
     // ── Ground-item attribution window after a kill ───────────────────────────
-    private static final long GROUND_ITEM_WINDOW_MS = 3_000;
 
     /**
      * How deep {@link #collectWidgetItemsDeep} will recurse into a widget tree.
@@ -264,8 +263,6 @@ public class LootTrackerManager
     private final ConfigManager            configManager;
     private final ScheduledExecutorService executorService;
     private final Gson                     gson;
-    private final DoomEncounterTracker     doomEncounterTracker;
-    private final GroundItemAttributor     groundItemAttributor;
 
     // ═════════════════════════════════════════════════════════════════════════
     //  MUTABLE STATE
@@ -281,12 +278,6 @@ public class LootTrackerManager
      * rather than leaving the previous account's loot on screen.
      */
     private String loadedAccount = null;
-
-    /**
-     * Gate: server sync is only permitted during a manual sync operation.
-     * Prevents background auto-sync on login/startup.
-     */
-    private boolean allowSync = false;
 
     /** In-memory boss stats, keyed by normalised NPC name. */
     private final Map<String, BossKillStats> bossKillStats = new ConcurrentHashMap<>();
@@ -400,9 +391,7 @@ public class LootTrackerManager
             LootTrackerApiClient     apiClient,
             ConfigManager            configManager,
             ScheduledExecutorService executorService,
-            Gson                     gson,
-            DoomEncounterTracker     doomEncounterTracker,
-            GroundItemAttributor     groundItemAttributor
+            Gson                     gson
     )
     {
         this.client                  = client;
@@ -415,8 +404,6 @@ public class LootTrackerManager
         this.configManager           = configManager;
         this.executorService         = executorService;
         this.gson                    = gson.newBuilder().setPrettyPrinting().create();
-        this.doomEncounterTracker    = doomEncounterTracker;
-        this.groundItemAttributor    = groundItemAttributor;
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -518,31 +505,6 @@ public class LootTrackerManager
             executorService.execute(() ->
                     recordKillWithLocation(name, npcId, combatLevel, world, drops, location));
         });
-    }
-
-    /**
-     * Attaches a late-arriving {@code NpcLootReceived} to a kill that was
-     * already counted as zero-loot, instead of recording a new kill.
-     *
-     * <p>Under load (e.g. an AOE kill that drops several NPCs at once),
-     * {@code NpcLootReceived} can lag past the zero-loot grace window, so
-     * {@code RuneAlyticsPlugin} flushes the zero-loot kill first. If the real
-     * loot event then arrives, calling {@link #processNpcLoot} would record a
-     * second kill for the same death — doubling the kill count. The caller
-     * only invokes this when its own NPC-index-keyed bookkeeping confirms a
-     * zero-loot kill was just flushed for this exact NPC.</p>
-     *
-     * @return {@code true} if the drops were attached to the existing kill;
-     *         {@code false} if there was nothing eligible to upgrade, in
-     *         which case the caller should fall back to {@link #processNpcLoot}
-     */
-    public boolean upgradeRecentZeroLootKill(NPC npc, List<ItemStack> items)
-    {
-        if (!config.enableLootTracking() || npc == null || npc.getName() == null) return false;
-        if (items == null || items.isEmpty()) return false;
-
-        String name = normalizeBossName(npc.getName());
-        return upgradeRecentZeroLootKillDeferred(name, items);
     }
 
     public boolean upgradeRecentZeroLootKillDeferred(String normalizedName, List<ItemStack> items)
@@ -1013,18 +975,6 @@ public class LootTrackerManager
         return raw.trim();
     }
 
-    public boolean isImplingSource(String npcName)
-    {
-        return npcName != null && npcName.startsWith(IMPLING_PREFIX);
-    }
-
-    public String stripImplingPrefix(String storedName)
-    {
-        return (storedName != null && storedName.startsWith(IMPLING_PREFIX))
-                ? storedName.substring(IMPLING_PREFIX.length())
-                : storedName;
-    }
-
     /**
      * Appends additional drops to the most recent kill record for {@code npcName}.
      *
@@ -1237,7 +1187,6 @@ public class LootTrackerManager
             log.debug("Container read '{}': {} items from container {}",
                     sourceName, items.size(), containerId);
             processPlayerLoot(sourceName, items);
-
         }), 300, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
@@ -1272,7 +1221,6 @@ public class LootTrackerManager
 
             log.debug("Widget loot '{}' (group {}): {} items", sourceName, groupId, items.size());
             processPlayerLoot(sourceName, items);
-
         }), delayMs, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
@@ -1303,7 +1251,6 @@ public class LootTrackerManager
 
             log.debug("Clue reward '{}': {} items", sourceName, items.size());
             processPlayerLoot(sourceName, items);
-
         }), 300, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
@@ -1641,18 +1588,6 @@ public class LootTrackerManager
         }
     }
 
-    public void downloadKillHistoryFromServer()
-    {
-        if (!allowSync) { log.debug("downloadKillHistoryFromServer: blocked – use manual sync"); return; }
-
-        String username = state.getVerifiedUsername();
-        if (username == null) return;
-        if (!state.tryStartSync()) return;
-
-        try            { downloadHistoryBlocking(username); }
-        finally        { state.endSync(); }
-    }
-
     /**
      * Blocking, slot-free download of server kill history for {@code username}
      * into local storage. The caller is responsible for holding the sync slot
@@ -1830,65 +1765,6 @@ public class LootTrackerManager
         }
     }
 
-    public void performManualSync(String username)
-    {
-        if (username == null || username.isEmpty()) return;
-
-        executorService.submit(() -> {
-            try
-            {
-                allowSync = true;
-                // Pull the website's data down first so it's the baseline
-                // the RuneLite-import delta diff compares against — otherwise
-                // the diff sees an incomplete local state and either misses
-                // the website's contribution or double-counts once the
-                // website data is merged in afterwards.
-                downloadKillHistoryFromServer();
-                importFromRuneLiteLootTrackerSilently(username);
-                cleanupZeroValueDrops();
-                uploadUnsyncedKills();
-                SwingUtilities.invokeLater(() -> {
-                    if (panel != null) panel.showSyncCompleted();
-                    else log.debug("performManualSync: panel is null, cannot show sync completed");
-                });
-            }
-            catch (Exception e)
-            {
-                log.debug("Manual sync failed", e);
-                SwingUtilities.invokeLater(() -> { if (panel != null) panel.showSyncFailed(e.getMessage()); });
-            }
-            finally { allowSync = false; }
-        });
-    }
-
-    /**
-     * Best-effort pull from RuneLite's own Loot Tracker plugin as part of
-     * Sync, so the player doesn't have to separately remember to hit the
-     * "Import from RuneLite Loot Tracker" button. Silent and non-fatal: if no
-     * file is found (or it can't be resolved automatically) this just skips —
-     * the user can still use the manual import button, which prompts to pick
-     * a file.
-     */
-    private void importFromRuneLiteLootTrackerSilently(String username)
-    {
-        try
-        {
-            java.io.File dataFile = findRuneLiteLootFile(username);
-            if (dataFile == null)
-            {
-                log.debug("Sync: no RuneLite Loot Tracker file found for {} — skipping", username);
-                return;
-            }
-
-            String result = importFromRuneLiteLootTracker(username, dataFile);
-            log.debug("Sync: RuneLite Loot Tracker import result — {}", result);
-        }
-        catch (Exception e)
-        {
-            log.debug("Sync: RuneLite Loot Tracker import failed", e);
-        }
-    }
-
     // ═════════════════════════════════════════════════════════════════════════
     //  DATA MANAGEMENT
     // ═════════════════════════════════════════════════════════════════════════
@@ -1939,9 +1815,6 @@ public class LootTrackerManager
         killCountResolver.clear();
         rewardBatchDeduplicator.clear();
         lastPlayerLootTime.clear();
-
-        // Clear pending state from new handlers
-        doomEncounterTracker.reset();
 
         if (panel != null) SwingUtilities.invokeLater(() -> panel.refreshDisplay());
         log.debug("Loot tracker reset for logout");
@@ -2506,25 +2379,6 @@ public class LootTrackerManager
         return result;
     }
 
-    public long getStorageTotalValueForBoss(String npcName)
-    {
-        LootStorageData data = storageManager.getCurrentData();
-        if (data == null) return 0L;
-        LootStorageData.BossKillData bd = data.getBossKills().get(npcName);
-        return bd != null ? bd.getTotalLootValue() : 0L;
-    }
-
-    /**
-     * Get the current revision number of local storage.
-     * Incremented whenever new loot is added, used to detect if fresh loot
-     * arrived during a synchronization.
-     */
-    public long getCurrentRevision()
-    {
-        LootStorageData data = storageManager.getCurrentData();
-        return data != null ? data.getRevision() : 0L;
-    }
-
     /**
      * Get count of all loot records in current storage.
      * Used for performance metrics.
@@ -3013,41 +2867,6 @@ public class LootTrackerManager
         {
             log.debug("Failed to import RuneLite loot data", e);
             return "Import failed: " + e.getMessage();
-        }
-    }
-
-    public void clearBossData(String npcName)
-    {
-        bossKillStats.remove(npcName);
-        hiddenDrops.remove(npcName);
-        lastPlayerLootTime.remove(npcName);
-        storageManager.saveData();
-        if (panel != null) SwingUtilities.invokeLater(() -> panel.removeBossCard(npcName));
-    }
-
-    public void prestigeBoss(String npcName)
-    {
-        BossKillStats stats = bossKillStats.get(npcName);
-        if (stats != null)
-        {
-            // 1. Update the local UI object
-            stats.prestige();
-
-            // 2. Update the persistent storage data
-            LootStorageData data = storageManager.getCurrentData();
-            if (data != null && data.getBossKills().containsKey(npcName))
-            {
-                LootStorageData.BossKillData bossData = data.getBossKills().get(npcName);
-                bossData.setPrestige(stats.getPrestige());
-                bossData.getKills().clear(); // Clear the history in storage as well
-                storageManager.saveData();
-            }
-
-            if (panel != null)
-            {
-                // After prestige, kill count is reset to 0
-                SwingUtilities.invokeLater(() -> panel.updateBossKillLabel(npcName, 0));
-            }
         }
     }
 

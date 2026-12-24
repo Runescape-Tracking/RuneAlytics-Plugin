@@ -174,12 +174,6 @@ public class PrivacyWarningBanner extends JPanel
         }
     }
 
-    /** Current state (tests). */
-    PrivacyWarningManager.Banner shownState()
-    {
-        return shown;
-    }
-
     JButton primaryButton()
     {
         return primary;
@@ -188,16 +182,6 @@ public class PrivacyWarningBanner extends JPanel
     JButton secondaryButton()
     {
         return secondary;
-    }
-
-    JButton dismissButton()
-    {
-        return dismiss;
-    }
-
-    JCheckBox rememberBox()
-    {
-        return remember;
     }
 
     private void apply(PrivacyWarningManager.Banner state)

@@ -82,9 +82,8 @@ public class LootSyncMergeServiceTest
     }
 
     @Test
-    public void blockedResult_summaryLine_explainsBlock()
+    public void blockedResult_isNotSuccessful()
     {
-        String summary = service.performMergeForAccount(null).toSummaryLine();
-        assertTrue(summary.startsWith("Loot sync blocked:"));
+        assertFalse(service.performMergeForAccount(null).isSuccess());
     }
 }

@@ -98,7 +98,6 @@ class SkillEconomyTracker
         String getItemName() { return itemName; }
         long   getQuantity() { return quantity; }
         long   getGeGp()     { return geGp; }
-        long   getAlchGp()   { return alchGp; }
     }
 
     /** Immutable read model for the UI. Supplies are sorted by GE GP descending. */

@@ -37,7 +37,6 @@ public final class SyncRequest
     public Priority getPriority() { return priority; }
     public boolean isFullReconcile() { return fullReconcile; }
     public String getReason() { return reason; }
-    public long getCreatedAtMs() { return createdAtMs; }
     public long getAgeMs() { return System.currentTimeMillis() - createdAtMs; }
 
     /**

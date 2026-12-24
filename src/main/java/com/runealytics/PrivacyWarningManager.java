@@ -468,11 +468,6 @@ public class PrivacyWarningManager
         return !remembered.isEmpty();
     }
 
-    public boolean isInWilderness()
-    {
-        return inWilderness;
-    }
-
     public boolean isTripHidden()
     {
         return tripHidden;

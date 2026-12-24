@@ -36,7 +36,6 @@ public class RuneAlyticsSettingsPanel extends JPanel
     private static final Color PANEL_BG         = new Color(38, 38, 38);
     private static final Color CARD_BG          = new Color(27, 27, 28);
     private static final Color CARD_BORDER      = new Color(70, 70, 74);
-    private static final Color GOLD_COLOR       = new Color(215, 175, 55);
     private static final Color TEAL_COLOR       = new Color(82, 196, 196);
     private static final Color VERIFY_BTN_COLOR = new Color(200, 160, 0);
     private static final Color CONNECTED_GREEN  = new Color(105, 220, 140);
@@ -422,8 +421,6 @@ public class RuneAlyticsSettingsPanel extends JPanel
         p.add(buildStepCard("5", "You're All Set!",
                 "Your RuneLite client is now linked to your RuneAlytics account."));
         p.add(vSpace(10));
-
-
 
         if (state.isLoggedIn())
         {

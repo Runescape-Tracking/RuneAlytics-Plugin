@@ -108,17 +108,6 @@ public class BossKillStats
         return result;
     }
 
-    public List<AggregatedDrop> getAggregatedDropsSorted()
-    {
-        List<AggregatedDrop> drops = getAggregatedDrops();
-        drops.sort((a, b) -> {
-            // Pets always sort to slot #1 regardless of GE value
-            if (a.isPet() != b.isPet()) return a.isPet() ? -1 : 1;
-            return Long.compare(b.getTotalValue(), a.getTotalValue());
-        });
-        return drops;
-    }
-
     @Getter
     @Setter
     public static class AggregatedDrop

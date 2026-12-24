@@ -330,30 +330,4 @@ public class LootTrackerApiClientTest
     }
 
     // ── sendDeathEvent ───────────────────────────────────────────────────────
-
-    @Test
-    public void sendDeathEvent_includesLocationAndRecoveredItems() throws Exception
-    {
-        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
-        assertTrue(client.sendDeathEvent("Zezima", "death", 330, 12598,
-                PlayerLocationSnapshot.privacyDecoy(),
-                Collections.singletonList(drop(4151, 1, 100, 40))));
-
-        JsonObject sent = new Gson().fromJson(awaitRequest().getBody().readUtf8(), JsonObject.class);
-        assertEquals("death", sent.get("event_type").getAsString());
-        assertTrue(sent.has("location"));
-        assertEquals(3164, sent.getAsJsonObject("location").get("x").getAsInt());
-        assertTrue(sent.getAsJsonObject("death_context").getAsJsonArray("items_recovered").size() > 0);
-    }
-
-    @Test
-    public void sendDeathEvent_omitsLocationAndContextWhenAbsent() throws Exception
-    {
-        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
-        assertTrue(client.sendDeathEvent("Zezima", "recovery", 330, 0, null, null));
-
-        JsonObject sent = new Gson().fromJson(awaitRequest().getBody().readUtf8(), JsonObject.class);
-        assertFalse(sent.has("location"));
-        assertFalse(sent.has("death_context"));
-    }
 }
