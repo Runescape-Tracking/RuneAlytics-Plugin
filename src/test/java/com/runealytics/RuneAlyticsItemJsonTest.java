@@ -58,9 +58,9 @@ public class RuneAlyticsItemJsonTest {
     }
 
     @Test
-    public void fromEquipment_preservesSlotIndicesAcrossGaps() {
+    public void fromContainer_preservesSlotIndicesAcrossGaps() {
         ItemContainer c = container(item(4151, 1), null, item(1163, 1));
-        JsonArray arr = RuneAlyticsItemJson.fromEquipment(c);
+        JsonArray arr = RuneAlyticsItemJson.fromContainer(c);
 
         assertEquals(2, arr.size());
         assertEquals(0, arr.get(0).getAsJsonObject().get("slot").getAsInt());

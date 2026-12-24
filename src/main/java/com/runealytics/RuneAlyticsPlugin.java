@@ -1838,7 +1838,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
             // Read equipment/inventory on the client thread and convert to JSON
             // immediately so the executor never touches live ItemContainers.
-            final JsonArray equipment = RuneAlyticsItemJson.fromEquipment(client.getItemContainer(InventoryID.EQUIPMENT));
+            final JsonArray equipment = RuneAlyticsItemJson.fromContainer(client.getItemContainer(InventoryID.EQUIPMENT));
             final JsonArray inventory = RuneAlyticsItemJson.fromContainer(client.getItemContainer(InventoryID.INVENTORY));
 
             // Non-authoritative preview of the in-progress 30s XP batch window.

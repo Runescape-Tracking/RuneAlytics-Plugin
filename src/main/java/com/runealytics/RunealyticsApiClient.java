@@ -297,7 +297,7 @@ public class RunealyticsApiClient {
      * @param ignores       in-game ignore list names
      * @param visibility    the player's map/online {@link PrivacySetting}
      * @param equipment     worn equipment as {@code [{slot, id, qty}, ...]}
-     * @param inventory     inventory contents as {@code [{id, qty}, ...]}
+     * @param inventory     inventory contents as {@code [{slot, id, qty}, ...]}
      * @param gearVisibility the player's bank/gear {@link PrivacySetting}, reused to gate equipment/inventory
      * @param xpPreview     non-authoritative snapshot of XP gained so far in the open
      *                      30s batch window (skill name → XP), from
