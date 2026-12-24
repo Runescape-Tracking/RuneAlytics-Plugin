@@ -52,8 +52,7 @@ import java.util.*;
  */
 @Slf4j
 @Singleton
-public class DefaultRuneLiteLootTrackerReader
-{
+public class DefaultRuneLiteLootTrackerReader {
     /** Loot entries: {@code loottracker.rsprofile.<KEY>.drops_<TYPE>_<NAME>}. */
     private static final String LOOT_KEY_PREFIX = "loottracker.rsprofile.";
     private static final String DROPS_INFIX     = ".drops_";
@@ -75,16 +74,13 @@ public class DefaultRuneLiteLootTrackerReader
      * we are able to scope loot per account. When {@code false}, callers must
      * NOT import historical RuneLite loot and should rely on live events.
      */
-    public boolean canImportHistorical()
-    {
+    public boolean canImportHistorical() {
         return canImportHistorical(listProfileFiles());
     }
 
     /** Testable core of {@link #canImportHistorical()} over an explicit file list. */
-    boolean canImportHistorical(List<File> files)
-    {
-        for (File f : files)
-        {
+    boolean canImportHistorical(List<File> files) {
+        for (File f : files) {
             if (!readProfileKeyToAccount(loadProperties(f)).isEmpty()) return true;
         }
         return false;
@@ -95,8 +91,7 @@ public class DefaultRuneLiteLootTrackerReader
      * cumulative kill count RuneLite has recorded for that source, alongside
      * the absolute per-item quantities.
      */
-    public static class SourceTotals
-    {
+    public static class SourceTotals {
         public int killCount;
         public final Map<Integer, Long> items = new HashMap<>();
     }
@@ -110,8 +105,7 @@ public class DefaultRuneLiteLootTrackerReader
      * @param  accountKey  normalized RuneScape username, e.g. {@code "zezima"}
      * @return map of {sourceName → totals}; empty (never null) when no matching data exists
      */
-    public Map<String, SourceTotals> readForAccount(String accountKey)
-    {
+    public Map<String, SourceTotals> readForAccount(String accountKey) {
         return readForAccount(accountKey, listProfileFiles());
     }
 
@@ -120,23 +114,19 @@ public class DefaultRuneLiteLootTrackerReader
      * list, so the per-account scoping can be unit-tested without depending on
      * {@code RuneLite.RUNELITE_DIR}.
      */
-    Map<String, SourceTotals> readForAccount(String accountKey, List<File> files)
-    {
-        if (accountKey == null || accountKey.isEmpty())
-        {
+    Map<String, SourceTotals> readForAccount(String accountKey, List<File> files) {
+        if (accountKey == null || accountKey.isEmpty()) {
             return Collections.emptyMap();
         }
 
-        if (files == null || files.isEmpty())
-        {
+        if (files == null || files.isEmpty()) {
             return Collections.emptyMap();
         }
 
         Map<String, SourceTotals> result = new HashMap<>();
         Set<String> allSeenDisplayNames = new HashSet<>();
 
-        for (File propFile : files)
-        {
+        for (File propFile : files) {
             Properties props = loadProperties(propFile);
             if (props == null) continue;
 
@@ -145,13 +135,11 @@ public class DefaultRuneLiteLootTrackerReader
             allSeenDisplayNames.addAll(keyToAccount.values());
 
             Set<String> matchingKeys = new HashSet<>();
-            for (Map.Entry<String, String> e : keyToAccount.entrySet())
-            {
+            for (Map.Entry<String, String> e : keyToAccount.entrySet()) {
                 if (accountKey.equals(e.getValue())) matchingKeys.add(e.getKey());
             }
 
-            if (matchingKeys.isEmpty())
-            {
+            if (matchingKeys.isEmpty()) {
                 continue;
             }
 
@@ -171,8 +159,7 @@ public class DefaultRuneLiteLootTrackerReader
     // ── Internal helpers ──────────────────────────────────────────────────────
 
     /** Lists every {@code profiles2/*.properties} file, or empty when absent. */
-    private List<File> listProfileFiles()
-    {
+    private List<File> listProfileFiles() {
         File profiles2 = new File(RuneLite.RUNELITE_DIR, "profiles2");
         if (!profiles2.isDirectory()) return Collections.emptyList();
 
@@ -189,13 +176,11 @@ public class DefaultRuneLiteLootTrackerReader
      * Builds {@code <RSPROFILE_KEY> → normalizedDisplayName} from all
      * {@code rsprofile.rsprofile.<KEY>.displayName} properties in this file.
      */
-    private Map<String, String> readProfileKeyToAccount(Properties props)
-    {
+    private Map<String, String> readProfileKeyToAccount(Properties props) {
         if (props == null) return Collections.emptyMap();
 
         Map<String, String> map = new HashMap<>();
-        for (String key : props.stringPropertyNames())
-        {
+        for (String key : props.stringPropertyNames()) {
             if (!key.startsWith(RSPROFILE_KEY_PREFIX) || !key.endsWith(DISPLAY_NAME_SUFFIX)) continue;
 
             String rsKey = key.substring(
@@ -219,12 +204,10 @@ public class DefaultRuneLiteLootTrackerReader
      * @return {@code true} if at least one entry was parsed
      */
     private boolean readLootForKeys(String fileName, Properties props, Set<String> allowedKeys,
-            Map<String, SourceTotals> dest)
-    {
+            Map<String, SourceTotals> dest) {
         int entriesParsed = 0;
 
-        for (String key : props.stringPropertyNames())
-        {
+        for (String key : props.stringPropertyNames()) {
             if (!key.startsWith(LOOT_KEY_PREFIX)) continue;
 
             int dropsIdx = key.indexOf(DROPS_INFIX, LOOT_KEY_PREFIX.length());
@@ -236,8 +219,7 @@ public class DefaultRuneLiteLootTrackerReader
             String val = props.getProperty(key);
             if (val == null || val.isBlank()) continue;
 
-            try
-            {
+            try {
                 JsonObject obj = new JsonParser().parse(val).getAsJsonObject();
 
                 String name  = obj.has("name")  ? obj.get("name").getAsString()  : "Unknown";
@@ -252,8 +234,7 @@ public class DefaultRuneLiteLootTrackerReader
                 // across multiple drops_<TYPE>_<name> entries for one source.
                 totals.killCount = Math.max(totals.killCount, kills);
 
-                for (int i = 0; i + 1 < flatDrops.size(); i += 2)
-                {
+                for (int i = 0; i + 1 < flatDrops.size(); i += 2) {
                     int  itemId = flatDrops.get(i).getAsInt();
                     long qty    = flatDrops.get(i + 1).getAsLong();
                     if (itemId <= 0 || qty <= 0) continue;
@@ -262,9 +243,7 @@ public class DefaultRuneLiteLootTrackerReader
                 }
 
                 entriesParsed++;
-            }
-            catch (Exception ignore)
-            {
+            } catch (Exception ignore) {
                 log.debug("Error parsing RuneLite loot entry");
             }
         }
@@ -272,26 +251,21 @@ public class DefaultRuneLiteLootTrackerReader
         return entriesParsed > 0;
     }
 
-    private Properties loadProperties(File propFile)
-    {
+    private Properties loadProperties(File propFile) {
         // Check cache first: if the file hasn't changed (same lastModified + size),
         // return the cached Properties object without re-reading from disk.
         Properties cached = fileCache.getCachedIfUnchanged(propFile);
-        if (cached != null)
-        {
+        if (cached != null) {
             return cached;
         }
 
         Properties props = new Properties();
         try (InputStreamReader isr = new InputStreamReader(
-                new FileInputStream(propFile), StandardCharsets.UTF_8))
-        {
+                new FileInputStream(propFile), StandardCharsets.UTF_8)) {
             props.load(isr);
             fileCache.put(propFile, props);
             return props;
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             return null;
         }
     }

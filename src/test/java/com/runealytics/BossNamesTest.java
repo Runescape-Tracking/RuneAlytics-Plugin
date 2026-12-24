@@ -9,11 +9,9 @@ import static org.junit.Assert.assertEquals;
  * legacy rule behaviour is already pinned by {@code LootTrackerManagerTest}
  * through the delegating alias.
  */
-public class BossNamesTest
-{
+public class BossNamesTest {
     @Test
-    public void newBossMappings()
-    {
+    public void newBossMappings() {
         assertEquals("Phantom Muspah", BossNames.normalize("Phantom Muspah"));
         assertEquals("Phantom Muspah", BossNames.normalize("muspah"));
         assertEquals("Moons of Peril", BossNames.normalize("Lunar Chest"));
@@ -23,23 +21,20 @@ public class BossNamesTest
     }
 
     @Test
-    public void matchesLegacyAlias()
-    {
+    public void matchesLegacyAlias() {
         // The delegating alias and the extracted rules must agree.
         String[] samples = {
                 null, "", "cox", "TOB", "Pickpocket: Guard", "Zulrah",
                 "  Random Boss  ", "next", "nex", "hard clue",
                 "Clue scroll (hard)", "Clue Scroll (beginner)",
         };
-        for (String s : samples)
-        {
+        for (String s : samples) {
             assertEquals(LootTrackerManager.normalizeBossName(s), BossNames.normalize(s));
         }
     }
 
     @Test
-    public void clueScrollParentheticalNames_mapToTier()
-    {
+    public void clueScrollParentheticalNames_mapToTier() {
         // RuneLite loot-tracker / casket sources use "Clue scroll (tier)",
         // where the tier and "clue" are not adjacent as "hard clue".
         assertEquals("Beginner Clue", BossNames.normalize("Clue Scroll (beginner)"));
@@ -53,8 +48,7 @@ public class BossNamesTest
     }
 
     @Test
-    public void corruptedGauntletBeatsPlainGauntletAfterReorder()
-    {
+    public void corruptedGauntletBeatsPlainGauntletAfterReorder() {
         assertEquals("Corrupted Gauntlet", BossNames.normalize("corrupted gauntlet"));
         assertEquals("The Gauntlet", BossNames.normalize("The Gauntlet"));
     }

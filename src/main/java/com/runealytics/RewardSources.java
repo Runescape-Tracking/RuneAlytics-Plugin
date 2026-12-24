@@ -21,8 +21,7 @@ import java.util.Map;
  *       ({@link LootTrackerManager#readWidgetLoot}).</li>
  * </ol>
  */
-public final class RewardSources
-{
+public final class RewardSources {
     private RewardSources() {}
 
     // ── Widget group IDs ──────────────────────────────────────────────────────
@@ -60,8 +59,7 @@ public final class RewardSources
     public static final int CONTAINER_LUNAR_CHEST      = InventoryID.LUNAR_CHEST.getId();
 
     /** Describes how to read one reward source. */
-    public static final class Source
-    {
+    public static final class Source {
         /** Display / storage name (e.g. {@code "Chambers of Xeric"}). */
         public final String displayName;
         /** Inventory container to read, or {@code null} to walk the widget tree. */
@@ -69,8 +67,7 @@ public final class RewardSources
         /** How many top-level children to scan when walking the widget tree. */
         public final int widgetMaxChildren;
 
-        Source(String displayName, Integer containerId, int widgetMaxChildren)
-        {
+        Source(String displayName, Integer containerId, int widgetMaxChildren) {
             this.displayName       = displayName;
             this.containerId       = containerId;
             this.widgetMaxChildren = widgetMaxChildren;

@@ -21,8 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-class XpSparkline extends JComponent
-{
+class XpSparkline extends JComponent {
     private static final Color GRID = new Color(95, 95, 95, 110);
     private static final Color GOLD_LABEL = new Color(198, 166, 52);
     private static final Color LINE_DEFAULT = new Color(120, 90, 255);
@@ -56,8 +55,7 @@ class XpSparkline extends JComponent
     private long lastAxisUpdateMs = 0L;
     private double zoom = 1.0;
 
-    XpSparkline()
-    {
+    XpSparkline() {
         setOpaque(false);
         setPreferredSize(new Dimension(200, 90));
         setMinimumSize(new Dimension(120, 60));
@@ -65,27 +63,20 @@ class XpSparkline extends JComponent
 
         ToolTipManager.sharedInstance().registerComponent(this);
 
-        addMouseMotionListener(new MouseMotionAdapter()
-        {
-            @Override public void mouseMoved(MouseEvent e)
-            {
+        addMouseMotionListener(new MouseMotionAdapter() {
+            @Override public void mouseMoved(MouseEvent e) {
                 int idx = nearestIndex(e.getX());
-                if (idx != hoverIdx)
-                {
+                if (idx != hoverIdx) {
                     hoverIdx = idx;
                     repaint();
                 }
             }
         });
 
-        addMouseWheelListener((MouseWheelEvent e) ->
-        {
-            if (e.getWheelRotation() < 0)
-            {
+        addMouseWheelListener((MouseWheelEvent e) -> {
+            if (e.getWheelRotation() < 0) {
                 zoom = Math.min(MAX_ZOOM, zoom + ZOOM_STEP);
-            }
-            else
-            {
+            } else {
                 zoom = Math.max(MIN_ZOOM, zoom - ZOOM_STEP);
             }
 
@@ -93,21 +84,16 @@ class XpSparkline extends JComponent
             repaint();
         });
 
-        addMouseListener(new MouseAdapter()
-        {
-            @Override public void mouseExited(MouseEvent e)
-            {
-                if (hoverIdx != -1)
-                {
+        addMouseListener(new MouseAdapter() {
+            @Override public void mouseExited(MouseEvent e) {
+                if (hoverIdx != -1) {
                     hoverIdx = -1;
                     repaint();
                 }
             }
 
-            @Override public void mouseClicked(MouseEvent e)
-            {
-                if (e.getClickCount() >= 2)
-                {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() >= 2) {
                     zoom = 1.0;
                     displayedMaxY = calculateVisibleMax(samples);
                     repaint();
@@ -116,11 +102,9 @@ class XpSparkline extends JComponent
         });
     }
 
-    void setLineColor(Color c)
-    {
+    void setLineColor(Color c) {
         Color next = c != null ? c : LINE_DEFAULT;
-        if (next.equals(lineColor))
-        {
+        if (next.equals(lineColor)) {
             return;
         }
 
@@ -128,8 +112,7 @@ class XpSparkline extends JComponent
         repaint();
     }
 
-    void setSamples(List<RuneAlyticsXpSkillState.Sample> s)
-    {
+    void setSamples(List<RuneAlyticsXpSkillState.Sample> s) {
         List<RuneAlyticsXpSkillState.Sample> next =
                 s != null ? s : java.util.Collections.emptyList();
 
@@ -138,26 +121,22 @@ class XpSparkline extends JComponent
         int size = next.size();
         long sig = 0L;
 
-        if (size > 0)
-        {
+        if (size > 0) {
             RuneAlyticsXpSkillState.Sample last = next.get(size - 1);
             sig = last.timeMs * 31L + last.totalGained;
         }
 
-        if (hoverIdx >= size)
-        {
+        if (hoverIdx >= size) {
             hoverIdx = -1;
         }
 
         long now = System.currentTimeMillis();
-        if (now - lastAxisUpdateMs >= AXIS_REFRESH_MS || displayedMaxY <= 0)
-        {
+        if (now - lastAxisUpdateMs >= AXIS_REFRESH_MS || displayedMaxY <= 0) {
             displayedMaxY = calculateVisibleMax(next);
             lastAxisUpdateMs = now;
         }
 
-        if (size == lastSize && sig == lastSig && hoverIdx < 0)
-        {
+        if (size == lastSize && sig == lastSig && hoverIdx < 0) {
             return;
         }
 
@@ -166,26 +145,22 @@ class XpSparkline extends JComponent
         repaint();
     }
 
-    private int nearestIndex(int mx)
-    {
+    private int nearestIndex(int mx) {
         List<RuneAlyticsXpSkillState.Sample> data = samples;
 
-        if (data.size() < 2 || gSpan <= 0)
-        {
+        if (data.size() < 2 || gSpan <= 0) {
             return -1;
         }
 
         int best = -1;
         int bestDist = Integer.MAX_VALUE;
 
-        for (int i = 0; i < data.size(); i++)
-        {
+        for (int i = 0; i < data.size(); i++) {
             double fx = (data.get(i).timeMs - gT0) / (double) gSpan;
             int x = gPadL + (int) Math.round(fx * gPlotW);
             int d = Math.abs(x - mx);
 
-            if (d < bestDist)
-            {
+            if (d < bestDist) {
                 bestDist = d;
                 best = i;
             }
@@ -195,12 +170,10 @@ class XpSparkline extends JComponent
     }
 
     @Override
-    public String getToolTipText(MouseEvent e)
-    {
+    public String getToolTipText(MouseEvent e) {
         int idx = nearestIndex(e.getX());
 
-        if (idx < 0 || idx >= samples.size())
-        {
+        if (idx < 0 || idx >= samples.size()) {
             return null;
         }
 
@@ -211,18 +184,15 @@ class XpSparkline extends JComponent
                 + "<span style='color:#9aa2b2'>" + when + "</span></html>";
     }
 
-    private long calculateVisibleMax(List<RuneAlyticsXpSkillState.Sample> data)
-    {
-        if (data == null || data.isEmpty())
-        {
+    private long calculateVisibleMax(List<RuneAlyticsXpSkillState.Sample> data) {
+        if (data == null || data.isEmpty()) {
             return 100_000L;
         }
 
         List<Long> values = new ArrayList<>();
         long rawMax = 1L;
 
-        for (RuneAlyticsXpSkillState.Sample s : data)
-        {
+        for (RuneAlyticsXpSkillState.Sample s : data) {
             long value = Math.max(0L, s.totalGained);
             values.add(value);
             rawMax = Math.max(rawMax, value);
@@ -236,12 +206,9 @@ class XpSparkline extends JComponent
 
         long stableMax = Math.max(p90, Math.max(median, p75));
 
-        if (rawMax > stableMax * OUTLIER_MULTIPLIER && stableMax > 0)
-        {
+        if (rawMax > stableMax * OUTLIER_MULTIPLIER && stableMax > 0) {
             stableMax = Math.max(stableMax, p75);
-        }
-        else
-        {
+        } else {
             stableMax = rawMax;
         }
 
@@ -251,10 +218,8 @@ class XpSparkline extends JComponent
         return roundUpToIncrement(zoomedMax, increment);
     }
 
-    static long percentile(List<Long> sorted, double pct)
-    {
-        if (sorted == null || sorted.isEmpty())
-        {
+    static long percentile(List<Long> sorted, double pct) {
+        if (sorted == null || sorted.isEmpty()) {
             return 0L;
         }
 
@@ -264,45 +229,37 @@ class XpSparkline extends JComponent
         return sorted.get(index);
     }
 
-    static long incrementFor(long maxValue)
-    {
-        if (maxValue > 250_000L)
-        {
+    static long incrementFor(long maxValue) {
+        if (maxValue > 250_000L) {
             return HIGH_INCREMENT;
         }
 
-        if (maxValue > 100_000L)
-        {
+        if (maxValue > 100_000L) {
             return MID_INCREMENT;
         }
 
         return MIN_INCREMENT;
     }
 
-    static long roundUpToIncrement(long value, long increment)
-    {
+    static long roundUpToIncrement(long value, long increment) {
         long top = increment * (GRID_LINES - 1);
 
-        while (top < value)
-        {
+        while (top < value) {
             top += increment;
         }
 
         return Math.max(top, increment);
     }
 
-    static String axisLabel(long value)
-    {
-        if (value >= 1_000_000L)
-        {
+    static String axisLabel(long value) {
+        if (value >= 1_000_000L) {
             double m = value / 1_000_000.0;
             return m == Math.floor(m)
                     ? String.format("%.0fM", m)
                     : String.format("%.1fM", m);
         }
 
-        if (value >= 1_000L)
-        {
+        if (value >= 1_000L) {
             return (value / 1_000L) + "k";
         }
 
@@ -310,12 +267,10 @@ class XpSparkline extends JComponent
     }
 
     @Override
-    protected void paintComponent(Graphics g)
-    {
+    protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
 
-        try
-        {
+        try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
@@ -342,8 +297,7 @@ class XpSparkline extends JComponent
             FontMetrics fm = g2.getFontMetrics();
 
             int widestLabel = 0;
-            for (int i = 0; i < GRID_LINES; i++)
-            {
+            for (int i = 0; i < GRID_LINES; i++) {
                 widestLabel = Math.max(widestLabel, fm.stringWidth(axisLabel(i * increment)));
             }
 
@@ -356,8 +310,7 @@ class XpSparkline extends JComponent
                     0
             ));
 
-            for (int i = 0; i < GRID_LINES; i++)
-            {
+            for (int i = 0; i < GRID_LINES; i++) {
                 long value = i * increment;
                 double fy = value / (double) maxY;
                 int y = padT + (int) Math.round((1.0 - fy) * plotH);
@@ -368,12 +321,9 @@ class XpSparkline extends JComponent
                 int labelY = y - 1;
                 int lineStartX = padL + widestLabel + 7;
 
-                if (i == 0)
-                {
+                if (i == 0) {
                     labelY = y - 2;
-                }
-                else if (i == GRID_LINES - 1)
-                {
+                } else if (i == GRID_LINES - 1) {
                     labelY = y + fm.getAscent();
                 }
 
@@ -390,8 +340,7 @@ class XpSparkline extends JComponent
             Color fillTop = new Color(lineCol.getRed(), lineCol.getGreen(), lineCol.getBlue(), 80);
             Color fillBot = new Color(lineCol.getRed(), lineCol.getGreen(), lineCol.getBlue(), 0);
 
-            if (data.size() < 2)
-            {
+            if (data.size() < 2) {
                 gSpan = 0L;
 
                 g2.setColor(lineCol);
@@ -415,8 +364,7 @@ class XpSparkline extends JComponent
             boolean started = false;
             int lastX = padL;
 
-            for (RuneAlyticsXpSkillState.Sample s : data)
-            {
+            for (RuneAlyticsXpSkillState.Sample s : data) {
                 double fx = (s.timeMs - t0) / (double) span;
                 double rawFy = s.totalGained / (double) maxY;
                 double fy = Math.min(1.0, rawFy);
@@ -424,21 +372,17 @@ class XpSparkline extends JComponent
                 int x = padL + (int) Math.round(fx * plotW);
                 int y = padT + (int) Math.round((1.0 - fy) * plotH);
 
-                if (!started)
-                {
+                if (!started) {
                     line.moveTo(x, y);
                     area.moveTo(x, baseY);
                     area.lineTo(x, y);
                     started = true;
-                }
-                else
-                {
+                } else {
                     line.lineTo(x, y);
                     area.lineTo(x, y);
                 }
 
-                if (rawFy > 1.0)
-                {
+                if (rawFy > 1.0) {
                     g2.setColor(OUTLIER);
                     g2.fillOval(x - 2, padT - 1, 4, 4);
                 }
@@ -456,8 +400,7 @@ class XpSparkline extends JComponent
             g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.draw(line);
 
-            if (hoverIdx >= 0 && hoverIdx < data.size())
-            {
+            if (hoverIdx >= 0 && hoverIdx < data.size()) {
                 RuneAlyticsXpSkillState.Sample s = data.get(hoverIdx);
 
                 double fx = (s.timeMs - t0) / (double) span;
@@ -477,9 +420,7 @@ class XpSparkline extends JComponent
                 g2.setStroke(new BasicStroke(1.5f));
                 g2.drawOval(x - 3, y - 3, 6, 6);
             }
-        }
-        finally
-        {
+        } finally {
             g2.dispose();
         }
     }

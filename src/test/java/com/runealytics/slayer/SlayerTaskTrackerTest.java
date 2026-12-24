@@ -14,57 +14,47 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class SlayerTaskTrackerTest
-{
+public class SlayerTaskTrackerTest {
     private final List<SlayerTaskEvent> sent = new ArrayList<>();
     private SlayerTaskTracker tracker;
     private long now;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         tracker = new SlayerTaskTracker(sent::add);
         now = 1_731_772_800_000L;
     }
 
-    private static SlayerTaskTracker.Task task(String name, String location, int remaining)
-    {
+    private static SlayerTaskTracker.Task task(String name, String location, int remaining) {
         return new SlayerTaskTracker.Task(name.hashCode() & 0xff, name, location, null, remaining);
     }
 
-    private static SlayerTaskTracker.Task none()
-    {
+    private static SlayerTaskTracker.Task none() {
         return new SlayerTaskTracker.Task(0, null, null, null, 0);
     }
 
-    private void observe(SlayerTaskTracker.Task t)
-    {
+    private void observe(SlayerTaskTracker.Task t) {
         tracker.observe(t, now);
     }
 
-    private void advance(long ms)
-    {
+    private void advance(long ms) {
         now += ms;
         tracker.tick(now);
     }
 
-    private List<String> types()
-    {
+    private List<String> types() {
         List<String> out = new ArrayList<>();
         for (SlayerTaskEvent e : sent) out.add(e.type);
         return out;
     }
 
-    private SlayerTaskEvent last()
-    {
+    private SlayerTaskEvent last() {
         return sent.get(sent.size() - 1);
     }
 
     /** A new task from none, held briefly for the master's dialogue. */
-    private void assign(String name, String location, int amount, String master)
-    {
-        if (master != null)
-        {
+    private void assign(String name, String location, int amount, String master) {
+        if (master != null) {
             tracker.onSignal(SlayerChatParser.parseDialog("Your new task is to kill " + amount + " " + name + "."), master, now);
         }
         observe(task(name, location, amount));
@@ -72,8 +62,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void assignProgressExtendComplete()
-    {
+    public void assignProgressExtendComplete() {
         assign("Hellhounds", null, 125, "Duradel");
         assertEquals(List.of("assigned"), types());
         SlayerTaskEvent a = last();
@@ -100,8 +89,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void assignThenCancel()
-    {
+    public void assignThenCancel() {
         assign("Black demons", null, 150, null);
         observe(task("Black demons", null, 148));       // within 30 s: held
         tracker.onSignal(SlayerChatParser.parseChat("Your task has been cancelled."), null, now);
@@ -112,8 +100,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void taskEndWithoutChatUsesTheLastCount()
-    {
+    public void taskEndWithoutChatUsesTheLastCount() {
         assign("Nechryael", null, 10, null);
         observe(task("Nechryael", null, 2));
         observe(none());
@@ -128,8 +115,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void newAssignmentOverAnUnfinishedTask()
-    {
+    public void newAssignmentOverAnUnfinishedTask() {
         assign("Kalphite", null, 120, null);
         observe(task("Kalphite", null, 90));             // held by the throttle
         observe(task("Cave crawlers", null, 40));        // Turael reset / new task
@@ -140,8 +126,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void konarLocationAndBraceletDoNotLookLikeNewTasks()
-    {
+    public void konarLocationAndBraceletDoNotLookLikeNewTasks() {
         assign("Hydras", "Karuulm Slayer Dungeon", 45, "Konar quo Maten");
         assertEquals("Karuulm Slayer Dungeon", last().location);
         tracker.onSignal(SlayerChatParser.parseChat("Your bracelet of slaughter prevents your slayer count from decreasing."), null, now);
@@ -151,12 +136,10 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void progressIsThrottledButTheLatestCountAlwaysGoesOut()
-    {
+    public void progressIsThrottledButTheLatestCountAlwaysGoesOut() {
         assign("Dust devils", null, 200, null);
         advance(SlayerTaskTracker.PROGRESS_INTERVAL_MS);
-        for (int left = 199; left >= 180; left--)
-        {
+        for (int left = 199; left >= 180; left--) {
             observe(task("Dust devils", null, left));
             advance(1_000);
         }
@@ -173,8 +156,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void loginCatchesTheServerUp()
-    {
+    public void loginCatchesTheServerUp() {
         tracker.restore(task("Hellhounds", null, 80));
         tracker.onLogin(task("Hellhounds", null, 60), now);
         assertEquals(List.of("progress"), types());
@@ -190,8 +172,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void eventJsonMatchesTheContract()
-    {
+    public void eventJsonMatchesTheContract() {
         assign("Hydras", "Karuulm Slayer Dungeon", 45, "Konar quo Maten");
         JsonObject json = new Gson().toJsonTree(last()).getAsJsonObject();
         assertEquals(List.of("event_uuid", "type", "occurred_at", "creature_id", "creature_name", "master", "location",
@@ -211,8 +192,7 @@ public class SlayerTaskTrackerTest
     }
 
     @Test
-    public void taskCommandSendsTheCountNowDespiteTheThrottle()
-    {
+    public void taskCommandSendsTheCountNowDespiteTheThrottle() {
         assign("Hydras", "Karuulm Slayer Dungeon", 45, null);
         observe(task("Hydras", "Karuulm Slayer Dungeon", 40));          // held: within 30 s
         assertEquals(List.of("assigned"), types());

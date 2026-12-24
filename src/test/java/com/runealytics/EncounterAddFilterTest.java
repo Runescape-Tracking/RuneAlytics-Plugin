@@ -6,26 +6,21 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /** Which NPC deaths are dropped as no-loot encounter adds. */
-public class EncounterAddFilterTest
-{
-    private static boolean add(String name, boolean inInstance)
-    {
+public class EncounterAddFilterTest {
+    private static boolean add(String name, boolean inInstance) {
         return LootTrackerManager.isNonLootEncounterAdd(name.toLowerCase(), inInstance);
     }
 
     @Test
-    public void ordinaryMonstersWithCommonWordsAreKept()
-    {
+    public void ordinaryMonstersWithCommonWordsAreKept() {
         for (String name : new String[]{"Kalphite Soldier", "Goblin soldier", "Minotaur", "Lizardman shaman",
-                "Earth guardian", "Scarab mage", "Cursed spirit", "Lost soul", "Kalphite Worker"})
-        {
+                "Earth guardian", "Scarab mage", "Cursed spirit", "Lost soul", "Kalphite Worker"}) {
             assertFalse(name + " outside an instance is a normal kill", add(name, false));
         }
     }
 
     @Test
-    public void raidAddsAreStillDropped()
-    {
+    public void raidAddsAreStillDropped() {
         assertTrue(add("Guardian", true));            // Chambers of Xeric
         assertTrue(add("Lizardman shaman", true));
         assertTrue(add("Minotaur", true));            // Fortis Colosseum
@@ -38,8 +33,7 @@ public class EncounterAddFilterTest
     }
 
     @Test
-    public void savedDataIsOnlyPurgedForEncounterOnlyNames()
-    {
+    public void savedDataIsOnlyPurgedForEncounterOnlyNames() {
         // Purging on load passes inInstance=false: a stored Kalphite Soldier entry survives.
         assertFalse(add("Kalphite Soldier", false));
         assertTrue(add("Tekton", false));

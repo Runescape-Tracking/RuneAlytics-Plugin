@@ -6,21 +6,17 @@ import static com.runealytics.slayer.SlayerChatParser.Kind;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
-public class SlayerChatParserTest
-{
-    private static SlayerChatParser.Signal chat(String s)
-    {
+public class SlayerChatParserTest {
+    private static SlayerChatParser.Signal chat(String s) {
         return SlayerChatParser.parseChat(s);
     }
 
-    private static SlayerChatParser.Signal dialog(String s)
-    {
+    private static SlayerChatParser.Signal dialog(String s) {
         return SlayerChatParser.parseDialog(s);
     }
 
     @Test
-    public void assignmentDialogue()
-    {
+    public void assignmentDialogue() {
         SlayerChatParser.Signal s = dialog("Excellent, you're doing great. Your new task is to kill 125 Hellhounds.");
         assertEquals(Kind.ASSIGNED, s.kind);
         assertEquals("Hellhounds", s.name);
@@ -29,8 +25,7 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void konarAssignmentWithLocationAcrossLines()
-    {
+    public void konarAssignmentWithLocationAcrossLines() {
         SlayerChatParser.Signal s = dialog("You are to bring balance to 45 Hydras in the<br>Karuulm Slayer Dungeon.");
         assertEquals(Kind.ASSIGNED, s.kind);
         assertEquals("Hydras", s.name);
@@ -39,8 +34,7 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void bossAndFirstAssignments()
-    {
+    public void bossAndFirstAssignments() {
         SlayerChatParser.Signal boss = dialog("Excellent. You're now assigned to kill the Kraken 35 times. Your reward point tally is 1,234.");
         assertEquals(Kind.ASSIGNED, boss.kind);
         assertEquals("Kraken", boss.name);
@@ -52,8 +46,7 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void newAssignmentGameMessage()
-    {
+    public void newAssignmentGameMessage() {
         SlayerChatParser.Signal s = chat("You have received a new Slayer assignment from Duradel: Dust Devils (189)");
         assertEquals(Kind.ASSIGNED, s.kind);
         assertEquals("Dust Devils", s.name);
@@ -61,8 +54,7 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void checkingTheTask()
-    {
+    public void checkingTheTask() {
         SlayerChatParser.Signal gem = chat("You're assigned to kill hellhounds; only 1,042 more to go.");
         assertEquals(Kind.CURRENT, gem.kind);
         assertEquals("hellhounds", gem.name);
@@ -79,24 +71,21 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void completion()
-    {
+    public void completion() {
         assertEquals(Kind.COMPLETED, chat("You have completed your task! You killed 125 Hellhounds. You gained 32,000 xp.").kind);
         assertEquals(Kind.COMPLETED, chat("You've completed 52 tasks and received 15 points, giving you a total of 1,230; return to a Slayer master.").kind);
         assertEquals(Kind.COMPLETED, chat("<col=ef1020>You've completed 1,000 Wilderness tasks</col>").kind);
     }
 
     @Test
-    public void cancellation()
-    {
+    public void cancellation() {
         assertEquals(Kind.CANCELLED, chat("Your task has been cancelled.").kind);
         assertEquals(Kind.CANCELLED, chat("You no longer have a slayer task as you left the fight cave.").kind);
         assertEquals(Kind.CANCELLED, chat("You no longer have a slayer task as you left the Inferno.").kind);
     }
 
     @Test
-    public void bracelets()
-    {
+    public void bracelets() {
         assertEquals(Kind.BRACELET_SLAUGHTER,
                 chat("Your bracelet of slaughter prevents your slayer count from decreasing. It has 29 charges left.").kind);
         assertEquals(Kind.BRACELET_EXPEDITIOUS,
@@ -107,8 +96,7 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void unrelatedLinesAreIgnored()
-    {
+    public void unrelatedLinesAreIgnored() {
         assertNull(chat("A superior foe has appeared..."));
         assertNull(chat("Oh dear, you are dead!"));
         assertNull(dialog("Hello there, adventurer."));
@@ -116,8 +104,7 @@ public class SlayerChatParserTest
     }
 
     @Test
-    public void runeLiteTaskCommandReply()
-    {
+    public void runeLiteTaskCommandReply() {
         SlayerChatParser.Signal left = SlayerChatParser.parseTaskCommand(
                 "<col=000000>Slayer Task: <col=ff0000>Hydras (Karuulm Slayer Dungeon): 12 left");
         assertEquals(Kind.CURRENT, left.kind);

@@ -18,16 +18,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 @Singleton
 @Getter
-public class ClanManager
-{
+public class ClanManager {
     /** Current clan info (null when not in a clan) */
     private volatile ClanInfo currentClan;
 
     /** List of observers notified when clan state changes */
     private final List<ClanUpdateListener> listeners = new CopyOnWriteArrayList<>();
 
-    public interface ClanUpdateListener
-    {
+    public interface ClanUpdateListener {
         void onClanJoined(ClanInfo clan);
         void onClanLeft();
         void onMembersUpdated(ClanInfo clan);
@@ -36,8 +34,7 @@ public class ClanManager
     /**
      * Register a listener for clan state changes.
      */
-    public void addListener(ClanUpdateListener listener)
-    {
+    public void addListener(ClanUpdateListener listener) {
         listeners.add(listener);
     }
 
@@ -45,16 +42,13 @@ public class ClanManager
      * Called when player joins a clan.
      * Initializes or updates the clan state.
      */
-    public void onClanJoined(String clanName, String clanTag)
-    {
-        if (currentClan != null && currentClan.getClanName().equalsIgnoreCase(clanName))
-        {
+    public void onClanJoined(String clanName, String clanTag) {
+        if (currentClan != null && currentClan.getClanName().equalsIgnoreCase(clanName)) {
             return;
         }
 
         ClanInfo newClan = new ClanInfo(clanName);
-        if (clanTag != null && !clanTag.isEmpty())
-        {
+        if (clanTag != null && !clanTag.isEmpty()) {
             newClan.setClanTag(clanTag);
         }
         currentClan = newClan;
@@ -65,10 +59,8 @@ public class ClanManager
     /**
      * Called when player leaves the clan (logout or manual leave).
      */
-    public void onClanLeft()
-    {
-        if (currentClan == null)
-        {
+    public void onClanLeft() {
+        if (currentClan == null) {
             return;
         }
 
@@ -83,10 +75,8 @@ public class ClanManager
      * @param username player's RSN
      * @param isTracked whether this player uses RuneAlytics (plugin)
      */
-    public void recordMember(String username, boolean isTracked)
-    {
-        if (currentClan == null)
-        {
+    public void recordMember(String username, boolean isTracked) {
+        if (currentClan == null) {
             return;
         }
 
@@ -99,16 +89,13 @@ public class ClanManager
      *
      * @param members list of usernames in the clan
      */
-    public void updateMemberList(List<String> members)
-    {
-        if (currentClan == null || members == null || members.isEmpty())
-        {
+    public void updateMemberList(List<String> members) {
+        if (currentClan == null || members == null || members.isEmpty()) {
             return;
         }
 
         // Add any new members
-        for (String username : members)
-        {
+        for (String username : members) {
             currentClan.upsertMember(username, false); // can't determine if tracked from UI alone
         }
 
@@ -119,10 +106,8 @@ public class ClanManager
      * Marks the current clan as having been synced to the server.
      * Prevents unnecessary re-sends of unchanged data.
      */
-    public void markSynced()
-    {
-        if (currentClan != null)
-        {
+    public void markSynced() {
+        if (currentClan != null) {
             currentClan.setLastSyncAt(System.currentTimeMillis() / 1000);
         }
     }
@@ -130,26 +115,22 @@ public class ClanManager
     /**
      * Checks if current clan data is dirty (needs sync to server).
      */
-    public boolean hasDirtyData()
-    {
+    public boolean hasDirtyData() {
         return currentClan != null && currentClan.isDirty();
     }
 
     /**
      * Reset clan state (called on logout).
      */
-    public void reset()
-    {
+    public void reset() {
         currentClan = null;
     }
 
     /**
      * Gets a safe snapshot of clan members for serialization.
      */
-    public List<ClanMember> getMemberSnapshot()
-    {
-        if (currentClan == null)
-        {
+    public List<ClanMember> getMemberSnapshot() {
+        if (currentClan == null) {
             return Collections.emptyList();
         }
         return currentClan.getMemberSnapshot();
@@ -158,8 +139,7 @@ public class ClanManager
     /**
      * Gets member count (or 0 if not in clan).
      */
-    public int getMemberCount()
-    {
+    public int getMemberCount() {
         return currentClan != null ? currentClan.getMemberCount() : 0;
     }
 }

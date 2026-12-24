@@ -14,12 +14,10 @@ import static org.junit.Assert.assertTrue;
  * {@code @SerializedName} mapping, long-valued totals, boolean flags, and the
  * default values applied to records loaded from older files.
  */
-public class LootStorageDataTest
-{
+public class LootStorageDataTest {
     private final Gson gson = new Gson();
 
-    private static LootStorageData.DropRecord drop(int id, String name, int qty, long total, boolean pet)
-    {
+    private static LootStorageData.DropRecord drop(int id, String name, int qty, long total, boolean pet) {
         LootStorageData.DropRecord d = new LootStorageData.DropRecord();
         d.setItemId(id);
         d.setItemName(name);
@@ -30,8 +28,7 @@ public class LootStorageDataTest
     }
 
     @Test
-    public void roundTrip_preservesFieldsAndLongTotals()
-    {
+    public void roundTrip_preservesFieldsAndLongTotals() {
         LootStorageData data = new LootStorageData();
         data.setUsername("Zezima");
         data.setLastSyncTimestamp(1234567890123L);
@@ -66,8 +63,7 @@ public class LootStorageDataTest
     }
 
     @Test
-    public void serialization_usesSnakeCaseKeys()
-    {
+    public void serialization_usesSnakeCaseKeys() {
         LootStorageData data = new LootStorageData();
         LootStorageData.BossKillData boss = new LootStorageData.BossKillData();
         boss.setNpcName("Zulrah");
@@ -87,8 +83,7 @@ public class LootStorageDataTest
     }
 
     @Test
-    public void deserialization_appliesDefaultsForMissingModeFields()
-    {
+    public void deserialization_appliesDefaultsForMissingModeFields() {
         String legacy = "{\"boss_kills\":{\"Zulrah\":{\"kills\":[{\"item_id\":1,"
                 + "\"drops\":[{\"item_id\":1,\"quantity\":1}]}]}}}";
         LootStorageData data = gson.fromJson(legacy, LootStorageData.class);
@@ -99,8 +94,7 @@ public class LootStorageDataTest
     }
 
     @Test
-    public void defaultCollections_areInitializedNotNull()
-    {
+    public void defaultCollections_areInitializedNotNull() {
         LootStorageData fresh = new LootStorageData();
         assertTrue(fresh.getBossKills().isEmpty());
         assertTrue(fresh.getHiddenBosses().isEmpty());
@@ -110,8 +104,7 @@ public class LootStorageDataTest
     }
 
     @Test
-    public void serialization_usesVisibilitySnakeCaseKeys()
-    {
+    public void serialization_usesVisibilitySnakeCaseKeys() {
         LootStorageData data = new LootStorageData();
         data.getHiddenBosses().add("Zulrah");
         data.getHiddenDropsByBoss().computeIfAbsent("Zulrah", k -> new java.util.HashSet<>()).add(4151);
@@ -124,8 +117,7 @@ public class LootStorageDataTest
     }
 
     @Test
-    public void roundTrip_preservesHiddenAndDeletedItemIds()
-    {
+    public void roundTrip_preservesHiddenAndDeletedItemIds() {
         LootStorageData data = new LootStorageData();
         data.getHiddenBosses().add("Vorkath");
         data.getHiddenDropsByBoss().computeIfAbsent("Vorkath", k -> new java.util.HashSet<>()).add(21907);

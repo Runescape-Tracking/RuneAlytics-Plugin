@@ -15,8 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Getter
 @Setter
-public class ClanInfo
-{
+public class ClanInfo {
     /** Clan name (e.g., "Legends") */
     private String clanName;
 
@@ -44,8 +43,7 @@ public class ClanInfo
     /**
      * Constructs a new clan snapshot.
      */
-    public ClanInfo(String clanName)
-    {
+    public ClanInfo(String clanName) {
         this.clanName = clanName;
         this.joinedAt = System.currentTimeMillis() / 1000;
         this.lastUpdateAt = this.joinedAt;
@@ -56,8 +54,7 @@ public class ClanInfo
      * Adds or updates a member in the clan.
      * If member exists, updates last-seen; if new, records join time.
      */
-    public void upsertMember(String username, boolean isTracked)
-    {
+    public void upsertMember(String username, boolean isTracked) {
         members.computeIfAbsent(username, u ->
             new ClanMember(u, System.currentTimeMillis() / 1000, isTracked)
         ).updateLastSeen();
@@ -67,8 +64,7 @@ public class ClanInfo
     /**
      * Remove a member from tracking (when they leave the clan).
      */
-    public void removeMember(String username)
-    {
+    public void removeMember(String username) {
         members.remove(username);
         this.lastUpdateAt = System.currentTimeMillis() / 1000;
     }
@@ -77,24 +73,21 @@ public class ClanInfo
      * Gets a snapshot of members for serialization.
      * Creates a copy to avoid concurrent modification during iteration.
      */
-    public List<ClanMember> getMemberSnapshot()
-    {
+    public List<ClanMember> getMemberSnapshot() {
         return new ArrayList<>(members.values());
     }
 
     /**
      * Gets member count. Safe for concurrent access.
      */
-    public int getMemberCount()
-    {
+    public int getMemberCount() {
         return members.size();
     }
 
     /**
      * Checks if we know of a member.
      */
-    public boolean hasMember(String username)
-    {
+    public boolean hasMember(String username) {
         return members.containsKey(username);
     }
 
@@ -103,8 +96,7 @@ public class ClanInfo
      * Includes only essential fields and member count (not full member list).
      * Full member list sent separately via syncClanMembers() to the /plugin/clan/members endpoint.
      */
-    public JsonObject toJson()
-    {
+    public JsonObject toJson() {
         JsonObject obj = new JsonObject();
         obj.addProperty("clan_name",     clanName != null ? clanName : "");
         obj.addProperty("clan_tag",      clanTag != null ? clanTag : "");
@@ -112,8 +104,7 @@ public class ClanInfo
         obj.addProperty("member_count",  members.size());
         obj.addProperty("joined_at",     joinedAt);
         obj.addProperty("last_update",   lastUpdateAt);
-        if (clanId != null)
-        {
+        if (clanId != null) {
             obj.addProperty("clan_id", clanId);
         }
         return obj;
@@ -123,11 +114,9 @@ public class ClanInfo
      * Converts member list to JSON array for member sync endpoint.
      * Called separately to avoid oversized heartbeat payloads.
      */
-    public JsonArray membersToJsonArray()
-    {
+    public JsonArray membersToJsonArray() {
         JsonArray arr = new JsonArray();
-        for (ClanMember member : getMemberSnapshot())
-        {
+        for (ClanMember member : getMemberSnapshot()) {
             arr.add(member.toJson());
         }
         return arr;
@@ -136,8 +125,7 @@ public class ClanInfo
     /**
      * Checks if the clan data has been modified since last sync.
      */
-    public boolean isDirty()
-    {
+    public boolean isDirty() {
         return lastUpdateAt > lastSyncAt;
     }
 }

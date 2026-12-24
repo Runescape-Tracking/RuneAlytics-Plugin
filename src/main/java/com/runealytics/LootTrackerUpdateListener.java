@@ -8,8 +8,7 @@ package com.runealytics;
  * {@link #onLootUpdated} which carries the canonical
  * {@link LootStorageData.KillRecord} type used everywhere else in the plugin.</p>
  */
-public interface LootTrackerUpdateListener
-{
+public interface LootTrackerUpdateListener {
     /**
      * Fired once after every kill is recorded and every time aggregated
      * loot for an existing kill changes (e.g. Ring of Wealth coin pickup).

@@ -14,8 +14,7 @@ import java.util.*;
 
 @Slf4j
 @Singleton
-public class LootStorageManager
-{
+public class LootStorageManager {
     private static final String STORAGE_FILE_PREFIX = "loot-";
     private static final String STORAGE_FILE_SUFFIX = ".json";
     /** Prefix used by releases that wrote loot files straight into {@code ~/.runelite}. */
@@ -45,8 +44,7 @@ public class LootStorageManager
     private java.util.concurrent.ScheduledExecutorService saveExecutor = newSaveExecutor();
     private java.util.concurrent.ScheduledFuture<?> pendingSave = null;
 
-    private static java.util.concurrent.ScheduledExecutorService newSaveExecutor()
-    {
+    private static java.util.concurrent.ScheduledExecutorService newSaveExecutor() {
         return java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "RuneAlytics-Save");
             t.setDaemon(true);
@@ -55,8 +53,7 @@ public class LootStorageManager
     }
 
     @Inject
-    public LootStorageManager(RuneAlyticsState state, Gson gson)
-    {
+    public LootStorageManager(RuneAlyticsState state, Gson gson) {
         this.state = state;
         this.gson = gson.newBuilder()
                 .setPrettyPrinting()
@@ -67,8 +64,7 @@ public class LootStorageManager
      * Sets the plugin data directory used for all loot files. Does not scan
      * {@code ~/.runelite}; call {@link #migrateLegacyLootFiles} for that.
      */
-    public void setDataDirectory(Filepath directory)
-    {
+    public void setDataDirectory(Filepath directory) {
         this.dataDirectory = directory;
     }
 
@@ -77,12 +73,10 @@ public class LootStorageManager
      * plugin data directory. {@code legacyDir} is remembered so a later save
      * can retry the move instead of creating a second file beside it.
      */
-    public void migrateLegacyLootFiles(File legacyDir)
-    {
+    public void migrateLegacyLootFiles(File legacyDir) {
         this.legacyDirectory = legacyDir;
         Filepath directory = this.dataDirectory;
-        if (directory != null && legacyDir != null)
-        {
+        if (directory != null && legacyDir != null) {
             migrateLegacyFiles(legacyDir, directory);
         }
     }
@@ -94,21 +88,17 @@ public class LootStorageManager
      * overwrites newer data. Leftover {@code .tmp} files from interrupted
      * legacy saves are removed.
      */
-    static void migrateLegacyFiles(File legacyDir, Filepath directory)
-    {
+    static void migrateLegacyFiles(File legacyDir, Filepath directory) {
         File[] legacy = legacyDir == null ? null : legacyDir.listFiles(f ->
                 f.isFile() && f.getName().startsWith(LEGACY_FILE_PREFIX)
                         && (f.getName().endsWith(STORAGE_FILE_SUFFIX)
                             || f.getName().endsWith(STORAGE_FILE_SUFFIX + ".tmp")));
         if (legacy == null || legacy.length == 0) return;
 
-        for (File old : legacy)
-        {
-            try
-            {
+        for (File old : legacy) {
+            try {
                 String name = old.getName();
-                if (name.endsWith(".tmp"))
-                {
+                if (name.endsWith(".tmp")) {
                     Files.deleteIfExists(old.toPath());
                     continue;
                 }
@@ -117,8 +107,7 @@ public class LootStorageManager
                         name.length() - STORAGE_FILE_SUFFIX.length());
                 Filepath target = directory.joinSegment(
                         STORAGE_FILE_PREFIX + sanitized + STORAGE_FILE_SUFFIX);
-                if (target.exists())
-                {
+                if (target.exists()) {
                     continue;
                 }
 
@@ -127,20 +116,15 @@ public class LootStorageManager
                 directory.createDirectories();
                 Filepath tmp = directory.joinSegment(target.getFileName() + ".tmp");
                 tmp.write(Files.readAllBytes(old.toPath()));
-                try
-                {
+                try {
                     tmp.moveTo(target,
                             StandardCopyOption.ATOMIC_MOVE,
                             StandardCopyOption.REPLACE_EXISTING);
-                }
-                catch (AtomicMoveNotSupportedException atomicEx)
-                {
+                } catch (AtomicMoveNotSupportedException atomicEx) {
                     tmp.moveTo(target, StandardCopyOption.REPLACE_EXISTING);
                 }
                 Files.delete(old.toPath());
-            }
-            catch (Exception e)
-            {
+            } catch (Exception e) {
                 log.debug("Failed to migrate legacy loot file {}", old.getName(), e);
             }
         }
@@ -149,43 +133,31 @@ public class LootStorageManager
     /**
      * Load loot data for current username
      */
-    public synchronized LootStorageData loadData()
-    {
+    public synchronized LootStorageData loadData() {
         String username = state.getVerifiedUsername();
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             log.debug("No verified username, cannot load loot data");
             currentData = new LootStorageData();
             return currentData;
         }
 
         Filepath file = getStorageFile(username);
-        if (file != null && file.exists())
-        {
+        if (file != null && file.exists()) {
             loadedFromLegacy = false;
-            try (Reader reader = file.openBufferedReader())
-            {
+            try (Reader reader = file.openBufferedReader()) {
                 return readLoaded(reader, username);
-            }
-            catch (Exception e)
-            {
+            } catch (Exception e) {
                 log.debug("Failed to load loot data for {}", username, e);
             }
-        }
-        else
-        {
+        } else {
             // Filepath cannot see the old ~/.runelite root, so a failed move
             // still has to be read from the legacy file directly.
             File legacy = legacyFileFor(username);
-            if (legacy != null && legacy.isFile())
-            {
-                try (Reader reader = Files.newBufferedReader(legacy.toPath()))
-                {
+            if (legacy != null && legacy.isFile()) {
+                try (Reader reader = Files.newBufferedReader(legacy.toPath())) {
                     loadedFromLegacy = true;
                     return readLoaded(reader, username);
-                }
-                catch (Exception e)
-                {
+                } catch (Exception e) {
                     log.debug("Failed to load legacy loot data for {}", username, e);
                 }
             }
@@ -197,11 +169,9 @@ public class LootStorageManager
         return currentData;
     }
 
-    private LootStorageData readLoaded(Reader reader, String username)
-    {
+    private LootStorageData readLoaded(Reader reader, String username) {
         currentData = gson.fromJson(reader, LootStorageData.class);
-        if (currentData == null)
-        {
+        if (currentData == null) {
             currentData = new LootStorageData();
             currentData.setUsername(username);
             loadedFromLegacy = false;
@@ -222,22 +192,18 @@ public class LootStorageManager
      * thread while a save was mid-write). The write is still atomic (temp
      * file + rename) so a crash mid-write leaves the previous file intact.</p>
      */
-    public void saveData()
-    {
+    public void saveData() {
         String username;
         String json;
         boolean fromLegacy;
 
-        synchronized (this)
-        {
-            if (currentData == null)
-            {
+        synchronized (this) {
+            if (currentData == null) {
                 return;
             }
 
             username = state.getVerifiedUsername();
-            if (username == null || username.isEmpty())
-            {
+            if (username == null || username.isEmpty()) {
                 log.debug("No verified username, cannot save loot data");
                 return;
             }
@@ -247,8 +213,7 @@ public class LootStorageManager
         }
 
         Filepath file = getStorageFile(username);
-        if (file == null)
-        {
+        if (file == null) {
             log.debug("No plugin data directory, cannot save loot data");
             return;
         }
@@ -256,38 +221,30 @@ public class LootStorageManager
         // A new file must not appear while the legacy file is still in place.
         // Otherwise the next startup skips migration ("destination exists")
         // and the old history is orphaned.
-        if (!file.exists() && !legacyClearedForWrite(username, fromLegacy))
-        {
+        if (!file.exists() && !legacyClearedForWrite(username, fromLegacy)) {
             return;
         }
 
-        try
-        {
+        try {
             file.getParent().createDirectories();
 
             // Write to a temp file, then atomically swap it into place so a
             // crash mid-write leaves the previous good file intact.
             Filepath tmp = file.getParent().joinSegment(file.getFileName() + ".tmp");
-            try (Writer writer = tmp.openBufferedWriter())
-            {
+            try (Writer writer = tmp.openBufferedWriter()) {
                 writer.write(json);
             }
 
-            try
-            {
+            try {
                 tmp.moveTo(file,
                         StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
-            }
-            catch (AtomicMoveNotSupportedException atomicEx)
-            {
+            } catch (AtomicMoveNotSupportedException atomicEx) {
                 // Some filesystems don't support atomic moves — fall back to a
                 // plain replace.
                 tmp.moveTo(file, StandardCopyOption.REPLACE_EXISTING);
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Failed to save loot data for {}", username, e);
         }
     }
@@ -296,8 +253,7 @@ public class LootStorageManager
      * Debounced save: coalesces rapid mutations into a single disk write 500ms
      * later, off the calling thread.
      */
-    public synchronized void scheduleSave()
-    {
+    public synchronized void scheduleSave() {
         // Recreate the executor if it was shut down, since this @Singleton is
         // reused across a disable→enable cycle.
         if (saveExecutor.isShutdown())
@@ -312,8 +268,7 @@ public class LootStorageManager
      * Add a kill to storage (no location — kept for callers that don't capture one).
      */
     public void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
-                        int prestige, List<LootStorageData.DropRecord> drops)
-    {
+                        int prestige, List<LootStorageData.DropRecord> drops) {
         addKill(npcName, npcId, combatLevel, killNumber, world, prestige, drops, null);
     }
 
@@ -324,8 +279,7 @@ public class LootStorageManager
      */
     public void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
                         int prestige, List<LootStorageData.DropRecord> drops,
-                        PlayerLocationSnapshot location)
-    {
+                        PlayerLocationSnapshot location) {
         // Snapshot first so a caller mutating the list cannot desync the
         // pre-computed totals from the stored kill, or throw CME mid-add.
         List<LootStorageData.DropRecord> snapshot =
@@ -335,8 +289,7 @@ public class LootStorageManager
         long killValue = 0;
         Map<Integer, LootStorageData.AggregatedDrop> precomputedAggs = new HashMap<>();
 
-        for (LootStorageData.DropRecord drop : snapshot)
-        {
+        for (LootStorageData.DropRecord drop : snapshot) {
             killValue += drop.getTotalValue();
 
             precomputedAggs.computeIfAbsent(drop.getItemId(), k -> {
@@ -352,10 +305,8 @@ public class LootStorageManager
             });
         }
 
-        synchronized (this)
-        {
-            if (currentData == null)
-            {
+        synchronized (this) {
+            if (currentData == null) {
                 currentData = loadData();
             }
 
@@ -388,8 +339,7 @@ public class LootStorageManager
             bossData.setKillCount(killNumber);
             bossData.setPrestige(prestige);
 
-            for (LootStorageData.DropRecord drop : snapshot)
-            {
+            for (LootStorageData.DropRecord drop : snapshot) {
                 LootStorageData.AggregatedDrop aggDrop = bossData.getAggregatedDrops()
                         .computeIfAbsent(drop.getItemId(), k -> precomputedAggs.get(drop.getItemId()));
 
@@ -419,8 +369,7 @@ public class LootStorageManager
      * @param npcName normalised boss name matching the existing storage key
      * @param drops   additional drops to merge into the last kill
      */
-    public synchronized void appendDropsToLastKill(String npcName, List<LootStorageData.DropRecord> drops)
-    {
+    public synchronized void appendDropsToLastKill(String npcName, List<LootStorageData.DropRecord> drops) {
         if (currentData == null || drops == null || drops.isEmpty()) return;
 
         LootStorageData.BossKillData bossData = currentData.getBossKills().get(npcName);
@@ -433,8 +382,7 @@ public class LootStorageManager
         lastKill.setSyncedToServer(false);
 
         // Update aggregated stats for the new drops
-        for (LootStorageData.DropRecord drop : drops)
-        {
+        for (LootStorageData.DropRecord drop : drops) {
             LootStorageData.AggregatedDrop agg = bossData.getAggregatedDrops()
                     .computeIfAbsent(drop.getItemId(), k -> {
                         LootStorageData.AggregatedDrop a = new LootStorageData.AggregatedDrop();
@@ -466,14 +414,12 @@ public class LootStorageManager
      * Raise-only: a lower value never overwrites a higher one (stale or
      * out-of-order KC messages must not regress the stored floor).
      */
-    public synchronized void recordLastGameKc(String npcName, int gameKC)
-    {
+    public synchronized void recordLastGameKc(String npcName, int gameKC) {
         if (npcName == null || gameKC <= 0) return;
         if (currentData == null) currentData = loadData();
         if (currentData == null) return;
 
-        if (currentData.getLastGameKcByBoss() == null)
-        {
+        if (currentData.getLastGameKcByBoss() == null) {
             // Files written by pre-2.0.6 versions deserialize without the map.
             currentData.setLastGameKcByBoss(new HashMap<>());
         }
@@ -496,8 +442,7 @@ public class LootStorageManager
      *         server — relabeling a synced kill would re-upload it as a
      *         duplicate)
      */
-    public synchronized boolean relabelLastKill(String npcName, int killNumber)
-    {
+    public synchronized boolean relabelLastKill(String npcName, int killNumber) {
         if (currentData == null || npcName == null || killNumber <= 0) return false;
 
         LootStorageData.BossKillData bossData = currentData.getBossKills().get(npcName);
@@ -510,18 +455,15 @@ public class LootStorageManager
         if (lastKill.isSyncedToServer()) return false;
 
         lastKill.setKillNumber(killNumber);
-        if (killNumber > bossData.getKillCount())
-        {
+        if (killNumber > bossData.getKillCount()) {
             bossData.setKillCount(killNumber);
         }
 
-        if (currentData.getLastGameKcByBoss() == null)
-        {
+        if (currentData.getLastGameKcByBoss() == null) {
             currentData.setLastGameKcByBoss(new HashMap<>());
         }
         Integer existing = currentData.getLastGameKcByBoss().get(npcName);
-        if (existing == null || existing < killNumber)
-        {
+        if (existing == null || existing < killNumber) {
             currentData.getLastGameKcByBoss().put(npcName, killNumber);
         }
 
@@ -532,25 +474,21 @@ public class LootStorageManager
     /**
      * Mark kills as synced to server
      */
-    public synchronized void markKillsSynced(String npcName, long fromTimestamp, long toTimestamp)
-    {
+    public synchronized void markKillsSynced(String npcName, long fromTimestamp, long toTimestamp) {
         if (currentData == null) return;
 
         LootStorageData.BossKillData bossData = currentData.getBossKills().get(npcName);
         if (bossData == null) return;
 
         int syncedCount = 0;
-        for (LootStorageData.KillRecord kill : bossData.getKills())
-        {
-            if (kill.getTimestamp() >= fromTimestamp && kill.getTimestamp() <= toTimestamp)
-            {
+        for (LootStorageData.KillRecord kill : bossData.getKills()) {
+            if (kill.getTimestamp() >= fromTimestamp && kill.getTimestamp() <= toTimestamp) {
                 kill.setSyncedToServer(true);
                 syncedCount++;
             }
         }
 
-        if (syncedCount > 0)
-        {
+        if (syncedCount > 0) {
             saveData();
         }
     }
@@ -558,18 +496,15 @@ public class LootStorageManager
     /**
      * Get unsynced kills for upload
      */
-    public synchronized List<LootStorageData.KillRecord> getUnsyncedKills(String npcName)
-    {
+    public synchronized List<LootStorageData.KillRecord> getUnsyncedKills(String npcName) {
         if (currentData == null) return Collections.emptyList();
 
         LootStorageData.BossKillData bossData = currentData.getBossKills().get(npcName);
         if (bossData == null) return Collections.emptyList();
 
         List<LootStorageData.KillRecord> unsynced = new ArrayList<>();
-        for (LootStorageData.KillRecord kill : bossData.getKills())
-        {
-            if (!kill.isSyncedToServer())
-            {
+        for (LootStorageData.KillRecord kill : bossData.getKills()) {
+            if (!kill.isSyncedToServer()) {
                 unsynced.add(kill);
             }
         }
@@ -580,17 +515,14 @@ public class LootStorageManager
     /**
      * Get all unsynced kills across all bosses
      */
-    public synchronized Map<String, List<LootStorageData.KillRecord>> getAllUnsyncedKills()
-    {
+    public synchronized Map<String, List<LootStorageData.KillRecord>> getAllUnsyncedKills() {
         if (currentData == null) return Collections.emptyMap();
 
         Map<String, List<LootStorageData.KillRecord>> result = new HashMap<>();
 
-        for (Map.Entry<String, LootStorageData.BossKillData> entry : currentData.getBossKills().entrySet())
-        {
+        for (Map.Entry<String, LootStorageData.BossKillData> entry : currentData.getBossKills().entrySet()) {
             List<LootStorageData.KillRecord> unsynced = getUnsyncedKills(entry.getKey());
-            if (!unsynced.isEmpty())
-            {
+            if (!unsynced.isEmpty()) {
                 result.put(entry.getKey(), unsynced);
             }
         }
@@ -603,8 +535,7 @@ public class LootStorageManager
      * only added when the server has more kills than the client. Call only
      * during manual sync operations.
      */
-    public synchronized void mergeServerData(Map<String, LootStorageData.BossKillData> serverData)
-    {
+    public synchronized void mergeServerData(Map<String, LootStorageData.BossKillData> serverData) {
         mergeServerData(serverData, true);
     }
 
@@ -615,17 +546,14 @@ public class LootStorageManager
      * @param manualSync when {@code true}, verbose merge details are logged;
      *                   when {@code false}, only essential debug info is logged
      */
-    public synchronized void mergeServerData(Map<String, LootStorageData.BossKillData> serverData, boolean manualSync)
-    {
+    public synchronized void mergeServerData(Map<String, LootStorageData.BossKillData> serverData, boolean manualSync) {
         // Merge into the in-memory copy; load from disk only if nothing is
         // loaded yet this session.
-        if (currentData == null)
-        {
+        if (currentData == null) {
             currentData = loadData();
         }
 
-        if (currentData == null)
-        {
+        if (currentData == null) {
             if (manualSync)
                 log.debug("Failed to load client data - aborting merge");
             return;
@@ -635,8 +563,7 @@ public class LootStorageManager
         int dropsAdded = 0;
         boolean killCountOnlyUpdated = false;
 
-        for (Map.Entry<String, LootStorageData.BossKillData> entry : serverData.entrySet())
-        {
+        for (Map.Entry<String, LootStorageData.BossKillData> entry : serverData.entrySet()) {
             String npcName = entry.getKey();
             LootStorageData.BossKillData serverBoss = entry.getValue();
 
@@ -644,18 +571,14 @@ public class LootStorageManager
             LootStorageData.BossKillData localBoss = currentData.getBossKills().get(npcName);
 
             // If boss exists locally
-            if (localBoss != null)
-            {
+            if (localBoss != null) {
                 // Client has equal or more kills; keep client data.
-                if (localBoss.getKillCount() >= serverBoss.getKillCount())
-                {
+                if (localBoss.getKillCount() >= serverBoss.getKillCount()) {
                     continue; // Skip this boss entirely - client has fresher data
                 }
 
                 // Server has MORE kills - merge the new ones
-            }
-            else
-            {
+            } else {
                 // Boss doesn't exist locally yet. Only worth creating a row at
                 // all if the server actually reports kills/loot for it — don't
                 // create a 0-KC, no-drop placeholder that would just show as an
@@ -665,8 +588,7 @@ public class LootStorageManager
                         || (serverBoss.getAggregatedDrops() != null
                                 && serverBoss.getAggregatedDrops().values().stream()
                                         .anyMatch(d -> d.getTotalQuantity() > 0));
-                if (!serverHasRealData)
-                {
+                if (!serverHasRealData) {
                     continue;
                 }
 
@@ -686,8 +608,7 @@ public class LootStorageManager
             Set<Long> existingTimestamps = new HashSet<>();
             Set<Integer> existingKillNumbers = new HashSet<>();
 
-            for (LootStorageData.KillRecord kill : localBoss.getKills())
-            {
+            for (LootStorageData.KillRecord kill : localBoss.getKills()) {
                 existingTimestamps.add(kill.getTimestamp());
                 existingKillNumbers.add(kill.getKillNumber());
             }
@@ -696,13 +617,10 @@ public class LootStorageManager
             // timestamp (±1s), the key the server uses. The kill number is only
             // used as a dedup key when it is a real positive value, since
             // history kills arrive with killNumber 0.
-            for (LootStorageData.KillRecord serverKill : serverBoss.getKills())
-            {
+            for (LootStorageData.KillRecord serverKill : serverBoss.getKills()) {
                 boolean existsByTimestamp = false;
-                for (long existingTs : existingTimestamps)
-                {
-                    if (Math.abs(existingTs - serverKill.getTimestamp()) <= 1000)
-                    {
+                for (long existingTs : existingTimestamps) {
+                    if (Math.abs(existingTs - serverKill.getTimestamp()) <= 1000) {
                         existsByTimestamp = true;
                         break;
                     }
@@ -712,8 +630,7 @@ public class LootStorageManager
                         && existingKillNumbers.contains(serverKill.getKillNumber());
 
                 // Skip if exists by either method
-                if (existsByTimestamp || existsByKillNumber)
-                {
+                if (existsByTimestamp || existsByKillNumber) {
                     continue;
                 }
 
@@ -723,8 +640,7 @@ public class LootStorageManager
                 // Filter out deleted drops before adding the kill. This prevents
                 // deleted items from reappearing when server data is merged back.
                 Set<Integer> deletedForBoss = currentData.getDeletedDropsByBoss().get(npcName);
-                if (deletedForBoss != null && !deletedForBoss.isEmpty())
-                {
+                if (deletedForBoss != null && !deletedForBoss.isEmpty()) {
                     serverKill.getDrops().removeIf(drop -> deletedForBoss.contains(drop.getItemId()));
                 }
 
@@ -733,8 +649,7 @@ public class LootStorageManager
                 bossKillsAdded++;
 
                 // Update aggregated drops
-                for (LootStorageData.DropRecord drop : serverKill.getDrops())
-                {
+                for (LootStorageData.DropRecord drop : serverKill.getDrops()) {
                     LootStorageData.AggregatedDrop aggDrop = localBoss.getAggregatedDrops()
                             .computeIfAbsent(drop.getItemId(), k -> {
                                 LootStorageData.AggregatedDrop newAgg = new LootStorageData.AggregatedDrop();
@@ -763,8 +678,7 @@ public class LootStorageManager
             // for this boss, OR when the server simply reports a higher
             // aggregate kill count than we have locally (max-wins, same rule
             // applied to item quantities elsewhere).
-            if (bossKillsAdded > 0 || serverBoss.getKillCount() > localBoss.getKillCount())
-            {
+            if (bossKillsAdded > 0 || serverBoss.getKillCount() > localBoss.getKillCount()) {
                 if (bossKillsAdded == 0) killCountOnlyUpdated = true;
 
                 localBoss.setKillCount(serverBoss.getKillCount()); // Server has more, use that
@@ -772,10 +686,8 @@ public class LootStorageManager
 
                 // Recalculate total value from ALL kills in memory
                 long recalculatedValue = 0;
-                for (LootStorageData.KillRecord kill : localBoss.getKills())
-                {
-                    for (LootStorageData.DropRecord drop : kill.getDrops())
-                    {
+                for (LootStorageData.KillRecord kill : localBoss.getKills()) {
+                    for (LootStorageData.DropRecord drop : kill.getDrops()) {
                         recalculatedValue += drop.getTotalValue();
                     }
                 }
@@ -783,8 +695,7 @@ public class LootStorageManager
             }
         }
 
-        if (killsAdded > 0 || dropsAdded > 0 || killCountOnlyUpdated)
-        {
+        if (killsAdded > 0 || dropsAdded > 0 || killCountOnlyUpdated) {
             currentData.setLastSyncTimestamp(System.currentTimeMillis());
             saveData();
         }
@@ -793,10 +704,8 @@ public class LootStorageManager
     /**
      * Get current data
      */
-    public synchronized LootStorageData getCurrentData()
-    {
-        if (currentData == null)
-        {
+    public synchronized LootStorageData getCurrentData() {
+        if (currentData == null) {
             return loadData();
         }
         return currentData;
@@ -808,10 +717,8 @@ public class LootStorageManager
      * {@link RuneAlyticsState#getVerifiedUsername()} still refers to the account
      * whose data is in memory, so nothing is lost before {@link #dropCache()}.
      */
-    public synchronized void flushNow()
-    {
-        if (pendingSave != null && !pendingSave.isDone())
-        {
+    public synchronized void flushNow() {
+        if (pendingSave != null && !pendingSave.isDone()) {
             pendingSave.cancel(false);
             pendingSave = null;
         }
@@ -826,8 +733,7 @@ public class LootStorageManager
      * <p>Does NOT write to disk — callers must {@link #flushNow()} first if the
      * cached data still needs persisting.</p>
      */
-    public synchronized void dropCache()
-    {
+    public synchronized void dropCache() {
         currentData = null;
         loadedFromLegacy = false;
     }
@@ -835,10 +741,8 @@ public class LootStorageManager
     /**
      * Flushes any pending save and stops the background save executor.
      */
-    public synchronized void shutdown()
-    {
-        if (pendingSave != null && !pendingSave.isDone())
-        {
+    public synchronized void shutdown() {
+        if (pendingSave != null && !pendingSave.isDone()) {
             pendingSave.cancel(false);
             pendingSave = null;
         }
@@ -849,8 +753,7 @@ public class LootStorageManager
     /**
      * Clear all data for current user
      */
-    public synchronized void clearData()
-    {
+    public synchronized void clearData() {
         String username = state.getVerifiedUsername();
         if (username == null || username.isEmpty()) return;
 
@@ -862,22 +765,19 @@ public class LootStorageManager
     /**
      * Get storage file for username, or null if no data directory is set
      */
-    Filepath getStorageFile(String username)
-    {
+    Filepath getStorageFile(String username) {
         Filepath directory = dataDirectory;
         if (directory == null) return null;
 
         return directory.joinSegment(STORAGE_FILE_PREFIX + sanitizeUsername(username) + STORAGE_FILE_SUFFIX);
     }
 
-    private static String sanitizeUsername(String username)
-    {
+    private static String sanitizeUsername(String username) {
         return username.toLowerCase().replaceAll("[^a-z0-9_-]", "_");
     }
 
     /** Legacy {@code ~/.runelite/runealytics-loot-<user>.json}, or null when unset. */
-    private File legacyFileFor(String username)
-    {
+    private File legacyFileFor(String username) {
         File legacyDir = legacyDirectory;
         if (legacyDir == null || username == null || username.isEmpty()) return null;
         return new File(legacyDir, LEGACY_FILE_PREFIX + sanitizeUsername(username) + STORAGE_FILE_SUFFIX);
@@ -889,16 +789,13 @@ public class LootStorageManager
      *         loaded from that legacy file, so a failed read cannot be saved
      *         back over the original.
      */
-    private boolean legacyClearedForWrite(String username, boolean fromLegacy)
-    {
+    private boolean legacyClearedForWrite(String username, boolean fromLegacy) {
         File legacy = legacyFileFor(username);
         if (legacy == null || !legacy.isFile()) return true;
 
-        if (fromLegacy)
-        {
+        if (fromLegacy) {
             Filepath directory = dataDirectory;
-            if (directory != null)
-            {
+            if (directory != null) {
                 migrateLegacyFiles(legacy.getParentFile(), directory);
             }
 

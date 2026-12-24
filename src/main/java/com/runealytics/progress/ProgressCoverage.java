@@ -7,8 +7,7 @@ package com.runealytics.progress;
  * a batch. Only {@link #COMPLETE} means "this is every record in the category";
  * every other value means missing records must be left untouched.</p>
  */
-public final class ProgressCoverage
-{
+public final class ProgressCoverage {
     /** Every record in the category was read and passed the sanity checks. */
     public static final String COMPLETE = "complete";
 
@@ -24,13 +23,11 @@ public final class ProgressCoverage
     /** RuneAlytics does not capture this category yet. */
     public static final String NOT_SUPPORTED = "not_supported";
 
-    private ProgressCoverage()
-    {
+    private ProgressCoverage() {
     }
 
     /** True when values of this coverage may update the local baseline. */
-    static boolean isUsable(String coverage)
-    {
+    static boolean isUsable(String coverage) {
         return COMPLETE.equals(coverage) || RAW_UNVERIFIED.equals(coverage);
     }
 }

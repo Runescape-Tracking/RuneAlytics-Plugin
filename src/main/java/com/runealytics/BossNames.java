@@ -15,8 +15,7 @@ import java.util.regex.Pattern;
  * {@link #normalize(String)} — behaviour is identical for all existing
  * callers.</p>
  */
-public final class BossNames
-{
+public final class BossNames {
     private BossNames() {}
 
     /** Prefix marking thieving/pickpocket sources; must pass through unchanged. */
@@ -30,8 +29,7 @@ public final class BossNames
      * that occasionally leaks into an NPC's display name for certain reflected /
      * phase-variant monsters.
      */
-    public static String stripColorTags(String raw)
-    {
+    public static String stripColorTags(String raw) {
         return raw == null ? null : COLOR_TAG_PATTERN.matcher(raw).replaceAll("");
     }
 
@@ -44,8 +42,7 @@ public final class BossNames
      * @param raw raw name from NPC, widget, or chat
      * @return canonical name, never null
      */
-    public static String normalize(String raw)
-    {
+    public static String normalize(String raw) {
         if (raw == null || raw.isEmpty()) return "Unknown";
 
         raw = stripColorTags(raw).trim();

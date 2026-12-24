@@ -14,8 +14,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 
 @Slf4j
-public final class RuneAlyticsUi
-{
+public final class RuneAlyticsUi {
     private RuneAlyticsUi() {}
 
     /** Calibri font helper — falls back to SansSerif on non-Windows systems. */
@@ -33,8 +32,7 @@ public final class RuneAlyticsUi
     // ---------- ROOT / PANELS ----------
 
     /** Generic vertical panel */
-    public static JPanel verticalPanel()
-    {
+    public static JPanel verticalPanel() {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setOpaque(false);
@@ -43,18 +41,15 @@ public final class RuneAlyticsUi
     }
 
     /** Generic horizontal "form row" */
-    public static JPanel formRow(Component... components)
-    {
+    public static JPanel formRow(Component... components) {
         JPanel row = new JPanel();
         row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        for (int i = 0; i < components.length; i++)
-        {
+        for (int i = 0; i < components.length; i++) {
             row.add(components[i]);
-            if (i < components.length - 1)
-            {
+            if (i < components.length - 1) {
                 row.add(Box.createRigidArea(new Dimension(6, 0)));
             }
         }
@@ -62,8 +57,7 @@ public final class RuneAlyticsUi
     }
 
     /** Card-style panel (dark background + padding + subtle border) */
-    public static JPanel cardPanel()
-    {
+    public static JPanel cardPanel() {
         JPanel panel = verticalPanel();
         panel.setBackground(ColorScheme.DARKER_GRAY_COLOR);
         panel.setOpaque(true);
@@ -77,8 +71,7 @@ public final class RuneAlyticsUi
 
     // ---------- LABELS ----------
 
-    public static JLabel titleLabel(String text)
-    {
+    public static JLabel titleLabel(String text) {
         JLabel label = new JLabel(text);
         label.setFont(cf(Font.BOLD, 17f));
         label.setForeground(LABEL_WHITE);
@@ -86,8 +79,7 @@ public final class RuneAlyticsUi
         return label;
     }
 
-    public static JLabel subtitleLabel(String text)
-    {
+    public static JLabel subtitleLabel(String text) {
         JLabel label = new JLabel(text);
         label.setFont(cf(Font.PLAIN, 12f));
         label.setForeground(MUTED_TEXT);
@@ -95,8 +87,7 @@ public final class RuneAlyticsUi
         return label;
     }
 
-    public static JLabel bodyLabel(String text)
-    {
+    public static JLabel bodyLabel(String text) {
         JLabel label = new JLabel(text);
         label.setFont(cf(Font.PLAIN, 13f));
         label.setForeground(LABEL_WHITE);
@@ -105,15 +96,13 @@ public final class RuneAlyticsUi
     }
 
     /** For grey "value" labels like Username, Last Sync, etc. */
-    public static JLabel valueLabel(String text)
-    {
+    public static JLabel valueLabel(String text) {
         JLabel label = bodyLabel(text);
         label.setForeground(MUTED_TEXT);
         return label;
     }
 
-    public static JLabel statusLabel()
-    {
+    public static JLabel statusLabel() {
         JLabel label = new JLabel(" ");
         label.setFont(cf(Font.PLAIN, 13f));
         label.setForeground(LABEL_WHITE);
@@ -124,8 +113,7 @@ public final class RuneAlyticsUi
 
     // ---------- INPUTS ----------
 
-    public static JTextField inputField()
-    {
+    public static JTextField inputField() {
         JTextField field = new JTextField();
         field.setFont(cf(Font.PLAIN, 13f));
         field.setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -148,8 +136,7 @@ public final class RuneAlyticsUi
 
     // ---------- BUTTONS ----------
 
-    public static JButton primaryButton(String text)
-    {
+    public static JButton primaryButton(String text) {
         JButton button = new JButton(text);
         button.setFont(cf(Font.BOLD, 13f));
         button.setMargin(new Insets(3, 12, 3, 12));
@@ -170,8 +157,7 @@ public final class RuneAlyticsUi
         return button;
     }
 
-    public static JButton secondaryButton(String text)
-    {
+    public static JButton secondaryButton(String text) {
         JButton button = new JButton(text);
         button.setFont(cf(Font.PLAIN, 12f));
         button.setMargin(new Insets(3, 10, 3, 10));
@@ -194,8 +180,7 @@ public final class RuneAlyticsUi
 
     // ---------- TEXT AREAS / API RESPONSE ----------
 
-    public static JTextArea apiResponseArea()
-    {
+    public static JTextArea apiResponseArea() {
         JTextArea area = new JTextArea(5, 30);
 
         area.setEditable(false);
@@ -211,8 +196,7 @@ public final class RuneAlyticsUi
         return area;
     }
 
-    public static JPanel apiResponseCard(String title, JTextArea area)
-    {
+    public static JPanel apiResponseCard(String title, JTextArea area) {
         JPanel card = cardPanel();
 
         JLabel header = bodyLabel(title);
@@ -244,8 +228,7 @@ public final class RuneAlyticsUi
      *   KNOW MORE. PLAY SMARTER.
      *   {tabName}
      */
-    public static JPanel buildPanelHeader(String tabName)
-    {
+    public static JPanel buildPanelHeader(String tabName) {
         JPanel outer = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
         outer.setOpaque(false);
         outer.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -259,8 +242,7 @@ public final class RuneAlyticsUi
         BufferedImage img = tryLoadHeaderImage("/lightLogo_noglow.png");
         if (img == null) img = tryLoadHeaderImage("/runealytics_logo.png");
 
-        if (img != null)
-        {
+        if (img != null) {
             JLabel logoLbl = scaledImageLabel(img, 72);
             logoLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
             inner.add(logoLbl);
@@ -296,8 +278,7 @@ public final class RuneAlyticsUi
      * own ad-hoc container, so the logo/background/padding stay identical
      * across tabs.
      */
-    public static JPanel buildStandardHeaderPanel(String tabName)
-    {
+    public static JPanel buildStandardHeaderPanel(String tabName) {
         JPanel header = new JPanel();
         header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
         header.setBackground(TAB_HEADER_BG);
@@ -316,26 +297,20 @@ public final class RuneAlyticsUi
         return header;
     }
 
-    private static BufferedImage tryLoadHeaderImage(String resource)
-    {
-        try
-        {
+    private static BufferedImage tryLoadHeaderImage(String resource) {
+        try {
             return ImageUtil.loadImageResource(RuneAlyticsUi.class, resource);
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Header image '{}' could not be loaded: {}", resource, e.getMessage());
             return null;
         }
     }
 
-    private static JLabel scaledImageLabel(BufferedImage src, int targetW)
-    {
+    private static JLabel scaledImageLabel(BufferedImage src, int targetW) {
         int finalW = Math.min(targetW, src.getWidth());
         int finalH = Math.max(1, (int) Math.round(src.getHeight() * (finalW / (double) src.getWidth())));
 
-        if (finalW == src.getWidth())
-        {
+        if (finalW == src.getWidth()) {
             JLabel lbl = new JLabel(new ImageIcon(src));
             lbl.setPreferredSize(new Dimension(src.getWidth(), src.getHeight()));
             lbl.setMaximumSize(new Dimension(src.getWidth(), src.getHeight()));
@@ -358,13 +333,11 @@ public final class RuneAlyticsUi
 
     // ---------- SPACERS ----------
 
-    public static Component vSpace(int px)
-    {
+    public static Component vSpace(int px) {
         return Box.createRigidArea(new Dimension(0, px));
     }
 
-    public static Component hSpace(int px)
-    {
+    public static Component hSpace(int px) {
         return Box.createRigidArea(new Dimension(px, 0));
     }
 
@@ -377,8 +350,7 @@ public final class RuneAlyticsUi
      * @param url      the address to open
      * @param siteName shown in bold, e.g. "RuneAlytics.com"
      */
-    public static void confirmAndOpenLink(Component parent, String url, String siteName)
-    {
+    public static void confirmAndOpenLink(Component parent, String url, String siteName) {
         if (url == null || url.isEmpty()) return;
         String message =
                 "<html><body style='width:270px; font-family:Calibri; font-size:12pt'>"
@@ -402,14 +374,12 @@ public final class RuneAlyticsUi
                 JOptionPane.WARNING_MESSAGE
         );
 
-        if (choice == JOptionPane.OK_OPTION)
-        {
+        if (choice == JOptionPane.OK_OPTION) {
             LinkBrowser.browse(url);
         }
     }
 
-    private static String escapeHtml(String s)
-    {
+    private static String escapeHtml(String s) {
         if (s == null) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
@@ -426,8 +396,7 @@ public final class RuneAlyticsUi
      * @param vertical   the padding each side would have with perfectly centred text
      * @param horizontal left/right padding
      */
-    static EmptyBorder centredPadding(JComponent c, int vertical, int horizontal)
-    {
+    static EmptyBorder centredPadding(JComponent c, int vertical, int horizontal) {
         int shift = textCentreShift(c.getFont(), c.getFontMetrics(c.getFont()));
         int top = Math.max(0, vertical + shift);
         int bottom = Math.max(0, vertical - shift);
@@ -435,8 +404,7 @@ public final class RuneAlyticsUi
     }
 
     /** Pixels the text must move down so its capital letters are centred in its line box. */
-    static int textCentreShift(Font font, FontMetrics fm)
-    {
+    static int textCentreShift(Font font, FontMetrics fm) {
         if (font == null || fm == null) return 0;
         double capHeight = font.createGlyphVector(fm.getFontRenderContext(), "H").getVisualBounds().getHeight();
         double lineCentre = fm.getHeight() / 2.0;                  // middle of the box Swing centres

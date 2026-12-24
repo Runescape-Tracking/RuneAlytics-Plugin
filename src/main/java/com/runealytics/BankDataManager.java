@@ -12,16 +12,14 @@ import javax.inject.Singleton;
 import java.time.Instant;
 
 @Singleton
-public class BankDataManager
-{
+public class BankDataManager {
     private static final Logger log = LoggerFactory.getLogger(BankDataManager.class);
 
     private final RunealyticsApiClient apiClient;
     private final ItemManager itemManager;
 
     @Inject
-    public BankDataManager(RunealyticsApiClient apiClient, ItemManager itemManager)
-    {
+    public BankDataManager(RunealyticsApiClient apiClient, ItemManager itemManager) {
         this.apiClient   = apiClient;
         this.itemManager = itemManager;
     }
@@ -48,8 +46,7 @@ public class BankDataManager
             int world,
             ItemContainer bankContainer,
             ItemContainer inventoryContainer,
-            ItemContainer equipmentContainer)
-    {
+            ItemContainer equipmentContainer) {
         JsonObject data = new JsonObject();
         data.addProperty("username",  username);
         data.addProperty("timestamp", Instant.now().getEpochSecond());
@@ -83,33 +80,25 @@ public class BankDataManager
      * background thread — all client API reads were already done by
      * {@link #buildBankSnapshot}.
      */
-    public void syncBankData(String token, String username, JsonObject snapshot)
-    {
-        if (token == null || token.isEmpty())
-        {
+    public void syncBankData(String token, String username, JsonObject snapshot) {
+        if (token == null || token.isEmpty()) {
             return;
         }
 
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             return;
         }
 
-        if (snapshot == null)
-        {
+        if (snapshot == null) {
             return;
         }
 
-        try
-        {
+        try {
             boolean success = apiClient.syncBankData(token, snapshot);
-            if (!success)
-            {
+            if (!success) {
                 log.debug("Failed to sync wealth snapshot for {}", username);
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Error syncing wealth snapshot for {}: {}", username, e.getMessage(), e);
         }
     }

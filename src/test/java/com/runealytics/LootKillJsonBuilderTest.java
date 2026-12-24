@@ -16,10 +16,8 @@ import static org.junit.Assert.assertTrue;
  * Edge-case coverage for {@link LootKillJsonBuilder}, the shared schema builder
  * for every loot upload path.
  */
-public class LootKillJsonBuilderTest
-{
-    private static LootStorageData.DropRecord drop(int id, String name, int qty)
-    {
+public class LootKillJsonBuilderTest {
+    private static LootStorageData.DropRecord drop(int id, String name, int qty) {
         LootStorageData.DropRecord d = new LootStorageData.DropRecord();
         d.setItemId(id);
         d.setItemName(name);
@@ -28,47 +26,40 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildDrop_nullName_usesSyntheticLabel()
-    {
+    public void buildDrop_nullName_usesSyntheticLabel() {
         JsonObject json = LootKillJsonBuilder.buildDrop(drop(4151, null, 1));
         assertEquals("Item #4151", json.get("item_name").getAsString());
     }
 
     @Test
-    public void buildDrop_emptyName_usesSyntheticLabel()
-    {
+    public void buildDrop_emptyName_usesSyntheticLabel() {
         JsonObject json = LootKillJsonBuilder.buildDrop(drop(995, "", 1));
         assertEquals("Item #995", json.get("item_name").getAsString());
     }
 
     @Test
-    public void buildDrop_realName_isPreserved()
-    {
+    public void buildDrop_realName_isPreserved() {
         JsonObject json = LootKillJsonBuilder.buildDrop(drop(4151, "Abyssal whip", 1));
         assertEquals("Abyssal whip", json.get("item_name").getAsString());
     }
 
     @Test
-    public void buildDrop_zeroQuantity_isClampedToOne()
-    {
+    public void buildDrop_zeroQuantity_isClampedToOne() {
         assertEquals(1, LootKillJsonBuilder.buildDrop(drop(1, "x", 0)).get("quantity").getAsInt());
     }
 
     @Test
-    public void buildDrop_negativeQuantity_isClampedToOne()
-    {
+    public void buildDrop_negativeQuantity_isClampedToOne() {
         assertEquals(1, LootKillJsonBuilder.buildDrop(drop(1, "x", -7)).get("quantity").getAsInt());
     }
 
     @Test
-    public void buildDrop_positiveQuantity_isPreserved()
-    {
+    public void buildDrop_positiveQuantity_isPreserved() {
         assertEquals(15, LootKillJsonBuilder.buildDrop(drop(1, "x", 15)).get("quantity").getAsInt());
     }
 
     @Test
-    public void buildDrop_copiesValueAndFlagFields()
-    {
+    public void buildDrop_copiesValueAndFlagFields() {
         LootStorageData.DropRecord d = drop(20997, "Twisted bow", 1);
         d.setGePrice(1_200_000);
         d.setHighAlch(720_000);
@@ -84,16 +75,14 @@ public class LootKillJsonBuilderTest
         assertFalse(json.get("is_pet").getAsBoolean());
     }
 
-    private static LootStorageData.KillRecord killWith(List<LootStorageData.DropRecord> drops)
-    {
+    private static LootStorageData.KillRecord killWith(List<LootStorageData.DropRecord> drops) {
         LootStorageData.KillRecord k = new LootStorageData.KillRecord();
         k.setDrops(drops);
         return k;
     }
 
     @Test
-    public void buildKill_nullDrops_yieldsEmptyAggregates()
-    {
+    public void buildKill_nullDrops_yieldsEmptyAggregates() {
         LootStorageData.KillRecord k = killWith(null);
         JsonObject json = LootKillJsonBuilder.buildKill(k, "Zulrah", 2042, 0);
 
@@ -103,8 +92,7 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildKill_sumsTotalValueAndCountsDrops()
-    {
+    public void buildKill_sumsTotalValueAndCountsDrops() {
         LootStorageData.DropRecord a = drop(1, "a", 1);
         a.setTotalValue(500L);
         LootStorageData.DropRecord b = drop(2, "b", 1);
@@ -120,8 +108,7 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildKill_nullModeAndType_defaultToRegularNormal()
-    {
+    public void buildKill_nullModeAndType_defaultToRegularNormal() {
         LootStorageData.KillRecord k = killWith(new ArrayList<>());
         k.setGameMode(null);
         k.setAccountType(null);
@@ -132,8 +119,7 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildKill_explicitModeAndType_arePreserved()
-    {
+    public void buildKill_explicitModeAndType_arePreserved() {
         LootStorageData.KillRecord k = killWith(new ArrayList<>());
         k.setGameMode("leagues");
         k.setAccountType("ironman");
@@ -144,15 +130,13 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildKill_nullLocation_omitsLocationField()
-    {
+    public void buildKill_nullLocation_omitsLocationField() {
         LootStorageData.KillRecord k = killWith(new ArrayList<>());
         assertFalse(LootKillJsonBuilder.buildKill(k, "npc", 1, 0).has("location"));
     }
 
     @Test
-    public void buildKill_withLocation_includesLocationObject()
-    {
+    public void buildKill_withLocation_includesLocationObject() {
         LootStorageData.KillRecord k = killWith(new ArrayList<>());
         k.setLocation(PlayerLocationSnapshot.privacyDecoy());
 
@@ -163,8 +147,7 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildBulkEnvelope_nullModeAndType_default()
-    {
+    public void buildBulkEnvelope_nullModeAndType_default() {
         JsonObject env = LootKillJsonBuilder.buildBulkEnvelope("Zezima", null, null, new ArrayList<>());
         assertEquals("Zezima", env.get("username").getAsString());
         assertEquals("regular", env.get("game_mode").getAsString());
@@ -173,8 +156,7 @@ public class LootKillJsonBuilderTest
     }
 
     @Test
-    public void buildBulkEnvelope_wrapsAllKills()
-    {
+    public void buildBulkEnvelope_wrapsAllKills() {
         List<JsonObject> kills = new ArrayList<>();
         kills.add(new JsonObject());
         kills.add(new JsonObject());

@@ -31,8 +31,7 @@ import java.util.List;
  * wall-clock time so "time ago" and the last-hour window stay truthful.</p>
  */
 @Getter
-class RuneAlyticsXpSkillState
-{
+class RuneAlyticsXpSkillState {
     /** Max recent XP drops retained for the detail view. */
     static final int MAX_RECENT_DROPS = 25;
     /** Max trend samples retained per skill (down-sampled when exceeded). */
@@ -69,8 +68,7 @@ class RuneAlyticsXpSkillState
     /** Rolling XP/hr samples (last hour, wall time). Guarded by {@code this}. */
     private final List<Sample> rateHistory = new ArrayList<>();
 
-    RuneAlyticsXpSkillState(Skill skill, long baselineXp)
-    {
+    RuneAlyticsXpSkillState(Skill skill, long baselineXp) {
         this.skill        = skill;
         this.startXp      = baselineXp;
         this.currentXp    = baselineXp;
@@ -88,22 +86,17 @@ class RuneAlyticsXpSkillState
      * @param activeNow active-session-clock ms (excludes logged-out time)
      * @return the positive XP gained, or {@code 0} when not a forward gain.
      */
-    synchronized int record(long newXp, long wallNow, long activeNow, boolean ignoreAfk, long afkTimeoutMs)
-    {
+    synchronized int record(long newXp, long wallNow, long activeNow, boolean ignoreAfk, long afkTimeoutMs) {
         int gained = (int) (newXp - currentXp);
-        if (gained <= 0)
-        {
+        if (gained <= 0) {
             if (newXp > currentXp) currentXp = newXp;
             return 0;
         }
 
-        if (!started)
-        {
+        if (!started) {
             started       = true;
             firstActiveMs = activeNow;
-        }
-        else
-        {
+        } else {
             long gap = activeNow - lastActiveMs;
             if (gap > afkTimeoutMs) afkPausedMs += (gap - afkTimeoutMs);
         }
@@ -125,8 +118,7 @@ class RuneAlyticsXpSkillState
         return gained;
     }
 
-    private void downSample()
-    {
+    private void downSample() {
         List<Sample> compact = new ArrayList<>(MAX_SAMPLES / 2 + 2);
         for (int i = 0; i < samples.size(); i += 2) compact.add(samples.get(i));
         Sample last = samples.get(samples.size() - 1);
@@ -137,25 +129,21 @@ class RuneAlyticsXpSkillState
 
     // ── Derived stats (EDT-safe reads) ────────────────────────────────────────
 
-    int displayLevel()
-    {
+    int displayLevel() {
         return Math.min(currentLevel, Experience.MAX_REAL_LEVEL);
     }
 
-    boolean hasGains()
-    {
+    boolean hasGains() {
         return totalGained > 0L;
     }
 
-    long xpToNextLevel()
-    {
+    long xpToNextLevel() {
         int next = levelForXp(currentXp) + 1;
         if (next > Experience.MAX_VIRT_LEVEL) return 0L;
         return Experience.getXpForLevel(next) - currentXp;
     }
 
-    double levelProgress()
-    {
+    double levelProgress() {
         int lvl = levelForXp(currentXp);
         if (lvl >= Experience.MAX_VIRT_LEVEL) return 1.0;
         long base = Experience.getXpForLevel(lvl);
@@ -166,8 +154,7 @@ class RuneAlyticsXpSkillState
     }
 
     /** Active training time (active-clock ms), AFK-adjusted when enabled. */
-    long activeMillis(long activeNow, boolean ignoreAfk, long afkTimeoutMs)
-    {
+    long activeMillis(long activeNow, boolean ignoreAfk, long afkTimeoutMs) {
         if (!started) return 0L;
         long elapsed = activeNow - firstActiveMs;
         if (elapsed < 0L) elapsed = 0L;
@@ -179,56 +166,48 @@ class RuneAlyticsXpSkillState
         return Math.max(0L, elapsed - paused);
     }
 
-    long xpPerHour(long activeNow, boolean ignoreAfk, long afkTimeoutMs)
-    {
+    long xpPerHour(long activeNow, boolean ignoreAfk, long afkTimeoutMs) {
         long active = activeMillis(activeNow, ignoreAfk, afkTimeoutMs);
         if (active < 3_000L || totalGained <= 0L) return 0L;
         return totalGained * 3_600_000L / active;
     }
 
-    long actionsPerHour(long activeNow, boolean ignoreAfk, long afkTimeoutMs)
-    {
+    long actionsPerHour(long activeNow, boolean ignoreAfk, long afkTimeoutMs) {
         long active = activeMillis(activeNow, ignoreAfk, afkTimeoutMs);
         if (active < 3_000L || actions <= 0) return 0L;
         return (long) actions * 3_600_000L / active;
     }
 
-    long timeToNextLevelMs(long activeNow, boolean ignoreAfk, long afkTimeoutMs)
-    {
+    long timeToNextLevelMs(long activeNow, boolean ignoreAfk, long afkTimeoutMs) {
         long rate = xpPerHour(activeNow, ignoreAfk, afkTimeoutMs);
         long toNext = xpToNextLevel();
         if (rate <= 0L || toNext <= 0L) return -1L;
         return toNext * 3_600_000L / rate;
     }
 
-    synchronized List<XpDrop> recentDropsSnapshot()
-    {
+    synchronized List<XpDrop> recentDropsSnapshot() {
         return new ArrayList<>(recentDrops);
     }
 
-    synchronized List<Sample> samplesSnapshot()
-    {
+    synchronized List<Sample> samplesSnapshot() {
         return samples.isEmpty() ? Collections.emptyList() : new ArrayList<>(samples);
     }
 
     /** Appends a rolling XP/hr sample (wall X, rate Y) and prunes past {@code windowMs}. */
     synchronized void sampleRate(long wallNow, long activeNow, boolean ignoreAfk,
-                                 long afkTimeoutMs, long windowMs)
-    {
+                                 long afkTimeoutMs, long windowMs) {
         rateHistory.add(new Sample(wallNow, xpPerHour(activeNow, ignoreAfk, afkTimeoutMs)));
         long cutoff = wallNow - windowMs;
         rateHistory.removeIf(s -> s.timeMs < cutoff);
         while (rateHistory.size() > MAX_SAMPLES * 3) rateHistory.remove(0);
     }
 
-    synchronized List<Sample> rateHistorySnapshot()
-    {
+    synchronized List<Sample> rateHistorySnapshot() {
         return rateHistory.isEmpty() ? Collections.emptyList() : new ArrayList<>(rateHistory);
     }
 
     /** Resets only the XP/hr timing (and rate history), keeping the XP gained. */
-    synchronized void resetRate()
-    {
+    synchronized void resetRate() {
         started        = false;
         firstActiveMs  = 0L;
         lastActiveMs   = 0L;
@@ -237,33 +216,28 @@ class RuneAlyticsXpSkillState
         rateHistory.clear();
     }
 
-    private static int levelForXp(long xp)
-    {
+    private static int levelForXp(long xp) {
         int clamped = (int) Math.min(Math.max(xp, 0L), Experience.MAX_SKILL_XP);
         return Experience.getLevelForXp(clamped);
     }
 
     // ── Value types ───────────────────────────────────────────────────────────
 
-    static final class XpDrop
-    {
+    static final class XpDrop {
         final int  amount;
         final long timeMs;
 
-        XpDrop(int amount, long timeMs)
-        {
+        XpDrop(int amount, long timeMs) {
             this.amount = amount;
             this.timeMs = timeMs;
         }
     }
 
-    static final class Sample
-    {
+    static final class Sample {
         final long timeMs;
         final long totalGained;
 
-        Sample(long timeMs, long totalGained)
-        {
+        Sample(long timeMs, long totalGained) {
             this.timeMs      = timeMs;
             this.totalGained = totalGained;
         }

@@ -14,8 +14,7 @@ import net.runelite.api.coords.WorldPoint;
  * read from the client thread by {@link LiveMapMinimapOverlay}.</p>
  */
 @Getter
-public final class MapPlayer
-{
+public final class MapPlayer {
     @SerializedName("username") private String username;
     @SerializedName("world_x")  private int    worldX;
     @SerializedName("world_y")  private int    worldY;
@@ -28,8 +27,7 @@ public final class MapPlayer
     /** Required by Gson. */
     public MapPlayer() {}
 
-    public MapPlayer(String username, int worldX, int worldY, int plane, int world)
-    {
+    public MapPlayer(String username, int worldX, int worldY, int plane, int world) {
         this.username = username;
         this.worldX   = worldX;
         this.worldY   = worldY;
@@ -38,11 +36,9 @@ public final class MapPlayer
     }
 
     /** Convenience accessor for rendering on the scene/minimap. */
-    public WorldPoint toWorldPoint()
-    {
+    public WorldPoint toWorldPoint() {
         WorldPoint wp = cachedWorldPoint;
-        if (wp == null)
-        {
+        if (wp == null) {
             wp = new WorldPoint(worldX, worldY, plane);
             cachedWorldPoint = wp;
         }
@@ -50,8 +46,7 @@ public final class MapPlayer
     }
 
     @Override
-    public String toString()
-    {
+    public String toString() {
         return "MapPlayer{" + username + " @(" + worldX + "," + worldY + "," + plane
                 + ") world=" + world + "}";
     }

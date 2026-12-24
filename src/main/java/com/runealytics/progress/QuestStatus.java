@@ -8,8 +8,7 @@ package com.runealytics.progress;
  * when RuneAlytics has no reliable observation (for example, the quest category
  * failed the post-login readiness checks).</p>
  */
-public enum QuestStatus
-{
+public enum QuestStatus {
     NOT_STARTED,
     IN_PROGRESS,
     COMPLETED,

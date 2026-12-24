@@ -21,8 +21,7 @@ import java.util.concurrent.TimeUnit;
 import static com.runealytics.RuneAlyticsHttp.JSON;
 
 @Singleton
-public class RunealyticsApiClient
-{
+public class RunealyticsApiClient {
     private static final Logger log = LoggerFactory.getLogger(RunealyticsApiClient.class);
 
     private final OkHttpClient  httpClient;
@@ -32,8 +31,7 @@ public class RunealyticsApiClient
 
     @Inject
     public RunealyticsApiClient(OkHttpClient httpClient, RunealyticsConfig config,
-                                RuneAlyticsState state, Gson gson)
-    {
+                                RuneAlyticsState state, Gson gson) {
         this.config = config;
         this.gson   = gson;
         this.state  = state;
@@ -54,21 +52,17 @@ public class RunealyticsApiClient
      *
      * @param xpGains skill-name (lowercase) → total XP gained in the window
      */
-    public void syncXpBatch(Map<String, Integer> xpGains)
-    {
+    public void syncXpBatch(Map<String, Integer> xpGains) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
-        if (token == null || token.isEmpty())
-        {
+        if (token == null || token.isEmpty()) {
             return;
         }
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             return;
         }
-        if (xpGains.isEmpty())
-        {
+        if (xpGains.isEmpty()) {
             return;
         }
 
@@ -84,8 +78,7 @@ public class RunealyticsApiClient
 
         // Optional shared location object for the batch; omitted when unavailable.
         PlayerLocationSnapshot location = state.getCurrentLocation();
-        if (location != null)
-        {
+        if (location != null) {
             JsonObject locationJson = location.toJson();
             payload.add("location", locationJson);
         }
@@ -102,31 +95,23 @@ public class RunealyticsApiClient
                 .addHeader("Accept",        "application/json")
                 .build();
 
-        httpClient.newCall(request).enqueue(new Callback()
-        {
+        httpClient.newCall(request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[XP Batch] Network failure: {}", e.getMessage());
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response)
-            {
-                try
-                {
+            public void onResponse(Call call, Response response) {
+                try {
                     String body = response.body() != null ? response.body().string() : "";
                     if (!response.isSuccessful())
                         log.debug("[XP Batch] FAILED HTTP {} — {}", response.code(), body);
-                }
-                catch (IOException e)
-                {
+                } catch (IOException e) {
                     log.debug("[XP Batch] Could not read response body: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     response.close();
                 }
             }
@@ -148,21 +133,17 @@ public class RunealyticsApiClient
      *
      * @param payload the session snapshot to send
      */
-    public void syncXpSession(RuneAlyticsXpSyncPayload payload)
-    {
+    public void syncXpSession(RuneAlyticsXpSyncPayload payload) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
-        if (token == null || token.isEmpty())
-        {
+        if (token == null || token.isEmpty()) {
             return;
         }
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             return;
         }
-        if (payload == null || payload.skills.isEmpty())
-        {
+        if (payload == null || payload.skills.isEmpty()) {
             return;
         }
 
@@ -180,31 +161,23 @@ public class RunealyticsApiClient
                 .addHeader("Accept",        "application/json")
                 .build();
 
-        httpClient.newCall(request).enqueue(new Callback()
-        {
+        httpClient.newCall(request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[XP Session] Network failure: {}", e.getMessage());
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response)
-            {
-                try
-                {
+            public void onResponse(Call call, Response response) {
+                try {
                     String responseBody = response.body() != null ? response.body().string() : "";
                     if (!response.isSuccessful())
                         log.debug("[XP Session] FAILED HTTP {} — {}", response.code(), responseBody);
-                }
-                catch (IOException e)
-                {
+                } catch (IOException e) {
                     log.debug("[XP Session] Could not read response body: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     response.close();
                 }
             }
@@ -224,8 +197,7 @@ public class RunealyticsApiClient
      * controls who can see bank/wealth; {@code player_visibility} controls who can
      * see online status and map location ({@code public}/{@code friends}/{@code private}).</p>
      */
-    public void syncPrivacySettings(PrivacySetting bankPrivacy, PrivacySetting playerVisibility)
-    {
+    public void syncPrivacySettings(PrivacySetting bankPrivacy, PrivacySetting playerVisibility) {
         syncPrivacySettings(bankPrivacy, playerVisibility, null);
     }
 
@@ -235,19 +207,16 @@ public class RunealyticsApiClient
      * 2xx response. A skipped call (account not linked) reports {@code false}.
      */
     public void syncPrivacySettings(PrivacySetting bankPrivacy, PrivacySetting playerVisibility,
-                                    java.util.function.Consumer<Boolean> done)
-    {
+                                    java.util.function.Consumer<Boolean> done) {
         final java.util.function.Consumer<Boolean> report = done != null ? done : ok -> { };
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
-        if (token == null || token.isEmpty())
-        {
+        if (token == null || token.isEmpty()) {
             report.accept(false);
             return;
         }
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             report.accept(false);
             return;
         }
@@ -270,33 +239,25 @@ public class RunealyticsApiClient
                 .addHeader("Accept",        "application/json")
                 .build();
 
-        httpClient.newCall(request).enqueue(new Callback()
-        {
+        httpClient.newCall(request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[Privacy] Network failure: {}", e.getMessage());
                 report.accept(false);
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response)
-            {
+            public void onResponse(Call call, Response response) {
                 boolean ok = response.isSuccessful();
-                try
-                {
+                try {
                     String responseBody = response.body() != null ? response.body().string() : "";
                     if (!ok)
                         log.debug("[Privacy] FAILED HTTP {} — {}", response.code(), responseBody);
-                }
-                catch (IOException e)
-                {
+                } catch (IOException e) {
                     log.debug("[Privacy] Could not read response body: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     response.close();
                 }
                 report.accept(ok);
@@ -348,17 +309,14 @@ public class RunealyticsApiClient
     public void sendHeartbeat(PlayerLocationSnapshot location, List<String> friends,
                               List<String> ignores, PrivacySetting visibility,
                               JsonArray equipment, JsonArray inventory, PrivacySetting gearVisibility,
-                              Map<String, Integer> xpPreview, Integer membershipDays)
-    {
+                              Map<String, Integer> xpPreview, Integer membershipDays) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
-        if (token == null || token.isEmpty())
-        {
+        if (token == null || token.isEmpty()) {
             return;
         }
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             return;
         }
 
@@ -372,11 +330,9 @@ public class RunealyticsApiClient
         payload.add("inventory",               inventory != null ? inventory : new JsonArray());
 
         // Non-authoritative preview; omitted entirely when empty.
-        if (xpPreview != null && !xpPreview.isEmpty())
-        {
+        if (xpPreview != null && !xpPreview.isEmpty()) {
             JsonObject xpPreviewJson = new JsonObject();
-            for (Map.Entry<String, Integer> e : xpPreview.entrySet())
-            {
+            for (Map.Entry<String, Integer> e : xpPreview.entrySet()) {
                 xpPreviewJson.addProperty(e.getKey(), e.getValue());
             }
             payload.add("xp_preview", xpPreviewJson);
@@ -387,8 +343,7 @@ public class RunealyticsApiClient
         if (membershipDays != null) payload.addProperty("membership_days", membershipDays);
 
         // Location is optional; omitted when unavailable.
-        if (location != null)
-        {
+        if (location != null) {
             payload.add("location", location.toJson());
         }
 
@@ -404,24 +359,19 @@ public class RunealyticsApiClient
                 .addHeader("Accept",        "application/json")
                 .build();
 
-        httpClient.newCall(request).enqueue(new Callback()
-        {
+        httpClient.newCall(request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[Heartbeat] Network failure: {}", e.getMessage());
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response)
-            {
-                try
-                {
+            public void onResponse(Call call, Response response) {
+                try {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (response.isSuccessful())
-                    {
+                    if (response.isSuccessful()) {
                         // The website replies with the players this account is
                         // allowed to see; cache them for the minimap overlay.
                         List<MapPlayer> players = parseVisiblePlayers(responseBody);
@@ -429,18 +379,12 @@ public class RunealyticsApiClient
                         // Server-controlled debug logging; anything other than an
                         // explicit `"debug_logging": true` means off.
                         RuneAlyticsLogGate.setVerbose(RuneAlyticsLogGate.parseDebugLogging(gson, responseBody));
-                    }
-                    else
-                    {
+                    } else {
                         log.debug("[Heartbeat] FAILED HTTP {} — {}", response.code(), responseBody);
                     }
-                }
-                catch (IOException e)
-                {
+                } catch (IOException e) {
                     log.debug("[Heartbeat] Could not read response body: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     response.close();
                 }
             }
@@ -452,40 +396,31 @@ public class RunealyticsApiClient
      * players the local account may see on the live map. Tolerant of a missing /
      * malformed array (returns an empty list) so a bad response never throws.
      */
-    private List<MapPlayer> parseVisiblePlayers(String responseBody)
-    {
-        try
-        {
+    private List<MapPlayer> parseVisiblePlayers(String responseBody) {
+        try {
             JsonObject json = gson.fromJson(responseBody, JsonObject.class);
-            if (json == null || !json.has("players") || !json.get("players").isJsonArray())
-            {
+            if (json == null || !json.has("players") || !json.get("players").isJsonArray()) {
                 return new java.util.ArrayList<>();
             }
             Type listType = new TypeToken<List<MapPlayer>>() {}.getType();
             List<MapPlayer> players = gson.fromJson(json.get("players"), listType);
             return players != null ? players : new java.util.ArrayList<>();
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             log.debug("[Heartbeat] Could not parse visible players: {}", e.getMessage());
             return new java.util.ArrayList<>();
         }
     }
 
     /** Normalizes a {@link PrivacySetting} to its lowercase wire token. */
-    private static String wireValue(PrivacySetting setting)
-    {
+    private static String wireValue(PrivacySetting setting) {
         return (setting != null ? setting : PrivacySetting.PUBLIC).name().toLowerCase();
     }
 
     /** Builds a JSON string array, tolerating a {@code null} input list. */
-    private static JsonArray toJsonArray(List<String> values)
-    {
+    private static JsonArray toJsonArray(List<String> values) {
         JsonArray arr = new JsonArray();
-        if (values != null)
-        {
-            for (String v : values)
-            {
+        if (values != null) {
+            for (String v : values) {
                 if (v != null && !v.isEmpty()) arr.add(v);
             }
         }
@@ -496,8 +431,7 @@ public class RunealyticsApiClient
     //  FEATURE FLAGS
     // ═════════════════════════════════════════════════════════════════════════
 
-    public Map<String, Boolean> fetchFeatureFlags(String username)
-    {
+    public Map<String, Boolean> fetchFeatureFlags(String username) {
         HttpUrl url = Objects.requireNonNull(HttpUrl.parse(config.apiUrl() + "/plugin/features"))
                 .newBuilder()
                 .addQueryParameter("username", username.toLowerCase())
@@ -510,10 +444,8 @@ public class RunealyticsApiClient
                 .get()
                 .build();
 
-        try (Response response = httpClient.newCall(request).execute())
-        {
-            if (!response.isSuccessful())
-            {
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (!response.isSuccessful()) {
                 log.debug("Feature-flag request failed: HTTP {}", response.code());
                 return new HashMap<>();
             }
@@ -521,8 +453,7 @@ public class RunealyticsApiClient
             String     body = response.body() != null ? response.body().string() : "";
             JsonObject json = gson.fromJson(body, JsonObject.class);
 
-            if (json == null || !json.has("flags") || !json.get("flags").isJsonObject())
-            {
+            if (json == null || !json.has("flags") || !json.get("flags").isJsonObject()) {
                 log.debug("Feature-flag response missing or invalid 'flags' object");
                 return new HashMap<>();
             }
@@ -531,14 +462,10 @@ public class RunealyticsApiClient
             Map<String, Boolean> flags   = gson.fromJson(json.get("flags"), mapType);
 
             return flags != null ? flags : new HashMap<>();
-        }
-        catch (IOException e)
-        {
+        } catch (IOException e) {
             log.debug("Failed to fetch feature flags for {}: {}", username, e.getMessage());
             return new HashMap<>();
-        }
-        catch (com.google.gson.JsonSyntaxException e)
-        {
+        } catch (com.google.gson.JsonSyntaxException e) {
             // Malformed body / unexpected JSON shape must not bubble out of the
             // 60s feature-flag poll or the login executor task.
             log.debug("Feature-flag response was not valid JSON for {}: {}", username, e.getMessage());
@@ -555,8 +482,7 @@ public class RunealyticsApiClient
      *
      * @return {@code true} if the server confirms verification
      */
-    public boolean verifyToken(String token, String osrsRsn) throws IOException
-    {
+    public boolean verifyToken(String token, String osrsRsn) throws IOException {
         return verifyTokenWithDetail(token, osrsRsn) == null;
     }
 
@@ -567,10 +493,8 @@ public class RunealyticsApiClient
      *
      * @return {@code null} on success; a non-empty error string on failure
      */
-    public String verifyTokenWithDetail(String token, String osrsRsn) throws IOException
-    {
-        if (token == null || token.isEmpty())
-        {
+    public String verifyTokenWithDetail(String token, String osrsRsn) throws IOException {
+        if (token == null || token.isEmpty()) {
             return "No verification code provided.";
         }
 
@@ -590,8 +514,7 @@ public class RunealyticsApiClient
                 .addHeader("Accept",       "application/json")
                 .build();
 
-        try (Response response = httpClient.newCall(request).execute())
-        {
+        try (Response response = httpClient.newCall(request).execute()) {
             String responseBody = response.body() != null ? response.body().string() : "";
             if (response.isSuccessful()) return null;
 
@@ -607,8 +530,7 @@ public class RunealyticsApiClient
     //  BANK SYNC
     // ═════════════════════════════════════════════════════════════════════════
 
-    public boolean syncBankData(String token, JsonObject bankData) throws IOException
-    {
+    public boolean syncBankData(String token, JsonObject bankData) throws IOException {
         RequestBody body    = RequestBody.create(JSON, gson.toJson(bankData));
         Request     request = new Request.Builder()
                 .url(config.apiUrl() + "/bank/sync")
@@ -616,10 +538,8 @@ public class RunealyticsApiClient
                 .addHeader("Authorization", "Bearer " + token)
                 .build();
 
-        try (Response response = httpClient.newCall(request).execute())
-        {
-            if (response.isSuccessful())
-            {
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (response.isSuccessful()) {
                 return true;
             }
             log.debug("Failed to sync bank data. Status: {}", response.code());
@@ -640,21 +560,17 @@ public class RunealyticsApiClient
      *
      * @param clan the current clan info to sync
      */
-    public void syncClanInfo(ClanInfo clan)
-    {
+    public void syncClanInfo(ClanInfo clan) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
-        if (token == null || token.isEmpty())
-        {
+        if (token == null || token.isEmpty()) {
             return;
         }
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             return;
         }
-        if (clan == null)
-        {
+        if (clan == null) {
             return;
         }
 
@@ -675,33 +591,24 @@ public class RunealyticsApiClient
                 .addHeader("Accept",        "application/json")
                 .build();
 
-        httpClient.newCall(request).enqueue(new Callback()
-        {
+        httpClient.newCall(request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[Clan] Network failure: {}", e.getMessage());
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response)
-            {
-                try
-                {
+            public void onResponse(Call call, Response response) {
+                try {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful())
-                    {
+                    if (!response.isSuccessful()) {
                         log.debug("[Clan] FAILED HTTP {} — {}", response.code(), responseBody);
                     }
-                }
-                catch (IOException e)
-                {
+                } catch (IOException e) {
                     log.debug("[Clan] Could not read response body: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     response.close();
                 }
             }
@@ -715,21 +622,17 @@ public class RunealyticsApiClient
      *
      * @param clan the current clan with members to sync
      */
-    public void syncClanMembers(ClanInfo clan)
-    {
+    public void syncClanMembers(ClanInfo clan) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
-        if (token == null || token.isEmpty())
-        {
+        if (token == null || token.isEmpty()) {
             return;
         }
-        if (username == null || username.isEmpty())
-        {
+        if (username == null || username.isEmpty()) {
             return;
         }
-        if (clan == null || clan.getMemberCount() == 0)
-        {
+        if (clan == null || clan.getMemberCount() == 0) {
             return;
         }
 
@@ -752,33 +655,24 @@ public class RunealyticsApiClient
                 .addHeader("Accept",        "application/json")
                 .build();
 
-        httpClient.newCall(request).enqueue(new Callback()
-        {
+        httpClient.newCall(request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[Clan Members] Network failure: {}", e.getMessage());
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
-            public void onResponse(Call call, Response response)
-            {
-                try
-                {
+            public void onResponse(Call call, Response response) {
+                try {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful())
-                    {
+                    if (!response.isSuccessful()) {
                         log.debug("[Clan Members] FAILED HTTP {} — {}", response.code(), responseBody);
                     }
-                }
-                catch (IOException e)
-                {
+                } catch (IOException e) {
                     log.debug("[Clan Members] Could not read response body: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     response.close();
                 }
             }

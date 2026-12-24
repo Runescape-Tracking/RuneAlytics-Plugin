@@ -9,11 +9,9 @@ import static org.junit.Assert.assertEquals;
  * every label in the XP Tracker panel (counts, compact accents, durations,
  * time-to-level and "time ago").
  */
-public class XpFormatTest
-{
+public class XpFormatTest {
     @Test
-    public void comma_groupsThousands()
-    {
+    public void comma_groupsThousands() {
         assertEquals("0", XpFormat.comma(0));
         assertEquals("999", XpFormat.comma(999));
         assertEquals("1,250", XpFormat.comma(1250));
@@ -22,8 +20,7 @@ public class XpFormatTest
     }
 
     @Test
-    public void compact_lowercaseUnitsWithTrimmedDecimals()
-    {
+    public void compact_lowercaseUnitsWithTrimmedDecimals() {
         assertEquals("0", XpFormat.compact(0));
         assertEquals("999", XpFormat.compact(999));
         assertEquals("1k", XpFormat.compact(1_000));
@@ -36,8 +33,7 @@ public class XpFormatTest
     }
 
     @Test
-    public void compactUpper_wholeKThenTwoDecimalMillions()
-    {
+    public void compactUpper_wholeKThenTwoDecimalMillions() {
         assertEquals("500", XpFormat.compactUpper(500));
         assertEquals("873K", XpFormat.compactUpper(873_000));
         assertEquals("8.86M", XpFormat.compactUpper(8_860_000));
@@ -46,8 +42,7 @@ public class XpFormatTest
     }
 
     @Test
-    public void duration_alwaysHhMmSsAndClampsNegative()
-    {
+    public void duration_alwaysHhMmSsAndClampsNegative() {
         assertEquals("00:00:00", XpFormat.duration(0));
         assertEquals("00:00:00", XpFormat.duration(-5_000));
         assertEquals("00:00:05", XpFormat.duration(5_000));
@@ -56,8 +51,7 @@ public class XpFormatTest
     }
 
     @Test
-    public void timeToLevel_humanUnitsWithDashAndCap()
-    {
+    public void timeToLevel_humanUnitsWithDashAndCap() {
         assertEquals("—", XpFormat.timeToLevel(0));
         assertEquals("—", XpFormat.timeToLevel(-1));
         assertEquals("45s", XpFormat.timeToLevel(45_000));
@@ -67,8 +61,7 @@ public class XpFormatTest
     }
 
     @Test
-    public void ago_bucketsElapsedTime()
-    {
+    public void ago_bucketsElapsedTime() {
         assertEquals("just now", XpFormat.ago(-100));
         assertEquals("just now", XpFormat.ago(3_000));
         assertEquals("6s ago", XpFormat.ago(6_000));

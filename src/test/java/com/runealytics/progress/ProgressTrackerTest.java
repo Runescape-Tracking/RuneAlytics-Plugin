@@ -45,8 +45,7 @@ import static org.mockito.Mockito.when;
  * Drives {@link ProgressTracker} through login → readiness → historical snapshot →
  * live completion → delta, with a fake client, an inline executor and a mock website.
  */
-public class ProgressTrackerTest
-{
+public class ProgressTrackerTest {
     private final Gson gson = new Gson();
     private MockWebServer server;
     private Client client;
@@ -61,15 +60,13 @@ public class ProgressTrackerTest
     private String playerName = "Zezima";
 
     @Before
-    public void setUp() throws Exception
-    {
+    public void setUp() throws Exception {
         server = new MockWebServer();
         server.start();
 
         client = mock(Client.class);
         int[] stack = new int[1];
-        doAnswer(inv ->
-        {
+        doAnswer(inv -> {
             Object[] args = inv.getArguments();
             assertEquals(ScriptID.QUEST_STATUS_GET, ((Integer) args[0]).intValue());
             stack[0] = questResults.getOrDefault((Integer) args[1], 1);
@@ -86,20 +83,17 @@ public class ProgressTrackerTest
         when(client.getLocalPlayer()).thenReturn(player);
 
         ClientThread clientThread = mock(ClientThread.class);
-        doAnswer(inv ->
-        {
+        doAnswer(inv -> {
             ((Runnable) inv.getArgument(0)).run();
             return null;
         }).when(clientThread).invokeLater(any(Runnable.class));
 
         ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
-        doAnswer(inv ->
-        {
+        doAnswer(inv -> {
             ((Runnable) inv.getArgument(0)).run();
             return null;
         }).when(executor).execute(any(Runnable.class));
-        doAnswer(inv ->
-        {
+        doAnswer(inv -> {
             scheduled.add(inv.getArgument(0));
             return mock(ScheduledFuture.class);
         }).when(executor).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
@@ -112,32 +106,26 @@ public class ProgressTrackerTest
     }
 
     @After
-    public void tearDown() throws Exception
-    {
+    public void tearDown() throws Exception {
         server.shutdown();
     }
 
-    private void verifyAs(String name, String token)
-    {
+    private void verifyAs(String name, String token) {
         state.setVerified(true);
         state.setVerifiedUsername(name);
         state.setVerificationCode(token);
         state.setLoggedIn(true);
     }
 
-    private void start()
-    {
-        ProgressStore store = new ProgressStore()
-        {
+    private void start() {
+        ProgressStore store = new ProgressStore() {
             @Override
-            public String read(String fileName)
-            {
+            public String read(String fileName) {
                 return files.get(fileName);
             }
 
             @Override
-            public void write(String fileName, String json)
-            {
+            public void write(String fileName, String json) {
                 files.put(fileName, json);
             }
         };
@@ -145,29 +133,24 @@ public class ProgressTrackerTest
         tracker.start(store, () -> base, "rl_testinstall", () -> "regular", () -> true, () -> true);
     }
 
-    private void ticks(int n)
-    {
+    private void ticks(int n) {
         for (int i = 0; i < n; i++) tracker.onGameTick();
     }
 
-    private void runScheduled()
-    {
-        while (!scheduled.isEmpty())
-        {
+    private void runScheduled() {
+        while (!scheduled.isEmpty()) {
             List<Runnable> now = new ArrayList<>(scheduled);
             scheduled.clear();
             for (Runnable r : now) r.run();
         }
     }
 
-    private JsonObject takeBody(RecordedRequest req)
-    {
+    private JsonObject takeBody(RecordedRequest req) {
         return gson.fromJson(req.getBody().readUtf8(), JsonObject.class);
     }
 
     @Test
-    public void historicalSnapshotThenLiveCompletion() throws Exception
-    {
+    public void historicalSnapshotThenLiveCompletion() throws Exception {
         questResults.put(Quest.COOKS_ASSISTANT.getId(), 2);   // already done before install
         questResults.put(Quest.DRAGON_SLAYER_I.getId(), 0);   // in progress
         varps.put(VarPlayerID.QP, 1);
@@ -211,8 +194,7 @@ public class ProgressTrackerTest
     }
 
     @Test
-    public void loadingZerosAreNotUploaded() throws Exception
-    {
+    public void loadingZerosAreNotUploaded() throws Exception {
         varps.put(VarPlayerID.QP, 50); // quests "not loaded": 0 finished but 50 QP
         start();
         ticks(ProgressReadinessGate.MAX_TICKS + 1);
@@ -225,8 +207,7 @@ public class ProgressTrackerTest
     }
 
     @Test
-    public void unlinkedAccountIsNeverUploaded() throws Exception
-    {
+    public void unlinkedAccountIsNeverUploaded() throws Exception {
         playerName = "SomeoneElse"; // RuneAlytics is linked to "zezima"
         start();
         ticks(3);
@@ -235,8 +216,7 @@ public class ProgressTrackerTest
     }
 
     @Test
-    public void accountSwitchKeepsEachAccountsDataWithItsOwnToken() throws Exception
-    {
+    public void accountSwitchKeepsEachAccountsDataWithItsOwnToken() throws Exception {
         questResults.put(Quest.DRAGON_SLAYER_I.getId(), 0);
         start();
         ticks(3);
@@ -263,8 +243,7 @@ public class ProgressTrackerTest
         runScheduled();
 
         Map<String, JsonObject> byToken = new HashMap<>();
-        for (int i = 0; i < 2; i++)
-        {
+        for (int i = 0; i < 2; i++) {
             RecordedRequest r = server.takeRequest(5, TimeUnit.SECONDS);
             byToken.put(r.getHeader("Authorization"), takeBody(r));
         }
@@ -279,8 +258,7 @@ public class ProgressTrackerTest
     }
 
     @Test
-    public void hopRearmsReadinessWithoutLosingBaseline() throws Exception
-    {
+    public void hopRearmsReadinessWithoutLosingBaseline() throws Exception {
         questResults.put(Quest.DRAGON_SLAYER_I.getId(), 0);
         start();
         ticks(3);
@@ -301,8 +279,7 @@ public class ProgressTrackerTest
     }
 
     @Test
-    public void restartDoesNotReimportAsNewCompletions() throws Exception
-    {
+    public void restartDoesNotReimportAsNewCompletions() throws Exception {
         questResults.put(Quest.COOKS_ASSISTANT.getId(), 2);
         start();
         ticks(3);
@@ -311,17 +288,14 @@ public class ProgressTrackerTest
         server.takeRequest(5, TimeUnit.SECONDS);
 
         tracker.stop();
-        tracker.start(new ProgressStore()
-        {
+        tracker.start(new ProgressStore() {
             @Override
-            public String read(String fileName)
-            {
+            public String read(String fileName) {
                 return files.get(fileName);
             }
 
             @Override
-            public void write(String fileName, String json)
-            {
+            public void write(String fileName, String json) {
                 files.put(fileName, json);
             }
         }, () -> server.url("/api").toString(), "rl_testinstall", () -> "regular", () -> true, () -> true);
@@ -336,8 +310,7 @@ public class ProgressTrackerTest
     }
 
     @Test
-    public void manualResyncHasAFiveMinuteCooldown()
-    {
+    public void manualResyncHasAFiveMinuteCooldown() {
         start();
         assertEquals(0, tracker.resyncCooldownRemainingMs());
         assertTrue(tracker.requestResync());

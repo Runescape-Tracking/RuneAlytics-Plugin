@@ -6,8 +6,7 @@ import lombok.Data;
 import java.util.*;
 
 @Data
-public class LootStorageData
-{
+public class LootStorageData {
     @SerializedName("username")
     private String username;
 
@@ -58,8 +57,7 @@ public class LootStorageData
     private Map<String, Integer> lastGameKcByBoss = new HashMap<>();
 
     @Data
-    public static class BossKillData
-    {
+    public static class BossKillData {
         @SerializedName("npc_name")
         private String npcName;
 
@@ -83,8 +81,7 @@ public class LootStorageData
     }
 
     @Data
-    public static class KillRecord
-    {
+    public static class KillRecord {
         @SerializedName("timestamp")
         private long timestamp;
 
@@ -130,8 +127,7 @@ public class LootStorageData
     }
 
     @Data
-    public static class DropRecord
-    {
+    public static class DropRecord {
         @SerializedName("item_id")
         private int itemId;
 
@@ -160,8 +156,7 @@ public class LootStorageData
     }
 
     @Data
-    public static class AggregatedDrop
-    {
+    public static class AggregatedDrop {
         @SerializedName("item_id")
         private int itemId;
 

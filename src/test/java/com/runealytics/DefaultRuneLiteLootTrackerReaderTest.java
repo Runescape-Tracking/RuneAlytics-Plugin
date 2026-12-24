@@ -25,40 +25,33 @@ import static org.junit.Assert.assertTrue;
  * is required. Fixtures are real {@code .properties} files written via
  * {@link Properties#store} so escaping matches production round-trips.
  */
-public class DefaultRuneLiteLootTrackerReaderTest
-{
+public class DefaultRuneLiteLootTrackerReaderTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
     private final DefaultRuneLiteLootTrackerReader reader = new DefaultRuneLiteLootTrackerReader();
 
-    private File propsFile(String name, Map<String, String> entries) throws Exception
-    {
+    private File propsFile(String name, Map<String, String> entries) throws Exception {
         File file = tmp.newFile(name);
         Properties props = new Properties();
-        for (Map.Entry<String, String> e : entries.entrySet())
-        {
+        for (Map.Entry<String, String> e : entries.entrySet()) {
             props.setProperty(e.getKey(), e.getValue());
         }
-        try (Writer w = new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8))
-        {
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {
             props.store(w, null);
         }
         return file;
     }
 
-    private static Map<String, String> map(String... kv)
-    {
+    private static Map<String, String> map(String... kv) {
         Map<String, String> m = new LinkedHashMap<>();
-        for (int i = 0; i + 1 < kv.length; i += 2)
-        {
+        for (int i = 0; i + 1 < kv.length; i += 2) {
             m.put(kv[i], kv[i + 1]);
         }
         return m;
     }
 
-    private static String loot(String type, String name, int kills, String flatDrops)
-    {
+    private static String loot(String type, String name, int kills, String flatDrops) {
         return "{\"type\":\"" + type + "\",\"name\":\"" + name + "\",\"kills\":" + kills
                 + ",\"drops\":[" + flatDrops + "]}";
     }
@@ -66,8 +59,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     // ── account scoping ──────────────────────────────────────────────────────
 
     @Test
-    public void readForAccount_scopesToMatchingAccountOnly() throws Exception
-    {
+    public void readForAccount_scopesToMatchingAccountOnly() throws Exception {
         File file = propsFile("profiles.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 "rsprofile.rsprofile.KEY2.displayName", "Durial321",
@@ -85,8 +77,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     }
 
     @Test
-    public void readForAccount_nullOrEmptyKey_returnsEmpty() throws Exception
-    {
+    public void readForAccount_nullOrEmptyKey_returnsEmpty() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima"));
         assertTrue(reader.readForAccount(null, Collections.singletonList(file)).isEmpty());
@@ -94,15 +85,13 @@ public class DefaultRuneLiteLootTrackerReaderTest
     }
 
     @Test
-    public void readForAccount_nullOrEmptyFiles_returnsEmpty()
-    {
+    public void readForAccount_nullOrEmptyFiles_returnsEmpty() {
         assertTrue(reader.readForAccount("zezima", null).isEmpty());
         assertTrue(reader.readForAccount("zezima", new ArrayList<>()).isEmpty());
     }
 
     @Test
-    public void readForAccount_noMatchingProfileKey_returnsEmpty() throws Exception
-    {
+    public void readForAccount_noMatchingProfileKey_returnsEmpty() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 "loottracker.rsprofile.KEY1.drops_NPC_Goblin", loot("NPC", "Goblin", 1, "526,1")));
@@ -112,8 +101,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     // ── merge / max semantics ─────────────────────────────────────────────────
 
     @Test
-    public void readForAccount_takesMaxAcrossFilesForSameSource() throws Exception
-    {
+    public void readForAccount_takesMaxAcrossFilesForSameSource() throws Exception {
         File file1 = propsFile("a.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 "loottracker.rsprofile.KEY1.drops_NPC_Goblin", loot("NPC", "Goblin", 3, "995,5")));
@@ -134,8 +122,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     // ── parsing edge cases ────────────────────────────────────────────────────
 
     @Test
-    public void readForAccount_filtersNonPositiveIdsAndQuantities() throws Exception
-    {
+    public void readForAccount_filtersNonPositiveIdsAndQuantities() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 "loottracker.rsprofile.KEY1.drops_NPC_Goblin",
@@ -148,8 +135,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     }
 
     @Test
-    public void readForAccount_ignoresTrailingUnpairedDropId() throws Exception
-    {
+    public void readForAccount_ignoresTrailingUnpairedDropId() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 "loottracker.rsprofile.KEY1.drops_NPC_Goblin", loot("NPC", "Goblin", 1, "526,1,995")));
@@ -161,8 +147,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     }
 
     @Test
-    public void readForAccount_keepsKillOnlySourceButDropsPhantom() throws Exception
-    {
+    public void readForAccount_keepsKillOnlySourceButDropsPhantom() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 // kills>0 but no items → kept
@@ -178,8 +163,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     }
 
     @Test
-    public void readForAccount_malformedJsonEntryIsSkipped() throws Exception
-    {
+    public void readForAccount_malformedJsonEntryIsSkipped() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima",
                 "loottracker.rsprofile.KEY1.drops_NPC_Broken", "not-json",
@@ -192,8 +176,7 @@ public class DefaultRuneLiteLootTrackerReaderTest
     }
 
     @Test
-    public void readForAccount_normalizesNbspDisplayName() throws Exception
-    {
+    public void readForAccount_normalizesNbspDisplayName() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zez\u00A0Ima",
                 "loottracker.rsprofile.KEY1.drops_NPC_Goblin", loot("NPC", "Goblin", 1, "526,1")));
@@ -204,24 +187,21 @@ public class DefaultRuneLiteLootTrackerReaderTest
     // ── canImportHistorical ────────────────────────────────────────────────────
 
     @Test
-    public void canImportHistorical_trueWhenDisplayNamePresent() throws Exception
-    {
+    public void canImportHistorical_trueWhenDisplayNamePresent() throws Exception {
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY1.displayName", "Zezima"));
         assertTrue(reader.canImportHistorical(Collections.singletonList(file)));
     }
 
     @Test
-    public void canImportHistorical_falseWhenNoDisplayName() throws Exception
-    {
+    public void canImportHistorical_falseWhenNoDisplayName() throws Exception {
         File file = propsFile("p.properties", map(
                 "loottracker.rsprofile.KEY1.drops_NPC_Goblin", loot("NPC", "Goblin", 1, "526,1")));
         assertFalse(reader.canImportHistorical(Collections.singletonList(file)));
     }
 
     @Test
-    public void canImportHistorical_ignoresNestedDisplayNameKeys() throws Exception
-    {
+    public void canImportHistorical_ignoresNestedDisplayNameKeys() throws Exception {
         // rsKey "KEY.sub" contains a dot → guarded out, so no importable profile.
         File file = propsFile("p.properties", map(
                 "rsprofile.rsprofile.KEY.sub.displayName", "Zezima"));

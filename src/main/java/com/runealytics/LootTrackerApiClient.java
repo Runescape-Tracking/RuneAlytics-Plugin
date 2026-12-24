@@ -33,8 +33,7 @@ import static com.runealytics.RuneAlyticsHttp.JSON;
  */
 @Slf4j
 @Singleton
-public class LootTrackerApiClient
-{
+public class LootTrackerApiClient {
     private static final String LOOT_BULK_SYNC_PATH    = "/loot/bulk-sync";
     private static final String LOOT_HISTORY_PATH      = "/loot/history/";
     private static final String LOOT_SNAPSHOT_PATH     = "/runelite/loot/snapshot";
@@ -54,8 +53,7 @@ public class LootTrackerApiClient
             RuneAlyticsState state,
             Gson gson,
             ItemManager itemManager,
-            ClientThread clientThread)
-    {
+            ClientThread clientThread) {
         this.itemManager  = itemManager;
         this.clientThread = clientThread;
         // Apply the configured timeout so loot uploads/downloads don't hang on
@@ -88,28 +86,24 @@ public class LootTrackerApiClient
     public boolean bulkSyncKills(
             String username,
             Map<String, List<LootStorageData.KillRecord>> killsByBoss,
-            Map<String, LootStorageData.BossKillData> bossLookup) throws IOException
-    {
+            Map<String, LootStorageData.BossKillData> bossLookup) throws IOException {
         if (killsByBoss == null || killsByBoss.isEmpty()) return true;
 
         List<JsonObject> killPayloads = new ArrayList<>();
 
-        for (Map.Entry<String, List<LootStorageData.KillRecord>> e : killsByBoss.entrySet())
-        {
+        for (Map.Entry<String, List<LootStorageData.KillRecord>> e : killsByBoss.entrySet()) {
             String npcName = e.getKey();
             LootStorageData.BossKillData boss = bossLookup != null ? bossLookup.get(npcName) : null;
 
             int npcId    = boss != null ? boss.getNpcId()    : 0;
             int prestige = boss != null ? boss.getPrestige() : 0;
 
-            for (LootStorageData.KillRecord kill : e.getValue())
-            {
+            for (LootStorageData.KillRecord kill : e.getValue()) {
                 // The server requires a non-empty drops array (HTTP 422 otherwise).
                 // Zero-loot kills are tracked locally for kill-count accuracy but
                 // are not sent to the server — they carry no drop data to store.
                 List<LootStorageData.DropRecord> drops = kill.getDrops();
-                if (drops == null || drops.isEmpty())
-                {
+                if (drops == null || drops.isEmpty()) {
                     // Mark synced so they are not retried on the next batch pass.
                     kill.setSyncedToServer(true);
                     continue;
@@ -143,8 +137,7 @@ public class LootTrackerApiClient
      *
      * @return a parsed snapshot, or {@code null} on any error/auth failure
      */
-    public LootSnapshot fetchLootSnapshot(String username) throws IOException
-    {
+    public LootSnapshot fetchLootSnapshot(String username) throws IOException {
         String url = config.apiUrl() + LOOT_SNAPSHOT_PATH
                 + "?username=" + encodePathSegment(username)
                 + "&game=osrs";
@@ -155,29 +148,23 @@ public class LootTrackerApiClient
                 .addHeader("Accept", "application/json");
 
         String token = state.getVerificationCode();
-        if (token != null && !token.isEmpty())
-        {
+        if (token != null && !token.isEmpty()) {
             rb.addHeader("Authorization", "Bearer " + token);
         }
 
-        try (Response response = httpClient.newCall(rb.build()).execute())
-        {
-            if (response.code() == 401 || response.code() == 403)
-            {
+        try (Response response = httpClient.newCall(rb.build()).execute()) {
+            if (response.code() == 401 || response.code() == 403) {
                 log.debug("[snapshot] auth error: HTTP {}", response.code());
                 return null;
             }
-            if (!response.isSuccessful() || response.body() == null)
-            {
+            if (!response.isSuccessful() || response.body() == null) {
                 log.debug("[snapshot] failed: HTTP {}", response.code());
                 return null;
             }
 
             String json = response.body().string();
             return parseSnapshot(gson.fromJson(json, JsonObject.class));
-        }
-        catch (IOException e)
-        {
+        } catch (IOException e) {
             log.debug("[snapshot] network failure: {}", e.getMessage());
             throw e;
         }
@@ -186,23 +173,19 @@ public class LootTrackerApiClient
     /**
      * Parses a {@code /runelite/loot/snapshot} response into a {@link LootSnapshot}.
      */
-    private LootSnapshot parseSnapshot(JsonObject obj)
-    {
-        if (obj == null || !obj.has("success") || !obj.get("success").getAsBoolean())
-        {
+    private LootSnapshot parseSnapshot(JsonObject obj) {
+        if (obj == null || !obj.has("success") || !obj.get("success").getAsBoolean()) {
             return null;
         }
 
         LootSnapshot snapshot = new LootSnapshot();
         snapshot.username = getString(obj, "username", "");
 
-        if (!obj.has("sources") || !obj.get("sources").isJsonArray())
-        {
+        if (!obj.has("sources") || !obj.get("sources").isJsonArray()) {
             return snapshot;
         }
 
-        for (JsonElement sourceEl : obj.getAsJsonArray("sources"))
-        {
+        for (JsonElement sourceEl : obj.getAsJsonArray("sources")) {
             if (!sourceEl.isJsonObject()) continue;
             JsonObject src = sourceEl.getAsJsonObject();
 
@@ -213,8 +196,7 @@ public class LootTrackerApiClient
 
             Map<String, Long> itemTotals = new HashMap<>();
 
-            for (JsonElement itemEl : src.getAsJsonArray("items"))
-            {
+            for (JsonElement itemEl : src.getAsJsonArray("items")) {
                 if (!itemEl.isJsonObject()) continue;
                 JsonObject item = itemEl.getAsJsonObject();
 
@@ -229,8 +211,7 @@ public class LootTrackerApiClient
                         : "name_" + name.toLowerCase().trim();
 
                 itemTotals.merge(key, qty, Math::max);
-                if (itemId > 0)
-                {
+                if (itemId > 0) {
                     snapshot.itemIdsByKey.put(key, itemId);
                     snapshot.itemNamesByKey.put(key, name);
                 }
@@ -258,8 +239,7 @@ public class LootTrackerApiClient
      * @return true on HTTP 2xx
      */
     public boolean syncAbsolute(String username,
-            List<LootSyncMergeService.MergedSource> sources) throws IOException
-    {
+            List<LootSyncMergeService.MergedSource> sources) throws IOException {
         if (sources == null || sources.isEmpty()) return true;
 
         JsonObject envelope = new JsonObject();
@@ -271,8 +251,7 @@ public class LootTrackerApiClient
                 DateTimeFormatter.ISO_INSTANT.format(Instant.now()));
 
         JsonArray sourcesArr = new JsonArray();
-        for (LootSyncMergeService.MergedSource src : sources)
-        {
+        for (LootSyncMergeService.MergedSource src : sources) {
             JsonObject srcObj = new JsonObject();
             srcObj.addProperty("source_key",  src.sourceKey);
             srcObj.addProperty("source_name", src.sourceName);
@@ -280,8 +259,7 @@ public class LootTrackerApiClient
             if (src.killCount > 0) srcObj.addProperty("kill_count", src.killCount);
 
             JsonArray itemsArr = new JsonArray();
-            for (LootSyncMergeService.MergedItem item : src.items)
-            {
+            for (LootSyncMergeService.MergedItem item : src.items) {
                 JsonObject itemObj = new JsonObject();
                 if (item.itemId > 0) itemObj.addProperty("item_id", item.itemId);
                 itemObj.addProperty("item_name",    item.itemName);
@@ -305,23 +283,20 @@ public class LootTrackerApiClient
     /**
      * Parsed representation of a {@code /runelite/loot/snapshot} response.
      */
-    public static class LootSnapshot
-    {
+    public static class LootSnapshot {
         public String username = "";
         /** Map from normalized sourceKey to {@link SourceData}. */
         public final Map<String, SourceData>  sources        = new HashMap<>();
         public final Map<String, Integer>     itemIdsByKey   = new HashMap<>();
         public final Map<String, String>      itemNamesByKey = new HashMap<>();
 
-        public static class SourceData
-        {
+        public static class SourceData {
             public final String              sourceKey;
             public final String              sourceName;
             /** Map from item_key ("id_536" / "name_dragon bones") to absolute quantity. */
             public final Map<String, Long>   itemTotals;
 
-            SourceData(String sourceKey, String sourceName, Map<String, Long> itemTotals)
-            {
+            SourceData(String sourceKey, String sourceName, Map<String, Long> itemTotals) {
                 this.sourceKey  = sourceKey;
                 this.sourceName = sourceName;
                 this.itemTotals = itemTotals;
@@ -337,8 +312,7 @@ public class LootTrackerApiClient
      * Fetches the complete kill history for {@code username} from the server,
      * grouped by boss for use by {@link LootStorageManager#mergeServerData}.
      */
-    public Map<String, LootStorageData.BossKillData> fetchKillHistoryFromServer(String username) throws IOException
-    {
+    public Map<String, LootStorageData.BossKillData> fetchKillHistoryFromServer(String username) throws IOException {
         return fetchKillHistoryFromServer(username, true);
     }
 
@@ -349,17 +323,14 @@ public class LootTrackerApiClient
      * @param manualSync when {@code true}, verbose response logs are shown;
      *                   when {@code false}, only essential debug info is logged
      */
-    public Map<String, LootStorageData.BossKillData> fetchKillHistoryFromServer(String username, boolean manualSync) throws IOException
-    {
+    public Map<String, LootStorageData.BossKillData> fetchKillHistoryFromServer(String username, boolean manualSync) throws IOException {
         Request request = new Request.Builder()
                 .url(config.apiUrl() + LOOT_HISTORY_PATH + encodePathSegment(username))
                 .get()
                 .build();
 
-        try (Response response = httpClient.newCall(request).execute())
-        {
-            if (!response.isSuccessful() || response.body() == null)
-            {
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (!response.isSuccessful() || response.body() == null) {
                 log.debug("Failed to fetch kill history: HTTP {}", response.code());
                 return new HashMap<>();
             }
@@ -367,39 +338,31 @@ public class LootTrackerApiClient
             String json = response.body().string();
 
             JsonObject responseObj = gson.fromJson(json, JsonObject.class);
-            if (responseObj == null || !responseObj.has("kills") || !responseObj.get("kills").isJsonArray())
-            {
+            if (responseObj == null || !responseObj.has("kills") || !responseObj.get("kills").isJsonArray()) {
                 log.debug("Invalid history response – missing 'kills' array");
                 return new HashMap<>();
             }
 
             return parseHistory(responseObj.getAsJsonArray("kills"));
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Error fetching kill history from server", e);
             return new HashMap<>();
         }
     }
 
-    private Map<String, LootStorageData.BossKillData> parseHistory(JsonArray killsArray)
-    {
+    private Map<String, LootStorageData.BossKillData> parseHistory(JsonArray killsArray) {
         Map<String, LootStorageData.BossKillData> result = new HashMap<>();
 
-        for (int i = 0; i < killsArray.size(); i++)
-        {
-            try
-            {
+        for (int i = 0; i < killsArray.size(); i++) {
+            try {
                 JsonElement el = killsArray.get(i);
-                if (!el.isJsonObject())
-                {
+                if (!el.isJsonObject()) {
                     continue;
                 }
                 JsonObject killObj = el.getAsJsonObject();
 
                 String bossName = getString(killObj, "boss_name", null);
-                if (bossName == null || bossName.isEmpty())
-                {
+                if (bossName == null || bossName.isEmpty()) {
                     // No boss name = unusable row; skip rather than bucketing under null.
                     continue;
                 }
@@ -428,12 +391,10 @@ public class LootTrackerApiClient
                 killRecord.setSyncedToServer(true);
                 killRecord.setDrops(new ArrayList<>());
 
-                if (killObj.has("drops") && killObj.get("drops").isJsonArray())
-                {
+                if (killObj.has("drops") && killObj.get("drops").isJsonArray()) {
                     JsonArray dropsArray = killObj.getAsJsonArray("drops");
 
-                    for (int j = 0; j < dropsArray.size(); j++)
-                    {
+                    for (int j = 0; j < dropsArray.size(); j++) {
                         JsonElement dropEl = dropsArray.get(j);
                         if (!dropEl.isJsonObject()) continue;
                         JsonObject dropObj = dropEl.getAsJsonObject();
@@ -457,9 +418,7 @@ public class LootTrackerApiClient
 
                 bossData.getKills().add(killRecord);
                 bossData.setKillCount(bossData.getKillCount() + 1);
-            }
-            catch (RuntimeException ex)
-            {
+            } catch (RuntimeException ex) {
                 // One malformed row must not discard the whole download.
             }
         }
@@ -468,28 +427,21 @@ public class LootTrackerApiClient
         // or untradeable items). ItemManager reads the client's item cache and
         // must run on the client thread; this method runs on a background sync
         // thread, so the whole history is resolved in a single client-thread hop.
-        clientThread.invoke(() ->
-        {
-            for (LootStorageData.BossKillData bossData : result.values())
-            {
-                for (LootStorageData.KillRecord killRecord : bossData.getKills())
-                {
-                    for (LootStorageData.DropRecord drop : killRecord.getDrops())
-                    {
+        clientThread.invoke(() -> {
+            for (LootStorageData.BossKillData bossData : result.values()) {
+                for (LootStorageData.KillRecord killRecord : bossData.getKills()) {
+                    for (LootStorageData.DropRecord drop : killRecord.getDrops()) {
                         int itemId = drop.getItemId();
                         if (itemId <= 0) continue;
 
-                        if (drop.getGePrice() <= 0)
-                        {
+                        if (drop.getGePrice() <= 0) {
                             int gePrice = ItemValueResolver.perItemGeValue(itemManager, itemId);
-                            if (gePrice > 0)
-                            {
+                            if (gePrice > 0) {
                                 drop.setGePrice(gePrice);
                                 drop.setTotalValue((long) gePrice * drop.getQuantity());
                             }
                         }
-                        if (drop.getHighAlch() <= 0)
-                        {
+                        if (drop.getHighAlch() <= 0) {
                             ItemComposition comp = itemManager.getItemComposition(itemId);
                             if (comp != null) drop.setHighAlch(comp.getHaPrice());
                         }
@@ -503,48 +455,35 @@ public class LootTrackerApiClient
 
     // ── JSON field helpers (null/type-safe) ───────────────────────────────────
 
-    private static String getString(JsonObject obj, String key, String def)
-    {
+    private static String getString(JsonObject obj, String key, String def) {
         JsonElement el = obj.get(key);
         return (el != null && el.isJsonPrimitive()) ? el.getAsString() : def;
     }
 
-    private static int getInt(JsonObject obj, String key, int def)
-    {
+    private static int getInt(JsonObject obj, String key, int def) {
         JsonElement el = obj.get(key);
-        try
-        {
+        try {
             return (el != null && el.isJsonPrimitive()) ? el.getAsInt() : def;
-        }
-        catch (NumberFormatException e)
-        {
+        } catch (NumberFormatException e) {
             return def;
         }
     }
 
-    private static long getLong(JsonObject obj, String key, long def)
-    {
+    private static long getLong(JsonObject obj, String key, long def) {
         JsonElement el = obj.get(key);
-        try
-        {
+        try {
             return (el != null && el.isJsonPrimitive()) ? el.getAsLong() : def;
-        }
-        catch (NumberFormatException e)
-        {
+        } catch (NumberFormatException e) {
             return def;
         }
     }
 
-    private static String encodePathSegment(String value)
-    {
+    private static String encodePathSegment(String value) {
         if (value == null) return "";
-        try
-        {
+        try {
             // URLEncoder targets query strings (space → '+'); convert to %20 for paths.
             return URLEncoder.encode(value, "UTF-8").replace("+", "%20");
-        }
-        catch (UnsupportedEncodingException e)
-        {
+        } catch (UnsupportedEncodingException e) {
             return value;
         }
     }
@@ -558,8 +497,7 @@ public class LootTrackerApiClient
      *
      * @return true on HTTP 2xx
      */
-    private boolean postJson(String path, JsonObject payload, String contextForLog)
-    {
+    private boolean postJson(String path, JsonObject payload, String contextForLog) {
         String url = config.apiUrl() + path;
         RequestBody body = RequestBody.create(JSON, gson.toJson(payload));
 
@@ -570,23 +508,18 @@ public class LootTrackerApiClient
                 .addHeader("Accept",       "application/json");
 
         String token = state.getVerificationCode();
-        if (token != null && !token.isEmpty())
-        {
+        if (token != null && !token.isEmpty()) {
             rb.addHeader("Authorization", "Bearer " + token);
         }
 
-        try (Response response = httpClient.newCall(rb.build()).execute())
-        {
-            if (!response.isSuccessful())
-            {
+        try (Response response = httpClient.newCall(rb.build()).execute()) {
+            if (!response.isSuccessful()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 log.debug("[{}] failed: HTTP {} — {}", contextForLog, response.code(), responseBody);
                 return false;
             }
             return true;
-        }
-        catch (IOException e)
-        {
+        } catch (IOException e) {
             log.debug("[{}] network failure: {}", contextForLog, e.getMessage());
             return false;
         }

@@ -46,8 +46,7 @@ import java.util.TreeMap;
  * <p>Pure Java; all methods are synchronized because loot events can arrive
  * from the client thread and scheduled executor tasks.</p>
  */
-public class RewardBatchDeduplicator
-{
+public class RewardBatchDeduplicator {
     /** How long an accepted batch fingerprint suppresses identical batches. */
     static final long DEFAULT_WINDOW_MS = 90_000L;
 
@@ -59,14 +58,12 @@ public class RewardBatchDeduplicator
     /** fingerprint → acceptance time (insertion-ordered for cheap pruning). */
     private final LinkedHashMap<String, Long> recent = new LinkedHashMap<>();
 
-    public RewardBatchDeduplicator()
-    {
+    public RewardBatchDeduplicator() {
         this(DEFAULT_WINDOW_MS);
     }
 
     /** Test seam: custom window. */
-    RewardBatchDeduplicator(long windowMs)
-    {
+    RewardBatchDeduplicator(long windowMs) {
         this.windowMs = windowMs;
     }
 
@@ -81,16 +78,14 @@ public class RewardBatchDeduplicator
      * @return {@code true} if this exact batch was already recorded recently
      *         and must be dropped
      */
-    public synchronized boolean isDuplicate(String source, List<ItemStack> items, long nowMs)
-    {
+    public synchronized boolean isDuplicate(String source, List<ItemStack> items, long nowMs) {
         if (items == null || items.isEmpty()) return false;
 
         prune(nowMs);
 
         String fp = fingerprint(source, items);
         Long acceptedAt = recent.get(fp);
-        if (acceptedAt != null && nowMs - acceptedAt < windowMs)
-        {
+        if (acceptedAt != null && nowMs - acceptedAt < windowMs) {
             return true;
         }
 
@@ -103,14 +98,11 @@ public class RewardBatchDeduplicator
      * source name and the merged multiset of {@code itemId:quantity} pairs
      * sorted by item id — invariant under item ordering and stack splitting.
      */
-    public static String fingerprint(String source, List<ItemStack> items)
-    {
+    public static String fingerprint(String source, List<ItemStack> items) {
         // Merge split stacks so {a:2} equals {a:1, a:1}.
         Map<Integer, Long> merged = new TreeMap<>();
-        if (items != null)
-        {
-            for (ItemStack item : items)
-            {
+        if (items != null) {
+            for (ItemStack item : items) {
                 if (item == null) continue;
                 merged.merge(item.getId(), (long) item.getQuantity(), Long::sum);
             }
@@ -118,8 +110,7 @@ public class RewardBatchDeduplicator
 
         StringBuilder sb = new StringBuilder();
         sb.append(source == null ? "" : source.toLowerCase()).append('|');
-        for (Map.Entry<Integer, Long> e : merged.entrySet())
-        {
+        for (Map.Entry<Integer, Long> e : merged.entrySet()) {
             sb.append(e.getKey()).append(':').append(e.getValue()).append(';');
         }
 
@@ -127,53 +118,41 @@ public class RewardBatchDeduplicator
     }
 
     /** Drops all remembered fingerprints (logout / account switch). */
-    public synchronized void clear()
-    {
+    public synchronized void clear() {
         recent.clear();
     }
 
-    private void prune(long nowMs)
-    {
+    private void prune(long nowMs) {
         Iterator<Map.Entry<String, Long>> it = recent.entrySet().iterator();
-        while (it.hasNext())
-        {
+        while (it.hasNext()) {
             Map.Entry<String, Long> e = it.next();
-            if (nowMs - e.getValue() >= windowMs || recent.size() > MAX_ENTRIES)
-            {
+            if (nowMs - e.getValue() >= windowMs || recent.size() > MAX_ENTRIES) {
                 it.remove();
-            }
-            else
-            {
+            } else {
                 // Insertion-ordered: the first young-enough entry means the
                 // rest are younger still (times are monotonic per call site).
                 break;
             }
         }
         // Enforce the cap even if the head entries are young.
-        while (recent.size() > MAX_ENTRIES)
-        {
+        while (recent.size() > MAX_ENTRIES) {
             Iterator<String> keys = recent.keySet().iterator();
             keys.next();
             keys.remove();
         }
     }
 
-    private static String sha256Hex(String input)
-    {
-        try
-        {
+    private static String sha256Hex(String input) {
+        try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte b : digest)
-            {
+            for (byte b : digest) {
                 hex.append(Character.forDigit((b >> 4) & 0xF, 16))
                    .append(Character.forDigit(b & 0xF, 16));
             }
             return hex.toString();
-        }
-        catch (java.security.NoSuchAlgorithmException e)
-        {
+        } catch (java.security.NoSuchAlgorithmException e) {
             // SHA-256 is mandated by the JVM spec; fall back to the raw key so
             // dedupe still works (just with longer keys) rather than crashing.
             return input;

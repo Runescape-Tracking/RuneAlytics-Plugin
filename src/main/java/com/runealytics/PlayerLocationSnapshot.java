@@ -28,8 +28,7 @@ import net.runelite.api.coords.WorldPoint;
  * produces the exact wire shape the API expects.</p>
  */
 @Getter
-public final class PlayerLocationSnapshot
-{
+public final class PlayerLocationSnapshot {
     @SerializedName("plane")      private int     plane;
     @SerializedName("world_x")    private int     worldX;
     @SerializedName("world_y")    private int     worldY;
@@ -68,8 +67,7 @@ public final class PlayerLocationSnapshot
             int regionId, int regionX, int regionY,
             int chunkX, int chunkY,
             String mapRegion, String areaName,
-            boolean instanced, int world, long timestamp)
-    {
+            boolean instanced, int world, long timestamp) {
         this.plane     = plane;
         this.worldX    = worldX;
         this.worldY    = worldY;
@@ -97,8 +95,7 @@ public final class PlayerLocationSnapshot
      * only reads {@code area_name} still shows it.
      */
     public static PlayerLocationSnapshot forInstance(WorldPoint at, String instanceName, boolean entrance,
-                                                     int world, long timestamp)
-    {
+                                                     int world, long timestamp) {
         PlayerLocationSnapshot s = new PlayerLocationSnapshot(
                 at.getPlane(), at.getX(), at.getY(),
                 at.getRegionID(), at.getRegionX(), at.getRegionY(),
@@ -128,8 +125,7 @@ public final class PlayerLocationSnapshot
      * location in logs/storage. {@code instanced} is {@code false} and
      * {@code area_name}/{@code map_region} are both {@code "Grand Exchange"}.
      */
-    public static PlayerLocationSnapshot privacyDecoy()
-    {
+    public static PlayerLocationSnapshot privacyDecoy() {
         return new PlayerLocationSnapshot(
                 0, 3164, 3477,
                 12598, 28, 21,
@@ -151,8 +147,7 @@ public final class PlayerLocationSnapshot
      *         otherwise the {@link #capture(Client)} result (which may be
      *         {@code null} if the player isn't renderable right now)
      */
-    public static PlayerLocationSnapshot captureRespectingPrivacy(Client client, PrivacySetting visibility)
-    {
+    public static PlayerLocationSnapshot captureRespectingPrivacy(Client client, PrivacySetting visibility) {
         return (visibility == PrivacySetting.PRIVATE) ? privacyDecoy() : capture(client);
     }
 
@@ -166,8 +161,7 @@ public final class PlayerLocationSnapshot
      * <p>For uploads use {@link #captureRespectingPrivacy} so the {@code private}
      * visibility decoy substitution is applied.</p>
      */
-    public static PlayerLocationSnapshot capture(Client client)
-    {
+    public static PlayerLocationSnapshot capture(Client client) {
         if (client == null) return null;
 
         Player local = client.getLocalPlayer();
@@ -203,8 +197,7 @@ public final class PlayerLocationSnapshot
      * when unresolved ({@link JsonObject#addProperty(String, String)} maps a
      * {@code null} string to {@code JsonNull}).</p>
      */
-    public JsonObject toJson()
-    {
+    public JsonObject toJson() {
         JsonObject o = new JsonObject();
         o.addProperty("plane",      plane);
         o.addProperty("world_x",    worldX);
@@ -224,12 +217,10 @@ public final class PlayerLocationSnapshot
         // capture still holds throw-away instance coordinates, so it must not claim
         // to be the template.
         String source = locationSource;
-        if (source == null && instanceEntrance)
-        {
+        if (source == null && instanceEntrance) {
             source = SOURCE_ENTRANCE;
         }
-        if (source != null)
-        {
+        if (source != null) {
             o.addProperty("instance_name", instanceName); // null -> JSON null
             o.addProperty("location_source", source);
         }
@@ -237,8 +228,7 @@ public final class PlayerLocationSnapshot
     }
 
     @Override
-    public String toString()
-    {
+    public String toString() {
         return "Location{world=" + world
                 + ", plane=" + plane
                 + ", wp=(" + worldX + "," + worldY + ")"

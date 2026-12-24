@@ -12,23 +12,20 @@ package com.runealytics;
  * {@link #hasTimedOut()} periodically during long operations and take
  * appropriate action.</p>
  */
-public class SyncWatchdog
-{
+public class SyncWatchdog {
     /** Maximum time a sync operation is allowed to run (milliseconds). */
     private static final long SYNC_TIMEOUT_MS = 30_000; // 30 seconds
 
     private final long startTimeMs;
 
-    public SyncWatchdog()
-    {
+    public SyncWatchdog() {
         this.startTimeMs = System.currentTimeMillis();
     }
 
     /**
      * @return {@code true} if the watchdog has detected a timeout
      */
-    public boolean hasTimedOut()
-    {
+    public boolean hasTimedOut() {
         long elapsedMs = System.currentTimeMillis() - startTimeMs;
         return elapsedMs > SYNC_TIMEOUT_MS;
     }
@@ -36,8 +33,7 @@ public class SyncWatchdog
     /**
      * @return elapsed time since sync start (milliseconds)
      */
-    public long getElapsedMs()
-    {
+    public long getElapsedMs() {
         return System.currentTimeMillis() - startTimeMs;
     }
 }

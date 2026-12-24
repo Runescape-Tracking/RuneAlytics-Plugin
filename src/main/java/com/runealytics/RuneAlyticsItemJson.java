@@ -20,8 +20,7 @@ import net.runelite.client.game.ItemManager;
  * itself, and so untradeable / charged variants (Scythe, Sanguinesti, etc.)
  * count toward the player's reported wealth.</p>
  */
-public final class RuneAlyticsItemJson
-{
+public final class RuneAlyticsItemJson {
     private RuneAlyticsItemJson() {}
 
     /**
@@ -29,16 +28,14 @@ public final class RuneAlyticsItemJson
      * non-empty slot in {@code container}. Returns an empty array if the
      * container is null/empty.
      */
-    public static JsonArray fromContainer(ItemContainer container)
-    {
+    public static JsonArray fromContainer(ItemContainer container) {
         JsonArray arr = new JsonArray();
         if (container == null) return arr;
 
         Item[] items = container.getItems();
         if (items == null) return arr;
 
-        for (Item item : items)
-        {
+        for (Item item : items) {
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
 
@@ -58,16 +55,14 @@ public final class RuneAlyticsItemJson
      * <p>Used by the heartbeat so the plugin sends lean item data and the
      * website owns all valuation.</p>
      */
-    public static JsonArray fromEquipment(ItemContainer container)
-    {
+    public static JsonArray fromEquipment(ItemContainer container) {
         JsonArray arr = new JsonArray();
         if (container == null) return arr;
 
         Item[] items = container.getItems();
         if (items == null) return arr;
 
-        for (int slot = 0; slot < items.length; slot++)
-        {
+        for (int slot = 0; slot < items.length; slot++) {
             Item item = items[slot];
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
@@ -86,16 +81,14 @@ public final class RuneAlyticsItemJson
      * {@code total} for every item — including untradeable / charged variants
      * resolved via {@link ItemValueResolver}.
      */
-    public static JsonArray fromContainerWithValues(ItemContainer container, ItemManager itemManager)
-    {
+    public static JsonArray fromContainerWithValues(ItemContainer container, ItemManager itemManager) {
         JsonArray arr = new JsonArray();
         if (container == null) return arr;
 
         Item[] items = container.getItems();
         if (items == null) return arr;
 
-        for (Item item : items)
-        {
+        for (Item item : items) {
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
 
@@ -116,15 +109,13 @@ public final class RuneAlyticsItemJson
      * Sum total GE value (with decomposition) of every item in {@code container}.
      * Returns 0 for a null/empty container.
      */
-    public static long containerTotalValue(ItemContainer container, ItemManager itemManager)
-    {
+    public static long containerTotalValue(ItemContainer container, ItemManager itemManager) {
         if (container == null) return 0L;
         Item[] items = container.getItems();
         if (items == null) return 0L;
 
         long total = 0L;
-        for (Item item : items)
-        {
+        for (Item item : items) {
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
             total += (long) ItemValueResolver.perItemGeValue(itemManager, item.getId()) * item.getQuantity();

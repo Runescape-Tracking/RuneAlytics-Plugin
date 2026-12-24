@@ -21,8 +21,7 @@ import java.util.function.Consumer;
 
 @Slf4j
 @Singleton
-public class RuneAlyticsSettingsPanel extends JPanel
-{
+public class RuneAlyticsSettingsPanel extends JPanel {
     private static final String RUNEALYTICS_URL = "https://www.runealytics.com";
     private static final String DISCORD_URL     = "https://runealytics.com/discord";
 
@@ -73,8 +72,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
             Client                       client,
             ProgressTracker              progressTracker,
             PrivacyWarningManager        privacyWarnings
-    )
-    {
+    ) {
         this.verificationPanel = verificationPanel;
         this.config            = config;
         this.state             = state;
@@ -93,8 +91,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         add(buildScrollPane(), BorderLayout.CENTER);
     }
 
-    private JScrollPane buildScrollPane()
-    {
+    private JScrollPane buildScrollPane() {
         scroll = new JScrollPane(buildContent());
         scroll.setBorder(null);
         scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
@@ -106,23 +103,18 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return scroll;
     }
 
-    private void rebuild()
-    {
-        if (!SwingUtilities.isEventDispatchThread())
-        {
+    private void rebuild() {
+        if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(this::rebuild);
             return;
         }
 
         scroll.setViewportView(buildContent());
 
-        if (state.isVerified())
-        {
+        if (state.isVerified()) {
             updateConnectionStatus(true,
                     "Linked as " + (state.getVerifiedUsername() != null ? state.getVerifiedUsername() : ""));
-        }
-        else
-        {
+        } else {
             updateConnectionStatus(false, "Your account is not linked.");
         }
 
@@ -130,13 +122,11 @@ public class RuneAlyticsSettingsPanel extends JPanel
         scroll.repaint();
     }
 
-    private JPanel buildContent()
-    {
+    private JPanel buildContent() {
         return state.isVerified() ? buildVerifiedContent() : buildUnverifiedContent();
     }
 
-    private JPanel buildVerifiedContent()
-    {
+    private JPanel buildVerifiedContent() {
         JPanel panel = rootPanel();
         panel.add(buildConnectionStatusCard());
         panel.add(vSpace(14));
@@ -155,8 +145,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return panel;
     }
 
-    private JPanel buildPrivacySection()
-    {
+    private JPanel buildPrivacySection() {
         JPanel p = verticalPanel();
 
         JPanel bankCard = settingsCard();
@@ -230,8 +219,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
      * "Show public status warnings" (eye above the player, chat line, sidebar box,
      * Wilderness panel) and "Reset remembered dismissal". Independent of Online Status.
      */
-    private JPanel buildWarningsCard()
-    {
+    private JPanel buildWarningsCard() {
         JPanel card = settingsCard();
 
         JLabel title = new JLabel("Show public status warnings");
@@ -257,8 +245,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         JToggleButton on = new JToggleButton("On");
         JToggleButton off = new JToggleButton("Off");
         boolean enabled = config.showPublicStatusWarnings();
-        for (JToggleButton b : new JToggleButton[]{on, off})
-        {
+        for (JToggleButton b : new JToggleButton[]{on, off}) {
             b.setFont(cf(Font.PLAIN, 12f));
             b.setFocusPainted(false);
             b.setOpaque(true);
@@ -272,8 +259,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         off.setSelected(!enabled);
         applyPillStyle(on);
         applyPillStyle(off);
-        on.addItemListener(e ->
-        {
+        on.addItemListener(e -> {
             applyPillStyle(on);
             applyPillStyle(off);
             if (on.isSelected() && !config.showPublicStatusWarnings()) config.showPublicStatusWarnings(true);
@@ -288,8 +274,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         reset.setToolTipText(any
                 ? "Show the Wilderness warnings again on every account that ticked \"Remember dismissal\""
                 : "No account has a remembered dismissal");
-        reset.addActionListener(e ->
-        {
+        reset.addActionListener(e -> {
             if (privacyWarnings != null) privacyWarnings.resetRememberedDismissals();
             reset.setEnabled(false);
         });
@@ -297,8 +282,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return card;
     }
 
-    private JPanel buildPillToggle(PrivacySetting current, Consumer<PrivacySetting> onChange)
-    {
+    private JPanel buildPillToggle(PrivacySetting current, Consumer<PrivacySetting> onChange) {
         JPanel row = new JPanel(new GridLayout(1, PrivacySetting.values().length, 5, 0));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -309,8 +293,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         PrivacySetting[] values = PrivacySetting.values();
         JToggleButton[] buttons = new JToggleButton[values.length];
 
-        for (int i = 0; i < values.length; i++)
-        {
+        for (int i = 0; i < values.length; i++) {
             PrivacySetting v = values[i];
 
             JToggleButton btn = new JToggleButton(v.getLabel());
@@ -327,8 +310,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
             row.add(btn);
         }
 
-        for (int i = 0; i < values.length; i++)
-        {
+        for (int i = 0; i < values.length; i++) {
             final PrivacySetting v = values[i];
             final JToggleButton btn = buttons[i];
             final JToggleButton[] all = buttons;
@@ -336,13 +318,11 @@ public class RuneAlyticsSettingsPanel extends JPanel
             applyPillStyle(btn);
 
             btn.addItemListener(e -> {
-                for (JToggleButton b : all)
-                {
+                for (JToggleButton b : all) {
                     applyPillStyle(b);
                 }
 
-                if (btn.isSelected())
-                {
+                if (btn.isSelected()) {
                     onChange.accept(v);
                 }
             });
@@ -351,10 +331,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return row;
     }
 
-    private void applyPillStyle(JToggleButton btn)
-    {
-        if (btn.isSelected())
-        {
+    private void applyPillStyle(JToggleButton btn) {
+        if (btn.isSelected()) {
             Color red = new Color(205, 66, 66);
             btn.setBackground(red);
             btn.setForeground(Color.WHITE);
@@ -362,9 +340,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
                     new LineBorder(new Color(225, 85, 85), 1),
                     new EmptyBorder(6, 2, 6, 2)
             ));
-        }
-        else
-        {
+        } else {
             btn.setBackground(new Color(40, 40, 43));
             btn.setForeground(new Color(220, 220, 220));
             btn.setBorder(new CompoundBorder(
@@ -374,8 +350,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         }
     }
 
-    private JPanel buildUnverifiedContent()
-    {
+    private JPanel buildUnverifiedContent() {
         JPanel panel = rootPanel();
         panel.add(buildVerificationSection());
         panel.add(vSpace(14));
@@ -390,8 +365,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return panel;
     }
 
-    private JPanel buildVerificationSection()
-    {
+    private JPanel buildVerificationSection() {
         JPanel p = verticalPanel();
 
         p.add(sectionHeader("ACCOUNT VERIFICATION"));
@@ -422,8 +396,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
                 "Your RuneLite client is now linked to your RuneAlytics account."));
         p.add(vSpace(10));
 
-        if (state.isLoggedIn())
-        {
+        if (state.isLoggedIn()) {
             p.add(sectionHeader("VERIFICATION CODE"));
             p.add(vSpace(4));
             codeField = RuneAlyticsUi.inputField();
@@ -440,9 +413,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
             p.add(verifyButton);
             p.add(vSpace(8));
             p.add(buildConnectionStatusCard());
-        }
-        else
-        {
+        } else {
             codeField = null;
             verifyButton = null;
 
@@ -457,8 +428,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return p;
     }
 
-    private static JPanel settingsCard()
-    {
+    private static JPanel settingsCard() {
         JPanel card = new AutoHeightPanel();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBackground(CARD_BG);
@@ -473,8 +443,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return card;
     }
 
-    private JPanel buildConnectionStatusCard()
-    {
+    private JPanel buildConnectionStatusCard() {
         JPanel card = settingsCard();
 
         JPanel row = new JPanel();
@@ -513,8 +482,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return card;
     }
 
-    private JPanel buildBenefitsSection()
-    {
+    private JPanel buildBenefitsSection() {
         JPanel p = verticalPanel();
 
         addBenefitCard(p, "Real-time Boss & Drop Tracking",
@@ -539,8 +507,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return p;
     }
 
-    private void addBenefitCard(JPanel parent, String title, String desc)
-    {
+    private void addBenefitCard(JPanel parent, String title, String desc) {
         JPanel card = settingsCard();
 
         JLabel t = new JLabel("<html><body style='width:" + TEXT_WRAP_PX + "px; margin:0; padding:0'>" + title + "</body></html>");
@@ -559,8 +526,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
      * the button only queues a full re-read and snapshot upload (handled on the
      * client thread and a background executor by {@link ProgressTracker}).
      */
-    private JPanel buildAchievementsSection()
-    {
+    private JPanel buildAchievementsSection() {
         JPanel p = verticalPanel();
 
         p.add(compactLabel(
@@ -573,10 +539,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
 
         JButton resyncBtn = buildTealButton("Resync Achievements");
         resyncBtn.setToolTipText("Re-read and resend all quest, diary and combat achievement progress (once every 5 minutes)");
-        resyncBtn.addActionListener(e ->
-        {
-            if (progressTracker.requestResync())
-            {
+        resyncBtn.addActionListener(e -> {
+            if (progressTracker.requestResync()) {
                 showResyncCooldown(resyncBtn);
             }
         });
@@ -591,10 +555,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
      * counts down on it ("Resync in 4:59"), once a second; restores it after.
      * The Swing timer stops itself, so nothing keeps running once it ends.
      */
-    private void showResyncCooldown(JButton btn)
-    {
-        if (progressTracker.resyncCooldownRemainingMs() <= 0)
-        {
+    private void showResyncCooldown(JButton btn) {
+        if (progressTracker.resyncCooldownRemainingMs() <= 0) {
             btn.setText("Resync Achievements");
             btn.setEnabled(true);
             return;
@@ -602,10 +564,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
         btn.setEnabled(false);
         updateResyncLabel(btn);
         javax.swing.Timer tick = new javax.swing.Timer(1_000, null);
-        tick.addActionListener(ev ->
-        {
-            if (progressTracker.resyncCooldownRemainingMs() <= 0 || !btn.isDisplayable())
-            {
+        tick.addActionListener(ev -> {
+            if (progressTracker.resyncCooldownRemainingMs() <= 0 || !btn.isDisplayable()) {
                 tick.stop();
                 btn.setText("Resync Achievements");
                 btn.setEnabled(true);
@@ -616,14 +576,12 @@ public class RuneAlyticsSettingsPanel extends JPanel
         tick.start();
     }
 
-    private void updateResyncLabel(JButton btn)
-    {
+    private void updateResyncLabel(JButton btn) {
         long secs = (progressTracker.resyncCooldownRemainingMs() + 999) / 1_000;
         btn.setText(String.format("Resync in %d:%02d", secs / 60, secs % 60));
     }
 
-    private JPanel buildNeedHelpSection()
-    {
+    private JPanel buildNeedHelpSection() {
         JPanel p = verticalPanel();
 
         p.add(sectionHeader("NEED HELP?"));
@@ -650,8 +608,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return p;
     }
 
-    private JPanel buildStepCard(String stepNum, String title, String body)
-    {
+    private JPanel buildStepCard(String stepNum, String title, String body) {
         JPanel card = new AutoHeightPanel();
         card.setLayout(new BoxLayout(card, BoxLayout.X_AXIS));
         card.setBackground(STEP_CARD_BG);
@@ -681,13 +638,10 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return card;
     }
 
-    private JLabel buildStepIcon(String num)
-    {
-        JLabel icon = new JLabel(num, SwingConstants.CENTER)
-        {
+    private JLabel buildStepIcon(String num) {
+        JLabel icon = new JLabel(num, SwingConstants.CENTER) {
             @Override
-            protected void paintComponent(Graphics g)
-            {
+            protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
 
                 g2.setRenderingHint(
@@ -720,23 +674,19 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return icon;
     }
 
-    private void triggerVerification()
-    {
-        if (codeField == null)
-        {
+    private void triggerVerification() {
+        if (codeField == null) {
             return;
         }
 
         String code = codeField.getText().trim().toUpperCase();
 
-        if (code.isEmpty())
-        {
+        if (code.isEmpty()) {
             updateConnectionStatus(false, "Enter the code from RuneAlytics.com.");
             return;
         }
 
-        if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
-        {
+        if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null) {
             updateConnectionStatus(false, "Log into RuneScape first to link your account.");
             return;
         }
@@ -750,12 +700,9 @@ public class RuneAlyticsSettingsPanel extends JPanel
         executorService.submit(() -> {
             String errorMsg = null;
 
-            try
-            {
+            try {
                 errorMsg = apiClient.verifyTokenWithDetail(code, rsn);
-            }
-            catch (Exception e)
-            {
+            } catch (Exception e) {
                 errorMsg = e.getMessage() != null
                         ? e.getMessage()
                         : "Network error — check your connection.";
@@ -767,8 +714,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
             final String finalError = errorMsg;
 
             SwingUtilities.invokeLater(() -> {
-                if (verified)
-                {
+                if (verified) {
                     verificationPanel.saveAccountToken(rsn, code);
                     config.authToken(code);
                     state.setVerified(true);
@@ -776,11 +722,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
                     state.setVerificationCode(code);
 
                     rebuild();
-                }
-                else
-                {
-                    if (verifyButton != null)
-                    {
+                } else {
+                    if (verifyButton != null) {
                         verifyButton.setText("Verify Account");
                         verifyButton.setEnabled(true);
                     }
@@ -799,10 +742,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
         });
     }
 
-    private void updateConnectionStatus(boolean connected, String detail)
-    {
-        if (connectionIconLabel == null)
-        {
+    private void updateConnectionStatus(boolean connected, String detail) {
+        if (connectionIconLabel == null) {
             return;
         }
 
@@ -819,13 +760,11 @@ public class RuneAlyticsSettingsPanel extends JPanel
         );
     }
 
-    private void openExternalLink(String url, String siteName)
-    {
+    private void openExternalLink(String url, String siteName) {
         RuneAlyticsUi.confirmAndOpenLink(this, url, siteName);
     }
 
-    private JButton buildGoldButton(String text)
-    {
+    private JButton buildGoldButton(String text) {
         JButton btn = new JButton(text);
 
         btn.setFocusPainted(false);
@@ -846,8 +785,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return btn;
     }
 
-    private JButton buildTealButton(String text)
-    {
+    private JButton buildTealButton(String text) {
         JButton btn = new JButton(text);
 
         btn.setFocusPainted(false);
@@ -869,8 +807,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return btn;
     }
 
-    private JPanel rootPanel()
-    {
+    private JPanel rootPanel() {
         JPanel panel = new JPanel();
 
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
@@ -882,8 +819,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return panel;
     }
 
-    private JLabel sectionHeader(String text)
-    {
+    private JLabel sectionHeader(String text) {
         JLabel lbl = new JLabel(text);
 
         lbl.setFont(cf(Font.BOLD, 11f));
@@ -893,8 +829,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return lbl;
     }
 
-    private JLabel buildVersionLabel()
-    {
+    private JLabel buildVersionLabel() {
         JLabel lbl = new JLabel("RuneAlytics v1.0.0");
 
         lbl.setFont(cf(Font.PLAIN, 11f));
@@ -904,13 +839,11 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return lbl;
     }
 
-    private static JLabel compactLabel(String text, Color fg, Font font)
-    {
+    private static JLabel compactLabel(String text, Color fg, Font font) {
         return compactLabel(text, fg, font, TEXT_WRAP_PX);
     }
 
-    private static JLabel compactLabel(String text, Color fg, Font font, int wrapPx)
-    {
+    private static JLabel compactLabel(String text, Color fg, Font font, int wrapPx) {
         JLabel lbl = new JLabel(
                 "<html><body style='width:" + wrapPx + "px; margin:0; padding:0'>"
                         + text
@@ -924,8 +857,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return lbl;
     }
 
-    private static JPanel verticalPanel()
-    {
+    private static JPanel verticalPanel() {
         JPanel p = new AutoHeightPanel();
 
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
@@ -935,20 +867,16 @@ public class RuneAlyticsSettingsPanel extends JPanel
         return p;
     }
 
-    private static Component vSpace(int px)
-    {
+    private static Component vSpace(int px) {
         return Box.createRigidArea(new Dimension(0, px));
     }
 
-    private static Component hSpace(int px)
-    {
+    private static Component hSpace(int px) {
         return Box.createRigidArea(new Dimension(px, 0));
     }
 
-    private static String escapeHtml(String s)
-    {
-        if (s == null)
-        {
+    private static String escapeHtml(String s) {
+        if (s == null) {
             return "";
         }
 
@@ -958,11 +886,9 @@ public class RuneAlyticsSettingsPanel extends JPanel
                 .replace(">", "&gt;");
     }
 
-    public void refreshLoginState()
-    {
+    public void refreshLoginState() {
         SwingUtilities.invokeLater(() -> {
-            if (!state.isVerified())
-            {
+            if (!state.isVerified()) {
                 rebuild();
             }
         });
@@ -970,69 +896,55 @@ public class RuneAlyticsSettingsPanel extends JPanel
         verificationPanel.refreshLoginState();
     }
 
-    public void updateVerificationStatus(boolean verified, String username)
-    {
+    public void updateVerificationStatus(boolean verified, String username) {
         SwingUtilities.invokeLater(() -> {
             rebuild();
 
-            if (verified)
-            {
+            if (verified) {
                 updateConnectionStatus(true,
                         "Linked as " + (username != null ? username : ""));
-            }
-            else
-            {
+            } else {
                 updateConnectionStatus(false, "Your account is not linked.");
             }
         });
     }
 
-    public void refreshPrivacySettings()
-    {
-        if (state.isVerified())
-        {
+    public void refreshPrivacySettings() {
+        if (state.isVerified()) {
             rebuild();
         }
     }
 
-    private void handleVerificationStatusChange()
-    {
+    private void handleVerificationStatusChange() {
         SwingUtilities.invokeLater(this::rebuild);
     }
 
-    private static final class AutoHeightPanel extends JPanel
-    {
+    private static final class AutoHeightPanel extends JPanel {
         @Override
-        public Dimension getMaximumSize()
-        {
+        public Dimension getMaximumSize() {
             Dimension preferred = getPreferredSize();
             return new Dimension(Integer.MAX_VALUE, preferred.height);
         }
     }
 
-    private static final class UpperCaseFilter extends DocumentFilter
-    {
+    private static final class UpperCaseFilter extends DocumentFilter {
         private final int maxLen;
 
-        UpperCaseFilter(int maxLen)
-        {
+        UpperCaseFilter(int maxLen) {
             this.maxLen = maxLen;
         }
 
         @Override
         public void insertString(FilterBypass fb, int offset, String string, AttributeSet attr)
-                throws BadLocationException
-        {
-            if (string == null)
-            {
+                throws BadLocationException {
+            if (string == null) {
                 return;
             }
 
             String upper = string.toUpperCase();
             int current = fb.getDocument().getLength();
 
-            if (current + upper.length() > maxLen)
-            {
+            if (current + upper.length() > maxLen) {
                 upper = upper.substring(0, Math.max(0, maxLen - current));
             }
 
@@ -1041,10 +953,8 @@ public class RuneAlyticsSettingsPanel extends JPanel
 
         @Override
         public void replace(FilterBypass fb, int offset, int length, String text, AttributeSet attrs)
-                throws BadLocationException
-        {
-            if (text == null)
-            {
+                throws BadLocationException {
+            if (text == null) {
                 super.replace(fb, offset, length, null, attrs);
                 return;
             }
@@ -1052,8 +962,7 @@ public class RuneAlyticsSettingsPanel extends JPanel
             String upper = text.toUpperCase();
             int current = fb.getDocument().getLength() - length;
 
-            if (current + upper.length() > maxLen)
-            {
+            if (current + upper.length() > maxLen) {
                 upper = upper.substring(0, Math.max(0, maxLen - current));
             }
 

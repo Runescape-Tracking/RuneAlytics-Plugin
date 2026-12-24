@@ -17,15 +17,13 @@ import java.util.concurrent.*;
  * thread dumps.</p>
  */
 @Slf4j
-public class SyncExecutorFactory
-{
+public class SyncExecutorFactory {
     /**
      * Creates a dedicated single-thread scheduled executor for loot syncs.
      *
      * @return a ScheduledExecutorService with one worker thread
      */
-    public static ScheduledExecutorService createSyncExecutor()
-    {
+    public static ScheduledExecutorService createSyncExecutor() {
         ThreadFactory threadFactory = r -> {
             Thread t = new Thread(r, "RuneAlytics-Sync");
             t.setDaemon(true);
@@ -42,20 +40,15 @@ public class SyncExecutorFactory
      *
      * @param executor the executor to shut down
      */
-    public static void shutdown(ScheduledExecutorService executor)
-    {
+    public static void shutdown(ScheduledExecutorService executor) {
         if (executor == null) return;
 
         executor.shutdown();
-        try
-        {
-            if (!executor.awaitTermination(5, TimeUnit.SECONDS))
-            {
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
                 executor.shutdownNow();
             }
-        }
-        catch (InterruptedException e)
-        {
+        } catch (InterruptedException e) {
             log.debug("[sync-executor] Interrupted while shutting down sync executor: {}", e.getMessage());
             executor.shutdownNow();
         }

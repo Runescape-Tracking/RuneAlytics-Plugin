@@ -51,8 +51,7 @@ import java.util.Map;
  * so a live-updating session does not thrash the layout.</p>
  */
 @Singleton
-public class RuneAlyticsXpTrackerPanel extends PluginPanel
-{
+public class RuneAlyticsXpTrackerPanel extends PluginPanel {
     // ── Shared theme (referenced by the row / detail components) ──────────────
     // Base background matches the other RuneAlytics tabs (Loot Tracker etc.).
     static final Color CARD_BG     = ColorScheme.DARKER_GRAY_COLOR;
@@ -124,8 +123,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
     public RuneAlyticsXpTrackerPanel(RuneAlyticsXpSessionManager sessionManager,
                                      RunealyticsConfig config,
                                      RuneAlyticsState state,
-                                     SkillIconManager iconManager)
-    {
+                                     SkillIconManager iconManager) {
         super(false);
         this.sessionManager = sessionManager;
         this.config         = config;
@@ -165,8 +163,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         add(scroll, BorderLayout.CENTER);
     }
 
-    private JPanel buildHeader()
-    {
+    private JPanel buildHeader() {
         // Standard tab header shell (matches Loot Tracker exactly), then the
         // account/XP-today/summary/controls block on the same fixed panel.
         JPanel header = RuneAlyticsUi.buildStandardHeaderPanel("XP Tracker");
@@ -280,10 +277,8 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
      * design reflows within the available space and is never clipped by the
      * always-on vertical scrollbar.
      */
-    private static final class ScrollableView extends JPanel implements Scrollable
-    {
-        ScrollableView(LayoutManager layout)
-        {
+    private static final class ScrollableView extends JPanel implements Scrollable {
+        ScrollableView(LayoutManager layout) {
             super(layout);
         }
 
@@ -294,8 +289,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 
-    private JPanel buildMainView()
-    {
+    private JPanel buildMainView() {
         // Only the scrollable body: chart + skills list. The branding header,
         // account row, XP-today banner, summary, and controls are all fixed
         // above this in buildHeader() (added at BorderLayout.NORTH).
@@ -355,16 +349,13 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
     // ── Lifecycle: run the refresh timer only while attached ──────────────────
 
     @Override
-    public void addNotify()
-    {
+    public void addNotify() {
         super.addNotify();
-        if (refreshTimer == null)
-        {
+        if (refreshTimer == null) {
             refreshTimer = new Timer(1000, e -> refresh());
             refreshTimer.setRepeats(true);
         }
-        if (liveFadeTimer == null)
-        {
+        if (liveFadeTimer == null) {
             // ~15fps animation tick that only fades LIVE indicators (no-op per row
             // unless its opacity actually changed), so the fade is smooth without
             // running a full data refresh.
@@ -377,36 +368,30 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
     }
 
     @Override
-    public void removeNotify()
-    {
+    public void removeNotify() {
         if (refreshTimer != null) refreshTimer.stop();
         if (liveFadeTimer != null) liveFadeTimer.stop();
         super.removeNotify();
     }
 
     /** Fades the LIVE indicator on every currently-listed skill row. */
-    private void tickLiveFades()
-    {
+    private void tickLiveFades() {
         long now = System.currentTimeMillis();
-        for (Skill s : lastOrder)
-        {
+        for (Skill s : lastOrder) {
             RuneAlyticsXpSkillRow row = rows.get(s);
             if (row != null) row.tickLiveFade(now);
         }
     }
 
-    void setPlugin(RuneAlyticsPlugin plugin)
-    {
+    void setPlugin(RuneAlyticsPlugin plugin) {
         this.plugin = plugin;
     }
 
     // ── Refresh ───────────────────────────────────────────────────────────────
 
     /** Recomputes all displayed values. Must run on the EDT. */
-    public void refresh()
-    {
-        if (!SwingUtilities.isEventDispatchThread())
-        {
+    public void refresh() {
+        if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(this::refresh);
             return;
         }
@@ -429,8 +414,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         // "Today" total is always shown (all skills).
         todayVal.setText(XpFormat.comma(sessionManager.todayXpGained()) + " xp");
 
-        if (!config.enableXpTracker())
-        {
+        if (!config.enableXpTracker()) {
             emptyLabel.setText("XP Tracker is disabled in RuneAlytics settings.");
             emptyLabel.setVisible(true);
             clearRows();
@@ -460,22 +444,19 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         eyeButton.setForeground(showHidden ? XP_GREEN : MUTED);
 
         // Detail view, if showing
-        if (detailPanel.getSkill() != null && isDetailShowing())
-        {
+        if (detailPanel.getSkill() != null && isDetailShowing()) {
             RuneAlyticsXpSkillState st = sessionManager.getState(detailPanel.getSkill());
             if (st == null) showMain();
             else            detailPanel.update(st, now, activeNow);
         }
 
         // Skill rows
-        if (config.enableXpTracker())
-        {
+        if (config.enableXpTracker()) {
             updateSkillRows(now, activeNow);
         }
     }
 
-    private void updateSkillRows(long now, long activeNow)
-    {
+    private void updateSkillRows(long now, long activeNow) {
         List<RuneAlyticsXpSkillState> states =
                 sessionManager.snapshotStates(config.xpShowAllSkills(), showHidden);
 
@@ -484,13 +465,11 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
 
         emptyLabel.setVisible(states.isEmpty());
 
-        if (!order.equals(lastOrder))
-        {
+        if (!order.equals(lastOrder)) {
             // Membership / order changed — rebuild the list (rows are reused).
             lastOrder = order;
             skillListPanel.removeAll();
-            for (RuneAlyticsXpSkillState st : states)
-            {
+            for (RuneAlyticsXpSkillState st : states) {
                 RuneAlyticsXpSkillRow row = rows.computeIfAbsent(st.getSkill(), s ->
                         new RuneAlyticsXpSkillRow(s, iconManager, config,
                                 this::showSkillDetail, this::onResetSkillRate,
@@ -502,8 +481,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
             skillListPanel.repaint();
         }
 
-        for (RuneAlyticsXpSkillState st : states)
-        {
+        for (RuneAlyticsXpSkillState st : states) {
             RuneAlyticsXpSkillRow row = rows.get(st.getSkill());
             if (row == null) continue;
             // The row manages its own "LIVE" indicator (15s window + fade) from the
@@ -513,10 +491,8 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         }
     }
 
-    private void clearRows()
-    {
-        if (!lastOrder.isEmpty())
-        {
+    private void clearRows() {
+        if (!lastOrder.isEmpty()) {
             lastOrder = new ArrayList<>();
             skillListPanel.removeAll();
             skillListPanel.revalidate();
@@ -530,13 +506,11 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
      * levels reflect that skill; XP/hr is tinted to the skill's colour, and its
      * icon + name appear top-right.
      */
-    private void updateFeaturedSummary(long now, long activeNow, long liveWindow)
-    {
+    private void updateFeaturedSummary(long now, long activeNow, long liveWindow) {
         Skill featured = sessionManager.featuredSkill(now, liveWindow);
         RuneAlyticsXpSkillState fs = (featured != null) ? sessionManager.getState(featured) : null;
 
-        if (fs == null)
-        {
+        if (fs == null) {
             if (lastFeatured != null) { summarySkillName.setText(""); summarySkillIcon.setImage(null); lastFeatured = null; }
             totalVal.setText("0");
             rateVal.setText(config.xpShowPerHour() ? "0" : "—");
@@ -555,17 +529,13 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         overallSparkline.setSamples(fs.rateHistorySnapshot());
 
         // Only touch the icon/name when the featured skill actually changes.
-        if (featured != lastFeatured)
-        {
+        if (featured != lastFeatured) {
             lastFeatured = featured;
             summarySkillName.setText(RuneAlyticsXpSkillRow.prettyName(featured));
             summarySkillName.setForeground(c);
-            try
-            {
+            try {
                 summarySkillIcon.setImage(iconManager.getSkillImage(featured, true));
-            }
-            catch (Exception ignored)
-            {
+            } catch (Exception ignored) {
                 summarySkillIcon.setImage(null);
             }
         }
@@ -583,30 +553,20 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         levelsVal.setText(Integer.toString(Math.max(0, cur - start)));
     }
 
-    private void updateSyncBadge(long now)
-    {
+    private void updateSyncBadge(long now) {
         if (now < syncMessageUntil) return; // keep a transient message visible
 
         String text;
         Color fg;
-        if (!state.isLoggedIn())
-        {
+        if (!state.isLoggedIn()) {
             text = "OFFLINE"; fg = MUTED;
-        }
-        else if (!state.isVerified())
-        {
+        } else if (!state.isVerified()) {
             text = "NOT LINKED"; fg = GOLD;
-        }
-        else if (state.isSyncInProgress())
-        {
+        } else if (state.isSyncInProgress()) {
             text = "SYNCING…"; fg = TEAL;
-        }
-        else if (config.xpAutoSync())
-        {
+        } else if (config.xpAutoSync()) {
             text = "AUTO-SYNC ON"; fg = XP_GREEN;
-        }
-        else
-        {
+        } else {
             text = "LINKED"; fg = XP_GREEN;
         }
         syncBadge.setText(text);
@@ -614,10 +574,8 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
     }
 
     /** Shows a short-lived status message in the sync badge (called from the plugin). */
-    public void showSyncMessage(String message, boolean positive)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
+    public void showSyncMessage(String message, boolean positive) {
+        SwingUtilities.invokeLater(() -> {
             syncMessageUntil = System.currentTimeMillis() + 3000L;
             syncBadge.setText(message.toUpperCase());
             syncBadge.setForeground(positive ? XP_GREEN : new Color(255, 140, 140));
@@ -626,8 +584,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
 
     // ── Navigation ────────────────────────────────────────────────────────────
 
-    private void showSkillDetail(Skill skill)
-    {
+    private void showSkillDetail(Skill skill) {
         RuneAlyticsXpSkillState st = sessionManager.getState(skill);
         if (st == null) return;
         long now = System.currentTimeMillis();
@@ -636,33 +593,28 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         cards.show(cardPanel, CARD_DETAIL);
     }
 
-    private void showMain()
-    {
+    private void showMain() {
         cards.show(cardPanel, CARD_MAIN);
     }
 
-    private boolean isDetailShowing()
-    {
+    private boolean isDetailShowing() {
         return detailPanel.isVisible() && detailPanel.getParent() != null
                 && detailPanel.getWidth() > 0;
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────
 
-    private void onSyncClicked()
-    {
+    private void onSyncClicked() {
         RuneAlyticsPlugin p = plugin;
         if (p != null) p.syncXpSession(true);
     }
 
-    private void onTogglePause()
-    {
+    private void onTogglePause() {
         sessionManager.setManualPaused(!sessionManager.isManualPaused());
         refresh();
     }
 
-    private void onResetSession()
-    {
+    private void onResetSession() {
         // Flush the finished session's XP/hr to the website BEFORE clearing it, so
         // clearing a session records its data for analysis (ended = true).
         RuneAlyticsPlugin p = plugin;
@@ -672,29 +624,25 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         refresh();
     }
 
-    private void onResetSkill(Skill skill)
-    {
+    private void onResetSkill(Skill skill) {
         sessionManager.resetSkill(skill);
         rows.remove(skill);
         showMain();
         refresh();
     }
 
-    private void onResetSkillRate(Skill skill)
-    {
+    private void onResetSkillRate(Skill skill) {
         sessionManager.resetSkillRate(skill);
         refresh();
     }
 
-    private void onToggleShowHidden()
-    {
+    private void onToggleShowHidden() {
         showHidden = !showHidden;
         lastOrder = new ArrayList<>(); // force list rebuild (membership changes)
         refresh();
     }
 
-    private void onToggleHide(Skill skill)
-    {
+    private void onToggleHide(Skill skill) {
         sessionManager.setHidden(skill, !sessionManager.isHidden(skill));
         rows.remove(skill);
         lastOrder = new ArrayList<>(); // force rebuild so the row appears/disappears
@@ -702,16 +650,14 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         refresh();
     }
 
-    private void onToggleFavorite(Skill skill)
-    {
+    private void onToggleFavorite(Skill skill) {
         sessionManager.setFavorite(skill, !sessionManager.isFavorite(skill));
         refresh();
     }
 
     // ── Small builders ────────────────────────────────────────────────────────
 
-    private JPanel card()
-    {
+    private JPanel card() {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(CARD_BG);
@@ -724,8 +670,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
     }
 
     /** A summary stat cell with its caption + value vertically & horizontally centered. */
-    private JComponent statCell(String caption, JLabel valueLabel, Color valueColor)
-    {
+    private JComponent statCell(String caption, JLabel valueLabel, Color valueColor) {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(CELL_BG);
@@ -753,8 +698,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         return p;
     }
 
-    private JLabel sectionLabel(String text)
-    {
+    private JLabel sectionLabel(String text) {
         JLabel l = new JLabel(text);
         l.setFont(SECTION_FONT);
         l.setForeground(GOLD);
@@ -762,8 +706,7 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
         return l;
     }
 
-    private JButton accentButton(String text, Color bg, Color border)
-    {
+    private JButton accentButton(String text, Color bg, Color border) {
         JButton b = new JButton(text);
         b.setFont(new Font("Calibri", Font.BOLD, 12));
         b.setForeground(Color.WHITE);
@@ -780,13 +723,11 @@ public class RuneAlyticsXpTrackerPanel extends PluginPanel
     }
 
     /** "rune alytics" → "Rune Alytics". */
-    static String prettyAccount(String normalized)
-    {
+    static String prettyAccount(String normalized) {
         // Normalized keys are lowercase; title-case each word for display.
         String[] parts = normalized.split(" ");
         StringBuilder sb = new StringBuilder();
-        for (String part : parts)
-        {
+        for (String part : parts) {
             if (part.isEmpty()) continue;
             if (sb.length() > 0) sb.append(' ');
             sb.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));

@@ -48,8 +48,7 @@ import static net.runelite.client.ui.ColorScheme.DARK_GRAY_COLOR;
  * {@code BorderLayout.NORTH} so cards keep their preferred height and never
  * stretch to fill the tall scroll viewport.</p>
  */
-class RuneAlyticsXpSkillDetailPanel extends JPanel
-{
+class RuneAlyticsXpSkillDetailPanel extends JPanel {
     private static final Font H_FONT      = new Font("Calibri", Font.BOLD, 16);
     private static final Font LBL_FONT     = new Font("Calibri", Font.PLAIN, 11);
     private static final Font VAL_FONT     = new Font("Calibri", Font.BOLD, 13);
@@ -114,8 +113,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     RuneAlyticsXpSkillDetailPanel(SkillIconManager iconManager, RunealyticsConfig config,
                                   RuneAlyticsXpSessionManager sessionManager,
                                   Runnable onBack, Consumer<Skill> onResetSkill,
-                                  Consumer<Skill> onResetSkillRate)
-    {
+                                  Consumer<Skill> onResetSkillRate) {
         this.iconManager      = iconManager;
         this.config           = config;
         this.sessionManager   = sessionManager;
@@ -142,8 +140,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         back.setFont(new Font("Calibri", Font.BOLD, 12));
         back.setForeground(TEAL);
         back.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        back.addMouseListener(new MouseAdapter()
-        {
+        back.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) { if (onBack != null) onBack.run(); }
         });
         afkBadge.setFont(new Font("Calibri", Font.BOLD, 10));
@@ -262,8 +259,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
                 new EmptyBorder(5, 10, 5, 10)));
         resetBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
         resetBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
-        resetBtn.addActionListener(e ->
-        {
+        resetBtn.addActionListener(e -> {
             if (this.skill != null && this.onResetSkill != null) this.onResetSkill.accept(this.skill);
         });
         content.add(resetBtn);
@@ -272,8 +268,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** Points the panel at a skill and resets its per-skill drop cache. */
-    void showSkill(Skill skill)
-    {
+    void showSkill(Skill skill) {
         this.skill = skill;
         lastDropSignature = -1;
         lastSuppliesSignature = Long.MIN_VALUE;
@@ -284,18 +279,14 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         sparkline.setLineColor(accent);
         gainedVal.setForeground(accent);
         resetBtn.setText("Reset " + RuneAlyticsXpSkillRow.prettyName(skill) + " XP");
-        try
-        {
+        try {
             iconLabel.setImage(iconManager.getSkillImage(skill, false));
-        }
-        catch (Exception ignored)
-        {
+        } catch (Exception ignored) {
             iconLabel.setImage(null);
         }
     }
 
-    Skill getSkill()
-    {
+    Skill getSkill() {
         return skill;
     }
 
@@ -305,8 +296,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
      * @param wallNow   real wall-clock ms (for "time ago" on drops)
      * @param activeNow active-session-clock ms (for all rate/time calculations)
      */
-    void update(RuneAlyticsXpSkillState st, long wallNow, long activeNow)
-    {
+    void update(RuneAlyticsXpSkillState st, long wallNow, long activeNow) {
         if (st == null) return;
 
         boolean ignoreAfk = config.xpIgnoreAfk();
@@ -359,15 +349,11 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
      * and resume together during AFK.
      */
     private void updateEconomy(RuneAlyticsXpSkillState st, long activeNow,
-                               boolean ignoreAfk, long afk)
-    {
+                               boolean ignoreAfk, long afk) {
         SkillEconomyTracker.Snapshot econ;
-        try
-        {
+        try {
             econ = sessionManager.economy().snapshot(skill != null ? skill.getName() : null);
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             econ = SkillEconomyTracker.Snapshot.EMPTY;
         }
 
@@ -384,8 +370,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** Switches the profit card between GE and high-alch valuation (tab buttons). */
-    private void setProfitMode(boolean alch)
-    {
+    private void setProfitMode(boolean alch) {
         if (showAlchPrices == alch) return;
         showAlchPrices = alch;
         styleTabButtons();
@@ -393,8 +378,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** Renders the profit card from the cached snapshot in the selected valuation. */
-    private void renderProfit()
-    {
+    private void renderProfit() {
         SkillEconomyTracker.Snapshot econ = lastEcon;
         long profit  = showAlchPrices ? econ.sessionProfitAlch() : econ.sessionProfitGe();
         long made    = showAlchPrices ? econ.sessionOutputAlch   : econ.sessionOutputGe;
@@ -419,8 +403,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
      * {@code ceil(xpToNext / (totalGained / actions))}. Returns 0 when there is
      * no session data to average yet.
      */
-    private static long actionsRemaining(RuneAlyticsXpSkillState st, long xpToNext)
-    {
+    private static long actionsRemaining(RuneAlyticsXpSkillState st, long xpToNext) {
         long gained = st.getTotalGained();
         long actions = st.getActions();
         if (xpToNext <= 0 || gained <= 0 || actions <= 0) return 0L;
@@ -428,10 +411,8 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** GP/hr cell: signed compact rate, green for profit, red for loss, "—" when unknown. */
-    private static void setRate(JLabel label, long profitGp, long activeMs)
-    {
-        if (activeMs < 3_000L)
-        {
+    private static void setRate(JLabel label, long profitGp, long activeMs) {
+        if (activeMs < 3_000L) {
             label.setText("—");
             label.setForeground(MUTED);
             return;
@@ -442,27 +423,22 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** Session-profit cell: signed compact total with profit/loss colouring. */
-    private static void setProfit(JLabel label, long profitGp)
-    {
+    private static void setProfit(JLabel label, long profitGp) {
         label.setText(signedCompact(profitGp) + " gp");
         label.setForeground(profitGp < 0 ? PROFIT_NEG : PROFIT_POS);
     }
 
-    private static String signedCompact(long gp)
-    {
+    private static String signedCompact(long gp) {
         return gp < 0 ? "-" + XpFormat.compactUpper(-gp) : "+" + XpFormat.compactUpper(gp);
     }
 
-    private void updateSupplies(SkillEconomyTracker.Snapshot econ)
-    {
+    private void updateSupplies(SkillEconomyTracker.Snapshot econ) {
         // Cheap change signature so the lists aren't rebuilt on every refresh tick.
         long signature = 17L;
-        for (SkillEconomyTracker.ItemFlow f : econ.sessionSupplies)
-        {
+        for (SkillEconomyTracker.ItemFlow f : econ.sessionSupplies) {
             signature = signature * 31L + f.getItemId() * 1_000_003L + f.getQuantity();
         }
-        for (SkillEconomyTracker.ItemFlow f : econ.todaySupplies)
-        {
+        for (SkillEconomyTracker.ItemFlow f : econ.todaySupplies) {
             signature = signature * 31L + f.getItemId() * 7_000_003L + f.getQuantity();
         }
         if (signature == lastSuppliesSignature) return;
@@ -472,23 +448,18 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         fillSupplyList(suppliesTodayList, econ.todaySupplies);
     }
 
-    private void fillSupplyList(JPanel list, java.util.List<SkillEconomyTracker.ItemFlow> flows)
-    {
+    private void fillSupplyList(JPanel list, java.util.List<SkillEconomyTracker.ItemFlow> flows) {
         list.removeAll();
-        if (flows.isEmpty())
-        {
+        if (flows.isEmpty()) {
             JLabel none = new JLabel("No supplies used yet");
             none.setFont(DROP_FONT);
             none.setForeground(MUTED);
             none.setAlignmentX(Component.LEFT_ALIGNMENT);
             list.add(none);
-        }
-        else
-        {
+        } else {
             long totalGe = 0L;
             int shown = Math.min(flows.size(), MAX_SUPPLY_ROWS);
-            for (int i = 0; i < shown; i++)
-            {
+            for (int i = 0; i < shown; i++) {
                 SkillEconomyTracker.ItemFlow f = flows.get(i);
                 list.add(supplyRow(
                         f.getItemName() + "  ×" + XpFormat.comma(f.getQuantity()),
@@ -496,8 +467,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
                         TEXT));
             }
             for (SkillEconomyTracker.ItemFlow f : flows) totalGe += f.getGeGp();
-            if (flows.size() > shown)
-            {
+            if (flows.size() > shown) {
                 list.add(supplyRow("… " + (flows.size() - shown) + " more", "", MUTED));
             }
             list.add(supplyRow("Total", XpFormat.compactUpper(totalGe) + " gp", GOLD));
@@ -506,8 +476,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         list.repaint();
     }
 
-    private JPanel supplyRow(String left, String right, Color leftColor)
-    {
+    private JPanel supplyRow(String left, String right, Color leftColor) {
         JPanel row = new JPanel(new BorderLayout());
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -528,10 +497,8 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         return row;
     }
 
-    private void updateDrops(RuneAlyticsXpSkillState st, long nowMs)
-    {
-        if (!config.xpShowRecentDrops())
-        {
+    private void updateDrops(RuneAlyticsXpSkillState st, long nowMs) {
+        if (!config.xpShowRecentDrops()) {
             dropsCard.setVisible(false);
             return;
         }
@@ -539,8 +506,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
 
         List<RuneAlyticsXpSkillState.XpDrop> drops = st.recentDropsSnapshot();
         int signature = drops.isEmpty() ? 0 : (drops.size() * 31 + drops.get(0).amount);
-        if (signature == lastDropSignature)
-        {
+        if (signature == lastDropSignature) {
             // Only the "time ago" text drifts; refresh those labels cheaply.
             refreshDropTimes(nowMs, drops);
             return;
@@ -548,19 +514,15 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         lastDropSignature = signature;
 
         dropsList.removeAll();
-        if (drops.isEmpty())
-        {
+        if (drops.isEmpty()) {
             JLabel none = new JLabel("No XP drops yet");
             none.setFont(DROP_FONT);
             none.setForeground(MUTED);
             none.setAlignmentX(Component.LEFT_ALIGNMENT);
             dropsList.add(none);
-        }
-        else
-        {
+        } else {
             int shown = Math.min(drops.size(), 12);
-            for (int i = 0; i < shown; i++)
-            {
+            for (int i = 0; i < shown; i++) {
                 RuneAlyticsXpSkillState.XpDrop d = drops.get(i);
                 JPanel row = new JPanel(new BorderLayout());
                 row.setOpaque(false);
@@ -586,17 +548,14 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         dropsList.repaint();
     }
 
-    private void refreshDropTimes(long nowMs, List<RuneAlyticsXpSkillState.XpDrop> drops)
-    {
+    private void refreshDropTimes(long nowMs, List<RuneAlyticsXpSkillState.XpDrop> drops) {
         Component[] rows = dropsList.getComponents();
         int shown = Math.min(Math.min(rows.length, drops.size()), 12);
-        for (int i = 0; i < shown; i++)
-        {
+        for (int i = 0; i < shown; i++) {
             if (!(rows[i] instanceof JPanel)) continue;
             JPanel row = (JPanel) rows[i];
             Object east = ((BorderLayout) row.getLayout()).getLayoutComponent(BorderLayout.EAST);
-            if (east instanceof JLabel)
-            {
+            if (east instanceof JLabel) {
                 ((JLabel) east).setText(XpFormat.ago(nowMs - drops.get(i).timeMs));
             }
         }
@@ -610,8 +569,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
      * made/spent/today breakdown line. The tab buttons switch which valuation
      * every figure on the card uses.
      */
-    private JPanel buildProfitCard()
-    {
+    private JPanel buildProfitCard() {
         JPanel p = card();
         p.add(sectionLabel("PROFIT"));
         p.add(Box.createRigidArea(new Dimension(0, 6)));
@@ -648,8 +606,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
      * Builds one profit tab button in the same style as the panel's Sync /
      * Reset buttons (Calibri bold, filled background, rounded line border).
      */
-    private JButton tabButton(String text)
-    {
+    private JButton tabButton(String text) {
         JButton b = new JButton(text);
         b.setFont(new Font("Calibri", Font.BOLD, 12));
         b.setFocusPainted(false);
@@ -663,14 +620,12 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** Selected tab gets the Sync-button blue; the other gets the muted pause-button grey. */
-    private void styleTabButtons()
-    {
+    private void styleTabButtons() {
         styleTab(gePricesBtn, !showAlchPrices);
         styleTab(highAlchBtn, showAlchPrices);
     }
 
-    private static void styleTab(JButton b, boolean selected)
-    {
+    private static void styleTab(JButton b, boolean selected) {
         b.setForeground(selected ? Color.WHITE : MUTED);
         b.setBackground(selected ? new Color(30, 50, 80) : new Color(40, 44, 60));
         b.setBorder(new CompoundBorder(
@@ -683,8 +638,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
      * child components, so the click lands anywhere on the card): reset this
      * skill's session XP, reset only its XP/hr timing, or both.
      */
-    private void installResetMenu(JComponent... targets)
-    {
+    private void installResetMenu(JComponent... targets) {
         JPopupMenu menu = new JPopupMenu();
         JMenuItem title = new JMenuItem("Reset…");
         title.setEnabled(false);
@@ -692,18 +646,15 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         menu.addSeparator();
 
         JMenuItem resetRate = new JMenuItem("Reset XP/hr");
-        resetRate.addActionListener(e ->
-        {
+        resetRate.addActionListener(e -> {
             if (skill != null && onResetSkillRate != null) onResetSkillRate.accept(skill);
         });
         JMenuItem resetSession = new JMenuItem("Reset session XP");
-        resetSession.addActionListener(e ->
-        {
+        resetSession.addActionListener(e -> {
             if (skill != null && onResetSkill != null) onResetSkill.accept(skill);
         });
         JMenuItem resetBoth = new JMenuItem("Reset both");
-        resetBoth.addActionListener(e ->
-        {
+        resetBoth.addActionListener(e -> {
             if (skill == null) return;
             if (onResetSkillRate != null) onResetSkillRate.accept(skill);
             if (onResetSkill != null) onResetSkill.accept(skill);
@@ -712,25 +663,21 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         menu.add(resetSession);
         menu.add(resetBoth);
 
-        MouseAdapter popup = new MouseAdapter()
-        {
+        MouseAdapter popup = new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) { maybeShow(e); }
 
             @Override public void mouseReleased(MouseEvent e) { maybeShow(e); }
 
-            private void maybeShow(MouseEvent e)
-            {
+            private void maybeShow(MouseEvent e) {
                 if (e.isPopupTrigger()) menu.show(e.getComponent(), e.getX(), e.getY());
             }
         };
-        for (JComponent target : targets)
-        {
+        for (JComponent target : targets) {
             target.addMouseListener(popup);
         }
     }
 
-    private JLabel subSectionLabel(String text)
-    {
+    private JLabel subSectionLabel(String text) {
         JLabel l = new JLabel(text);
         l.setFont(new Font("Calibri", Font.BOLD, 11));
         // Same teal as the "KNOW MORE. PLAY SMARTER." tagline, for visibility.
@@ -739,8 +686,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         return l;
     }
 
-    private JPanel card()
-    {
+    private JPanel card() {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(CARD_BG);
@@ -753,8 +699,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
     }
 
     /** Stat cell with caption + value vertically & horizontally centered. */
-    private JComponent statCell(String caption, JLabel valueLabel, Color valueColor)
-    {
+    private JComponent statCell(String caption, JLabel valueLabel, Color valueColor) {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(CELL_BG);
@@ -783,8 +728,7 @@ class RuneAlyticsXpSkillDetailPanel extends JPanel
         return p;
     }
 
-    private JLabel sectionLabel(String text)
-    {
+    private JLabel sectionLabel(String text) {
         JLabel l = new JLabel(text);
         l.setFont(SECTION_FONT);
         l.setForeground(GOLD);

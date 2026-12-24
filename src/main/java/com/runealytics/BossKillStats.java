@@ -9,8 +9,7 @@ import java.util.Map;
 
 @Getter
 @Setter
-public class BossKillStats
-{
+public class BossKillStats {
     private String npcName;
     private int    npcId;
     private int    killCount;
@@ -22,8 +21,7 @@ public class BossKillStats
     private List<AggregatedDrop> preloadedDrops = new ArrayList<>();
     private boolean manualSync = false;
 
-    public BossKillStats(String npcName, int npcId)
-    {
+    public BossKillStats(String npcName, int npcId) {
         this.npcName      = npcName;
         this.npcId        = npcId;
         this.killCount    = 0;
@@ -33,8 +31,7 @@ public class BossKillStats
         this.killHistory  = new ArrayList<>();
     }
 
-    public void prestige()
-    {
+    public void prestige() {
         this.prestige++;
         this.killCount      = 0;
         this.totalLootValue = 0;
@@ -43,22 +40,19 @@ public class BossKillStats
         this.preloadedDrops.clear();
     }
 
-    public long getLastKillTimestamp()
-    {
+    public long getLastKillTimestamp() {
         if (killHistory == null || killHistory.isEmpty()) return 0L;
         return killHistory.get(killHistory.size() - 1).getTimestamp();
     }
 
-    public void addKill(LootStorageData.KillRecord kill)
-    {
+    public void addKill(LootStorageData.KillRecord kill) {
         if (kill == null) return;
 
         killHistory.add(kill);
         this.killCount++;
 
         long killValue = 0;
-        for (LootStorageData.DropRecord drop : kill.getDrops())
-        {
+        for (LootStorageData.DropRecord drop : kill.getDrops()) {
             killValue += drop.getTotalValue();
             if (drop.getTotalValue() > highestDrop)
                 highestDrop = drop.getTotalValue();
@@ -66,19 +60,15 @@ public class BossKillStats
         this.totalLootValue += killValue;
     }
 
-    public void setPreloadedDrops(List<AggregatedDrop> drops)
-    {
+    public void setPreloadedDrops(List<AggregatedDrop> drops) {
         this.preloadedDrops = drops != null ? new ArrayList<>(drops) : new ArrayList<>();
     }
 
-    public List<AggregatedDrop> getAggregatedDrops()
-    {
+    public List<AggregatedDrop> getAggregatedDrops() {
         Map<Integer, AggregatedDrop> aggregatedMap = new HashMap<>();
 
-        for (LootStorageData.KillRecord kill : killHistory)
-        {
-            for (LootStorageData.DropRecord drop : kill.getDrops())
-            {
+        for (LootStorageData.KillRecord kill : killHistory) {
+            for (LootStorageData.DropRecord drop : kill.getDrops()) {
                 AggregatedDrop agg = aggregatedMap.computeIfAbsent(
                         drop.getItemId(),
                         id -> new AggregatedDrop(
@@ -95,8 +85,7 @@ public class BossKillStats
 
         List<AggregatedDrop> result = new ArrayList<>(aggregatedMap.values());
 
-        if (result.isEmpty() && preloadedDrops != null && !preloadedDrops.isEmpty())
-        {
+        if (result.isEmpty() && preloadedDrops != null && !preloadedDrops.isEmpty()) {
             return new ArrayList<>(preloadedDrops);
         }
 
@@ -105,8 +94,7 @@ public class BossKillStats
 
     @Getter
     @Setter
-    public static class AggregatedDrop
-    {
+    public static class AggregatedDrop {
         private int     itemId;
         private String  itemName;
         private int     totalQuantity;
@@ -124,8 +112,7 @@ public class BossKillStats
 
         public AggregatedDrop(int itemId, String itemName,
                               int totalQuantity, long totalValue, int dropCount,
-                              long gePrice, long highAlchValue)
-        {
+                              long gePrice, long highAlchValue) {
             this.itemId        = itemId;
             this.itemName      = itemName;
             this.totalQuantity = totalQuantity;

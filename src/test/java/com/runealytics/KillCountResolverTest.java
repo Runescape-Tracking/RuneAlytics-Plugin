@@ -12,13 +12,11 @@ import static org.junit.Assert.assertNull;
  * exactly-once consume contract, the correlation window, monotonic
  * regression rejection and account-switch clearing.
  */
-public class KillCountResolverTest
-{
+public class KillCountResolverTest {
     private KillCountResolver resolver;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         // Production passes BossNames::normalize; these tests use it too so
         // the chat-name → storage-key mapping is exercised.
         resolver = new KillCountResolver(BossNames::normalize);
@@ -27,8 +25,7 @@ public class KillCountResolverTest
     // ── Pattern coverage ──────────────────────────────────────────────────────
 
     @Test
-    public void observe_standardKillCount()
-    {
+    public void observe_standardKillCount() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
         assertNotNull(obs);
@@ -37,8 +34,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_barrowsChestCount()
-    {
+    public void observe_barrowsChestCount() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your Barrows chest count is: 279.", 1_000L);
         assertNotNull(obs);
@@ -47,8 +43,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_gauntletCompletionCount()
-    {
+    public void observe_gauntletCompletionCount() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your Gauntlet completion count is: 12.", 1_000L);
         assertNotNull(obs);
@@ -57,8 +52,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_corruptedGauntletDistinctFromNormal()
-    {
+    public void observe_corruptedGauntletDistinctFromNormal() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your Corrupted Gauntlet completion count is: 5.", 1_000L);
         assertNotNull(obs);
@@ -66,8 +60,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_completedRaidCount()
-    {
+    public void observe_completedRaidCount() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your completed Chambers of Xeric count is: 57.", 1_000L);
         assertNotNull(obs);
@@ -76,8 +69,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_subduedWintertodtCount()
-    {
+    public void observe_subduedWintertodtCount() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your subdued Wintertodt count is: 245.", 1_000L);
         assertNotNull(obs);
@@ -86,8 +78,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_lunarChestFallbackMapsToMoonsOfPeril()
-    {
+    public void observe_lunarChestFallbackMapsToMoonsOfPeril() {
         KillCountResolver.KcObservation obs =
                 resolver.observe("Your Lunar Chest count is: 11.", 1_000L);
         assertNotNull(obs);
@@ -96,8 +87,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_stripsColorTagsAndParsesCommas()
-    {
+    public void observe_stripsColorTagsAndParsesCommas() {
         KillCountResolver.KcObservation obs = resolver.observe(
                 "Your <col=ff0000>Zulrah</col> kill count is: <col=ff0000>1,234</col>.", 1_000L);
         assertNotNull(obs);
@@ -106,8 +96,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_nonKcMessagesIgnored()
-    {
+    public void observe_nonKcMessagesIgnored() {
         assertNull(resolver.observe("You feel something weird sneaking into your backpack.", 1_000L));
         assertNull(resolver.observe("Welcome to Old School RuneScape.", 1_000L));
         assertNull(resolver.observe(null, 1_000L));
@@ -115,8 +104,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_zeroOrMalformedCountIgnored()
-    {
+    public void observe_zeroOrMalformedCountIgnored() {
         assertNull(resolver.observe("Your Vorkath kill count is: 0.", 1_000L));
         // Overflowing number must not throw, just be ignored.
         assertNull(resolver.observe("Your Vorkath kill count is: 99999999999999999999.", 1_000L));
@@ -125,8 +113,7 @@ public class KillCountResolverTest
     // ── Consume contract ──────────────────────────────────────────────────────
 
     @Test
-    public void consume_returnsPendingKcExactlyOnce()
-    {
+    public void consume_returnsPendingKcExactlyOnce() {
         resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
 
         assertEquals(Integer.valueOf(100), resolver.consume("Vorkath", 2_000L));
@@ -135,8 +122,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void consume_isPerBoss()
-    {
+    public void consume_isPerBoss() {
         resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
         resolver.observe("Your Zulrah kill count is: 50.", 1_000L);
 
@@ -145,8 +131,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void consume_expiredObservationReturnsNull()
-    {
+    public void consume_expiredObservationReturnsNull() {
         resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
         assertNull(resolver.consume("Vorkath",
                 1_000L + KillCountResolver.CONSUME_WINDOW_MS + 1));
@@ -155,15 +140,13 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void consume_unknownBossReturnsNull()
-    {
+    public void consume_unknownBossReturnsNull() {
         assertNull(resolver.consume("Vorkath", 1_000L));
         assertNull(resolver.consume(null, 1_000L));
     }
 
     @Test
-    public void consume_normalizesTheLookupName()
-    {
+    public void consume_normalizesTheLookupName() {
         resolver.observe("Your completed Theatre of Blood count is: 8.", 1_000L);
         // Caller may pass any alias that normalises to the same key.
         assertEquals(Integer.valueOf(8), resolver.consume("tob", 2_000L));
@@ -172,8 +155,7 @@ public class KillCountResolverTest
     // ── Monotonic guard ───────────────────────────────────────────────────────
 
     @Test
-    public void observe_rejectsRegressions()
-    {
+    public void observe_rejectsRegressions() {
         resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
         assertNull(resolver.observe("Your Vorkath kill count is: 99.", 2_000L));
         // The higher pending value must be untouched.
@@ -181,8 +163,7 @@ public class KillCountResolverTest
     }
 
     @Test
-    public void observe_acceptsEqualAndHigher()
-    {
+    public void observe_acceptsEqualAndHigher() {
         resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
         assertNotNull(resolver.observe("Your Vorkath kill count is: 100.", 2_000L));
         assertNotNull(resolver.observe("Your Vorkath kill count is: 101.", 3_000L));
@@ -192,8 +173,7 @@ public class KillCountResolverTest
     // ── Account isolation ─────────────────────────────────────────────────────
 
     @Test
-    public void clear_dropsPendingAndMonotonicState()
-    {
+    public void clear_dropsPendingAndMonotonicState() {
         resolver.observe("Your Vorkath kill count is: 100.", 1_000L);
         resolver.clear();
 

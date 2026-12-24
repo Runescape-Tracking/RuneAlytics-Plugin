@@ -9,8 +9,7 @@ import java.util.UUID;
  * names; Gson leaves out {@code null} fields. The UUID is minted when the event
  * is created and kept across retries and restarts, so the server can drop repeats.
  */
-public final class SlayerTaskEvent
-{
+public final class SlayerTaskEvent {
     public static final String ASSIGNED = "assigned";
     public static final String PROGRESS = "progress";
     public static final String EXTENDED = "extended";
@@ -29,8 +28,7 @@ public final class SlayerTaskEvent
     @SerializedName("remaining") final Integer remaining;
     @SerializedName("schema_version") final int schemaVersion = 1;
 
-    SlayerTaskEvent(String type, long occurredAt, SlayerTaskTracker.Task task, Integer amount, Integer remaining)
-    {
+    SlayerTaskEvent(String type, long occurredAt, SlayerTaskTracker.Task task, Integer amount, Integer remaining) {
         this.eventUuid = UUID.randomUUID().toString();
         this.type = type;
         this.occurredAt = occurredAt;
@@ -42,23 +40,19 @@ public final class SlayerTaskEvent
         this.remaining = clamp(remaining);
     }
 
-    public String getEventUuid()
-    {
+    public String getEventUuid() {
         return eventUuid;
     }
 
-    public String getType()
-    {
+    public String getType() {
         return type;
     }
 
-    private static String cap(String s, int max)
-    {
+    private static String cap(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 
-    private static Integer clamp(Integer v)
-    {
+    private static Integer clamp(Integer v) {
         return v == null ? null : Math.max(0, Math.min(10_000, v));
     }
 }

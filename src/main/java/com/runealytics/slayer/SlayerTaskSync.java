@@ -41,13 +41,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @Slf4j
 @Singleton
-public class SlayerTaskSync
-{
+public class SlayerTaskSync {
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
     /** Saved per account: the task the server last heard about, and unsent events. */
-    static final class Saved
-    {
+    static final class Saved {
         SlayerTaskTracker.Task task;
         List<SlayerTaskEvent> events;
     }
@@ -76,8 +74,7 @@ public class SlayerTaskSync
 
     @Inject
     public SlayerTaskSync(Client client, RunealyticsConfig config, RuneAlyticsState state,
-                          OkHttpClient http, Gson gson, ScheduledExecutorService executor)
-    {
+                          OkHttpClient http, Gson gson, ScheduledExecutorService executor) {
         this.client = client;
         this.config = config;
         this.state = state;
@@ -87,15 +84,13 @@ public class SlayerTaskSync
     }
 
     /** Plugin startUp; {@code store} may be null (nothing is kept across restarts then). */
-    public void start(ProgressStore store)
-    {
+    public void start(ProgressStore store) {
         this.store = store;
         account = null;
     }
 
     /** Plugin shutDown / logout: send what's pending and save. Client thread. */
-    public void onLoggedOut()
-    {
+    public void onLoggedOut() {
         if (account == null) return;
         tracker.flush(System.currentTimeMillis());
         save();
@@ -103,21 +98,16 @@ public class SlayerTaskSync
         account = null;
     }
 
-    public void onVarChanged(int varpId, int varbitId)
-    {
+    public void onVarChanged(int varpId, int varbitId) {
         if (SlayerTaskReader.isTaskVar(varpId, varbitId)) varsDirty = true;
     }
 
-    public void onChatMessage(ChatMessage event)
-    {
+    public void onChatMessage(ChatMessage event) {
         if (account == null || !config.shareSlayerTasks()) return;
         ChatMessageType type = event.getType();
-        if (type == ChatMessageType.GAMEMESSAGE || type == ChatMessageType.SPAM)
-        {
+        if (type == ChatMessageType.GAMEMESSAGE || type == ChatMessageType.SPAM) {
             tracker.onSignal(SlayerChatParser.parseChat(event.getMessage()), null, System.currentTimeMillis());
-        }
-        else if ("!task".equalsIgnoreCase(event.getMessage() == null ? "" : event.getMessage().trim()) && isOwn(event))
-        {
+        } else if ("!task".equalsIgnoreCase(event.getMessage() == null ? "" : event.getMessage().trim()) && isOwn(event)) {
             // RuneLite writes its reply onto this same line a moment later.
             taskCommand = event.getMessageNode();
             taskCommandUntilMs = System.currentTimeMillis() + 10_000L;
@@ -125,8 +115,7 @@ public class SlayerTaskSync
     }
 
     /** Typed by this player: only their own !task counts, never someone else's. */
-    private boolean isOwn(ChatMessage event)
-    {
+    private boolean isOwn(ChatMessage event) {
         if (event.getType() == ChatMessageType.PRIVATECHATOUT) return true;
         if (event.getType() == ChatMessageType.PRIVATECHAT) return false;
         String sender = CurrentPlayerIdentityService.normalizeUsername(
@@ -135,21 +124,17 @@ public class SlayerTaskSync
     }
 
     /** True while waiting for RuneLite's reply to the player's own !task (tests). */
-    boolean isWatchingTaskCommand()
-    {
+    boolean isWatchingTaskCommand() {
         return taskCommand != null;
     }
 
     /** RuneLite's reply to the player's !task, read from that line only. */
-    private void readTaskCommand(long now)
-    {
+    private void readTaskCommand(long now) {
         if (taskCommand == null) return;
         SlayerChatParser.Signal s = SlayerChatParser.parseTaskCommand(taskCommand.getRuneLiteFormatMessage());
-        if (s != null || now > taskCommandUntilMs)
-        {
+        if (s != null || now > taskCommandUntilMs) {
             taskCommand = null;
-            if (s != null)
-            {
+            if (s != null) {
                 tracker.confirm(s, now);
                 saveDirty = true;
             }
@@ -157,22 +142,17 @@ public class SlayerTaskSync
     }
 
     /** "Share Slayer tasks" changed: off drops anything unsent; on catches the server up. */
-    public void onShareToggled(boolean enabled)
-    {
-        if (!enabled)
-        {
+    public void onShareToggled(boolean enabled) {
+        if (!enabled) {
             outbox.clear();
             saveDirty = true;
-        }
-        else
-        {
+        } else {
             loginSync = true;
         }
     }
 
     /** Game tick (client thread). */
-    public void onGameTick()
-    {
+    public void onGameTick() {
         if (!config.shareSlayerTasks()) return;
         Player me = client.getLocalPlayer();
         String name = me != null ? CurrentPlayerIdentityService.normalizeUsername(me.getName()) : null;
@@ -181,11 +161,9 @@ public class SlayerTaskSync
 
         long now = System.currentTimeMillis();
         readDialog(now);
-        if (loginSync || varsDirty)
-        {
+        if (loginSync || varsDirty) {
             SlayerTaskTracker.Task t = SlayerTaskReader.read(client);
-            if (t != null)
-            {
+            if (t != null) {
                 if (loginSync) tracker.onLogin(t, now);
                 else tracker.observe(t, now);
                 loginSync = false;
@@ -200,11 +178,9 @@ public class SlayerTaskSync
     }
 
     /** Loads the account's saved state off the client thread; true once it's in place. */
-    private boolean switchAccount(String name)
-    {
+    private boolean switchAccount(String name) {
         Object[] got = loaded.get();
-        if (got != null && name.equals(got[0]))
-        {
+        if (got != null && name.equals(got[0])) {
             loaded.set(null);
             loading = false;
             Saved saved = (Saved) got[1];
@@ -216,20 +192,15 @@ public class SlayerTaskSync
             loginSync = true;
             return true;
         }
-        if (!loading)
-        {
+        if (!loading) {
             loading = true;
             final ProgressStore s = store;
-            executor.execute(() ->
-            {
+            executor.execute(() -> {
                 Saved saved = null;
-                try
-                {
+                try {
                     String json = s != null ? s.read(fileName(name)) : null;
                     if (json != null) saved = gson.fromJson(json, Saved.class);
-                }
-                catch (IOException | RuntimeException e)
-                {
+                } catch (IOException | RuntimeException e) {
                     log.debug("[Slayer] could not read saved state: {}", e.getMessage());
                 }
                 loaded.set(new Object[]{name, saved});
@@ -238,12 +209,10 @@ public class SlayerTaskSync
         return false;
     }
 
-    private void readDialog(long now)
-    {
+    private void readDialog(long now) {
         Widget text = client.getWidget(InterfaceID.ChatLeft.TEXT);
         String t = text != null && !text.isHidden() ? text.getText() : null;
-        if (t == null || t.equals(lastDialog))
-        {
+        if (t == null || t.equals(lastDialog)) {
             lastDialog = t;
             return;
         }
@@ -255,15 +224,13 @@ public class SlayerTaskSync
         tracker.onSignal(s, master == null || master.isEmpty() ? null : master, now);
     }
 
-    private void enqueue(SlayerTaskEvent e)
-    {
+    private void enqueue(SlayerTaskEvent e) {
         if (!config.shareSlayerTasks()) return;
         outbox.add(e);
         saveDirty = true;
     }
 
-    private void save()
-    {
+    private void save() {
         saveDirty = false;
         final ProgressStore s = store;
         final String acct = account;
@@ -272,22 +239,17 @@ public class SlayerTaskSync
         saved.task = tracker.getTask();
         saved.events = outbox.snapshot();
         final String json = gson.toJson(saved);
-        executor.execute(() ->
-        {
-            try
-            {
+        executor.execute(() -> {
+            try {
                 s.write(fileName(acct), json);
-            }
-            catch (IOException e)
-            {
+            } catch (IOException e) {
                 log.debug("[Slayer] could not save state: {}", e.getMessage());
             }
         });
     }
 
     /** Sends the next batch when this account is the verified one. Any thread. */
-    private void pump()
-    {
+    private void pump() {
         final SlayerEventOutbox box = outbox;
         String token = state.getVerificationCode();
         String verified = CurrentPlayerIdentityService.normalizeUsername(state.getVerifiedUsername());
@@ -303,38 +265,27 @@ public class SlayerTaskSync
                 .addHeader("Authorization", "Bearer " + token)
                 .addHeader("Accept", "application/json")
                 .build();
-        http.newCall(request).enqueue(new Callback()
-        {
+        http.newCall(request).enqueue(new Callback() {
             @Override
-            public void onFailure(Call call, IOException e)
-            {
+            public void onFailure(Call call, IOException e) {
                 log.debug("[Slayer] send failed: {}", e.getMessage());
                 box.failed(System.currentTimeMillis(), random);
             }
 
             @Override
-            public void onResponse(Call call, Response response)
-            {
-                try (Response r = response)
-                {
+            public void onResponse(Call call, Response response) {
+                try (Response r = response) {
                     int code = r.code();
-                    if (r.isSuccessful())
-                    {
+                    if (r.isSuccessful()) {
                         box.acknowledged(ackedIds(r.body() != null ? r.body().string() : "", batch));
-                    }
-                    else if (code == 400 || code == 422)
-                    {
+                    } else if (code == 400 || code == 422) {
                         log.debug("[Slayer] server rejected the batch (HTTP {}), dropping {} event(s)", code, batch.size());
                         box.dropInflight();
-                    }
-                    else
-                    {
+                    } else {
                         log.debug("[Slayer] send failed: HTTP {}", code);
                         box.failed(System.currentTimeMillis(), random);
                     }
-                }
-                catch (IOException | RuntimeException e)
-                {
+                } catch (IOException | RuntimeException e) {
                     log.debug("[Slayer] send failed: {}", e.getMessage());
                     box.failed(System.currentTimeMillis(), random);
                 }
@@ -343,37 +294,29 @@ public class SlayerTaskSync
     }
 
     /** UUIDs the server answered for; every event in the batch when the reply has no acks. */
-    Set<String> ackedIds(String responseBody, List<SlayerTaskEvent> batch)
-    {
+    Set<String> ackedIds(String responseBody, List<SlayerTaskEvent> batch) {
         Set<String> ids = new HashSet<>();
-        try
-        {
+        try {
             JsonObject json = gson.fromJson(responseBody, JsonObject.class);
-            if (json != null && json.has("acks") && json.get("acks").isJsonArray())
-            {
-                for (JsonElement a : json.getAsJsonArray("acks"))
-                {
+            if (json != null && json.has("acks") && json.get("acks").isJsonArray()) {
+                for (JsonElement a : json.getAsJsonArray("acks")) {
                     JsonObject ack = a.getAsJsonObject();
                     if (!ack.has("event_uuid")) continue;
-                    if ("rejected".equals(ack.has("status") ? ack.get("status").getAsString() : null))
-                    {
+                    if ("rejected".equals(ack.has("status") ? ack.get("status").getAsString() : null)) {
                         log.debug("[Slayer] event rejected: {}", ack);
                     }
                     ids.add(ack.get("event_uuid").getAsString());
                 }
                 return ids;
             }
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             log.debug("[Slayer] unreadable reply: {}", e.getMessage());
         }
         for (SlayerTaskEvent e : batch) ids.add(e.getEventUuid());
         return ids;
     }
 
-    static String fileName(String account)
-    {
+    static String fileName(String account) {
         return "slayer-" + account.replaceAll("[^a-z0-9]", "_") + ".json";
     }
 }

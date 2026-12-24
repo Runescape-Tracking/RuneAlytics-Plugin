@@ -21,13 +21,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /** Only the player's own !task is picked up. */
-public class SlayerTaskCommandTest
-{
+public class SlayerTaskCommandTest {
     private SlayerTaskSync sync;
 
     @Before
-    public void setUp() throws Exception
-    {
+    public void setUp() throws Exception {
         Client client = mock(Client.class);
         Player me = mock(Player.class);
         when(me.getName()).thenReturn("Rune Alytics");
@@ -42,19 +40,16 @@ public class SlayerTaskCommandTest
         sync.onGameTick();      // account in place
     }
 
-    private Object pending()
-    {
+    private Object pending() {
         return sync.isWatchingTaskCommand() ? Boolean.TRUE : null;
     }
 
-    private static ChatMessage chat(ChatMessageType type, String name, String text)
-    {
+    private static ChatMessage chat(ChatMessageType type, String name, String text) {
         return new ChatMessage(mock(MessageNode.class), type, name, text, null, 0);
     }
 
     @Test
-    public void someoneElsesTaskCommandIsIgnored() throws Exception
-    {
+    public void someoneElsesTaskCommandIsIgnored() throws Exception {
         sync.onChatMessage(chat(ChatMessageType.PUBLICCHAT, "Zezima", "!task"));
         assertNull(pending());
         sync.onChatMessage(chat(ChatMessageType.PRIVATECHAT, "Rune Alytics", "!task"));
@@ -62,15 +57,13 @@ public class SlayerTaskCommandTest
     }
 
     @Test
-    public void typedTaskLinesAreIgnored() throws Exception
-    {
+    public void typedTaskLinesAreIgnored() throws Exception {
         sync.onChatMessage(chat(ChatMessageType.PUBLICCHAT, "Rune Alytics", "Slayer Task: Hydras: 1 left"));
         assertNull(pending());
     }
 
     @Test
-    public void ownTaskCommandIsWatched() throws Exception
-    {
+    public void ownTaskCommandIsWatched() throws Exception {
         sync.onChatMessage(chat(ChatMessageType.PUBLICCHAT, "<img=2>Rune Alytics", "!task"));
         assertNotNull(pending());
     }

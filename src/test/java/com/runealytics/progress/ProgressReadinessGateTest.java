@@ -11,17 +11,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class ProgressReadinessGateTest
-{
+public class ProgressReadinessGateTest {
     @Test
-    public void inactiveUntilLoggedIn()
-    {
+    public void inactiveUntilLoggedIn() {
         assertEquals(INACTIVE, new ProgressReadinessGate().evaluate(5, true, true));
     }
 
     @Test
-    public void waitsForMinimumTicksAndQuietPeriod()
-    {
+    public void waitsForMinimumTicksAndQuietPeriod() {
         ProgressReadinessGate g = new ProgressReadinessGate();
         g.begin(100);
         assertEquals(WAITING, g.evaluate(100, true, true));
@@ -33,8 +30,7 @@ public class ProgressReadinessGateTest
     }
 
     @Test
-    public void neverAttemptsWithoutIdentityOrBaseline()
-    {
+    public void neverAttemptsWithoutIdentityOrBaseline() {
         ProgressReadinessGate g = new ProgressReadinessGate();
         g.begin(0);
         assertEquals(WAITING, g.evaluate(50, false, true));
@@ -42,12 +38,10 @@ public class ProgressReadinessGateTest
     }
 
     @Test
-    public void timesOutWhenVariablesNeverSettle()
-    {
+    public void timesOutWhenVariablesNeverSettle() {
         ProgressReadinessGate g = new ProgressReadinessGate();
         g.begin(0);
-        for (int t = 0; t < ProgressReadinessGate.MAX_TICKS; t++)
-        {
+        for (int t = 0; t < ProgressReadinessGate.MAX_TICKS; t++) {
             g.onVarChanged(t);
             assertEquals(WAITING, g.evaluate(t, true, true));
         }
@@ -55,8 +49,7 @@ public class ProgressReadinessGateTest
     }
 
     @Test
-    public void hopRequiresReadinessAgain()
-    {
+    public void hopRequiresReadinessAgain() {
         ProgressReadinessGate g = new ProgressReadinessGate();
         g.begin(0);
         g.markReady();

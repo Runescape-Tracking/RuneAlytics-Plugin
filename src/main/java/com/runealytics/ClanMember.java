@@ -8,8 +8,7 @@ import lombok.Getter;
  * Lightweight to avoid overhead during large clan updates.
  */
 @Getter
-public class ClanMember
-{
+public class ClanMember {
     /** Player's OSRS username */
     private final String username;
 
@@ -25,8 +24,7 @@ public class ClanMember
     /** Member's rank in the clan (if available from clan chat) */
     private String rank;
 
-    public ClanMember(String username, long joinedAt, boolean isTracked)
-    {
+    public ClanMember(String username, long joinedAt, boolean isTracked) {
         this.username = username;
         this.joinedAt = joinedAt;
         this.lastSeenAt = System.currentTimeMillis() / 1000;
@@ -34,13 +32,11 @@ public class ClanMember
         this.rank = "member"; // default
     }
 
-    public void updateLastSeen()
-    {
+    public void updateLastSeen() {
         this.lastSeenAt = System.currentTimeMillis() / 1000;
     }
 
-    public void setRank(String rank)
-    {
+    public void setRank(String rank) {
         this.rank = rank;
     }
 
@@ -48,8 +44,7 @@ public class ClanMember
      * Converts to JSON for network transmission.
      * Only sends essential data to minimize payload size.
      */
-    public JsonObject toJson()
-    {
+    public JsonObject toJson() {
         JsonObject obj = new JsonObject();
         obj.addProperty("username",   username);
         obj.addProperty("rank",       rank);

@@ -20,13 +20,11 @@ import static org.mockito.Mockito.mock;
  * helpers on the loot manager. All RuneLite/network deps are mocked; only pure
  * methods are exercised so the mocks are never actually invoked.
  */
-public class LootTrackerManagerTest
-{
+public class LootTrackerManagerTest {
     private LootTrackerManager manager;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         manager = new LootTrackerManager(
                 mock(Client.class),
                 mock(ClientThread.class),
@@ -43,22 +41,19 @@ public class LootTrackerManagerTest
     // ── normalizeBossName (static) ──────────────────────────────────────────────
 
     @Test
-    public void normalizeBossName_nullOrEmpty_isUnknown()
-    {
+    public void normalizeBossName_nullOrEmpty_isUnknown() {
         assertEquals("Unknown", LootTrackerManager.normalizeBossName(null));
         assertEquals("Unknown", LootTrackerManager.normalizeBossName(""));
     }
 
     @Test
-    public void normalizeBossName_passesThroughPickpocketPrefix()
-    {
+    public void normalizeBossName_passesThroughPickpocketPrefix() {
         assertEquals("Pickpocket: Master Farmer",
                 LootTrackerManager.normalizeBossName("Pickpocket: Master Farmer"));
     }
 
     @Test
-    public void normalizeBossName_canonicalisesAliases()
-    {
+    public void normalizeBossName_canonicalisesAliases() {
         assertEquals("Chambers of Xeric", LootTrackerManager.normalizeBossName("cox"));
         assertEquals("Theatre of Blood", LootTrackerManager.normalizeBossName("TOB"));
         assertEquals("Tombs of Amascut", LootTrackerManager.normalizeBossName("toa raid"));
@@ -67,30 +62,26 @@ public class LootTrackerManagerTest
     }
 
     @Test
-    public void normalizeBossName_corruptedGauntletBeatsPlainGauntlet()
-    {
+    public void normalizeBossName_corruptedGauntletBeatsPlainGauntlet() {
         assertEquals("Corrupted Gauntlet", LootTrackerManager.normalizeBossName("corrupted gauntlet"));
         assertEquals("The Gauntlet", LootTrackerManager.normalizeBossName("The Gauntlet"));
     }
 
     @Test
-    public void normalizeBossName_nexIsExactMatchNotSubstring()
-    {
+    public void normalizeBossName_nexIsExactMatchNotSubstring() {
         assertEquals("Nex", LootTrackerManager.normalizeBossName("nex"));
         // "next" must NOT be treated as Nex; it falls through to trimmed raw.
         assertEquals("next", LootTrackerManager.normalizeBossName("next"));
     }
 
     @Test
-    public void normalizeBossName_clueTiers()
-    {
+    public void normalizeBossName_clueTiers() {
         assertEquals("Hard Clue", LootTrackerManager.normalizeBossName("hard clue"));
         assertEquals("Master Clue", LootTrackerManager.normalizeBossName("a master clue scroll"));
     }
 
     @Test
-    public void normalizeBossName_unknownReturnsTrimmedRaw()
-    {
+    public void normalizeBossName_unknownReturnsTrimmedRaw() {
         assertEquals("Goblin", LootTrackerManager.normalizeBossName("Goblin"));
         assertEquals("Random Boss", LootTrackerManager.normalizeBossName("  Random Boss  "));
     }
@@ -98,8 +89,7 @@ public class LootTrackerManagerTest
     // ── source-type prefixes ─────────────────────────────────────────────────
 
     @Test
-    public void pickpocketPrefix_detectionAndStrip()
-    {
+    public void pickpocketPrefix_detectionAndStrip() {
         assertTrue(manager.isPickpocketSource("Pickpocket: Guard"));
         assertFalse(manager.isPickpocketSource("Guard"));
         assertFalse(manager.isPickpocketSource(null));
@@ -110,8 +100,7 @@ public class LootTrackerManagerTest
     }
 
     @Test
-    public void skillingPrefix_detectionAndStrip()
-    {
+    public void skillingPrefix_detectionAndStrip() {
         assertTrue(manager.isSkillingSource("Skilling: Fishing"));
         assertFalse(manager.isSkillingSource("Fishing"));
         assertFalse(manager.isSkillingSource(null));
@@ -124,16 +113,14 @@ public class LootTrackerManagerTest
     // ── normalizePickpocketNpc ───────────────────────────────────────────────
 
     @Test
-    public void normalizePickpocketNpc_mappedExactAndPartial()
-    {
+    public void normalizePickpocketNpc_mappedExactAndPartial() {
         assertEquals("Master Farmer", manager.normalizePickpocketNpc("Master Farmer"));
         assertEquals("Guard", manager.normalizePickpocketNpc("Guard (level-19)"));
         assertEquals("H.A.M. Member", manager.normalizePickpocketNpc("H.A.M. member"));
     }
 
     @Test
-    public void normalizePickpocketNpc_nullEmptyAndUnknown()
-    {
+    public void normalizePickpocketNpc_nullEmptyAndUnknown() {
         assertEquals("Unknown", manager.normalizePickpocketNpc(null));
         assertEquals("Unknown", manager.normalizePickpocketNpc(""));
         assertEquals("Some Random Dude", manager.normalizePickpocketNpc("some random dude"));
@@ -142,8 +129,7 @@ public class LootTrackerManagerTest
     // ── isBoss ────────────────────────────────────────────────────────────────
 
     @Test
-    public void isBoss_matchesByIdOrName()
-    {
+    public void isBoss_matchesByIdOrName() {
         // 7554 is a tracked Great Olm (CoX) NPC id.
         assertTrue(manager.isBoss(7554, "anything"));
         // name-based match even for an untracked id
@@ -155,8 +141,7 @@ public class LootTrackerManagerTest
     // ── detectChestSource ─────────────────────────────────────────────────────
 
     @Test
-    public void detectChestSource_recognisesActivities()
-    {
+    public void detectChestSource_recognisesActivities() {
         assertEquals("Wintertodt", manager.detectChestSource("you have subdued the wintertodt"));
         assertEquals("Tempoross", manager.detectChestSource("you have helped to subdue the tempoross"));
         assertEquals("Zalcano", manager.detectChestSource("you defeated zalcano and got loot"));
@@ -182,8 +167,7 @@ public class LootTrackerManagerTest
     }
 
     @Test
-    public void detectChestSource_treasureTrailTiers()
-    {
+    public void detectChestSource_treasureTrailTiers() {
         assertEquals("Hard Clue",
                 manager.detectChestSource("you have completed a hard treasure trail"));
         assertEquals("Clue Scroll",
@@ -191,16 +175,14 @@ public class LootTrackerManagerTest
     }
 
     @Test
-    public void detectChestSource_noMatchReturnsNull()
-    {
+    public void detectChestSource_noMatchReturnsNull() {
         assertNull(manager.detectChestSource("you killed a goblin"));
     }
 
     // ── parseKillCountMessage ─────────────────────────────────────────────────
 
     @Test
-    public void parseKillCountMessage_handlesMatchingAndNonMatchingWithoutThrowing()
-    {
+    public void parseKillCountMessage_handlesMatchingAndNonMatchingWithoutThrowing() {
         manager.parseKillCountMessage("Your Zulrah kill count is: 1234");
         manager.parseKillCountMessage("Some unrelated chat message");
         // No observable state; the contract is simply that it never throws.

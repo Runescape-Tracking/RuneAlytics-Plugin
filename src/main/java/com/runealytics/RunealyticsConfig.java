@@ -6,8 +6,7 @@ import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
 
 @ConfigGroup("runealytics")
-public interface RunealyticsConfig extends Config
-{
+public interface RunealyticsConfig extends Config {
     @ConfigSection(
             name = "Authentication",
             description = "Authentication settings",
@@ -39,8 +38,7 @@ public interface RunealyticsConfig extends Config
             position = 0,
             secret = true
     )
-    default String authToken()
-    {
+    default String authToken() {
         return "";
     }
 
@@ -62,8 +60,7 @@ public interface RunealyticsConfig extends Config
             hidden = true,
             position = 1
     )
-    default String apiUrl()
-    {
+    default String apiUrl() {
         return "https://runealytics.com/api";
     }
 
@@ -76,8 +73,7 @@ public interface RunealyticsConfig extends Config
             section = syncSection,
             position = 0
     )
-    default boolean enableXpTracking()
-    {
+    default boolean enableXpTracking() {
         return true;
     }
 
@@ -88,8 +84,7 @@ public interface RunealyticsConfig extends Config
             section = syncSection,
             position = 1
     )
-    default int minXpGain()
-    {
+    default int minXpGain() {
         return 0;
     }
 
@@ -100,8 +95,7 @@ public interface RunealyticsConfig extends Config
             section = syncSection,
             position = 2
     )
-    default boolean enableBankSync()
-    {
+    default boolean enableBankSync() {
         return true;
     }
 
@@ -112,8 +106,7 @@ public interface RunealyticsConfig extends Config
             section = syncSection,
             position = 3
     )
-    default boolean enableAchievementSync()
-    {
+    default boolean enableAchievementSync() {
         return true;
     }
 
@@ -124,8 +117,7 @@ public interface RunealyticsConfig extends Config
             section = syncSection,
             position = 4
     )
-    default boolean shareSlayerTasks()
-    {
+    default boolean shareSlayerTasks() {
         return true;
     }
 
@@ -154,8 +146,7 @@ public interface RunealyticsConfig extends Config
             position = 0,
             hidden = true
     )
-    default boolean enableLootTracking()
-    {
+    default boolean enableLootTracking() {
         return true;
     }
 
@@ -166,8 +157,7 @@ public interface RunealyticsConfig extends Config
             section = lootSection,
             position = 1
     )
-    default int minimumLootValue()
-    {
+    default int minimumLootValue() {
         return 0;
     }
 
@@ -178,8 +168,7 @@ public interface RunealyticsConfig extends Config
             section = lootSection,
             position = 2
     )
-    default boolean syncLootToServer()
-    {
+    default boolean syncLootToServer() {
         return true;
     }
 
@@ -190,8 +179,7 @@ public interface RunealyticsConfig extends Config
             section = lootSection,
             position = 3
     )
-    default boolean trackAllNpcs()
-    {
+    default boolean trackAllNpcs() {
         return true;
     }
 
@@ -210,8 +198,7 @@ public interface RunealyticsConfig extends Config
             section = lootSection,
             position = 4
     )
-    default boolean enablePickpocketTracking()
-    {
+    default boolean enablePickpocketTracking() {
         return true;
     }
 
@@ -224,8 +211,7 @@ public interface RunealyticsConfig extends Config
             section = lootSection,
             position = 10
     )
-    default boolean gridMasterMode()
-    {
+    default boolean gridMasterMode() {
         return false;
     }
 
@@ -245,8 +231,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 0
     )
-    default boolean enableXpTracker()
-    {
+    default boolean enableXpTracker() {
         return true;
     }
 
@@ -258,8 +243,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 1
     )
-    default boolean xpTrackActiveAccountOnly()
-    {
+    default boolean xpTrackActiveAccountOnly() {
         return true;
     }
 
@@ -270,8 +254,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 2
     )
-    default boolean xpShowPerHour()
-    {
+    default boolean xpShowPerHour() {
         return true;
     }
 
@@ -282,8 +265,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 3
     )
-    default boolean xpShowXpToNext()
-    {
+    default boolean xpShowXpToNext() {
         return true;
     }
 
@@ -294,8 +276,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 4
     )
-    default boolean xpShowRecentDrops()
-    {
+    default boolean xpShowRecentDrops() {
         return true;
     }
 
@@ -307,8 +288,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 5
     )
-    default boolean xpIgnoreAfk()
-    {
+    default boolean xpIgnoreAfk() {
         return true;
     }
 
@@ -319,8 +299,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 6
     )
-    default int xpAfkTimeout()
-    {
+    default int xpAfkTimeout() {
         return 5;
     }
 
@@ -331,8 +310,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 7
     )
-    default boolean xpAutoSync()
-    {
+    default boolean xpAutoSync() {
         return true;
     }
 
@@ -343,8 +321,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 8
     )
-    default boolean xpCompactMode()
-    {
+    default boolean xpCompactMode() {
         return false;
     }
 
@@ -356,8 +333,7 @@ public interface RunealyticsConfig extends Config
             section = xpTrackerSection,
             position = 9
     )
-    default boolean xpShowAllSkills()
-    {
+    default boolean xpShowAllSkills() {
         return false;
     }
 
@@ -377,8 +353,7 @@ public interface RunealyticsConfig extends Config
             section = privacySection,
             position = 0
     )
-    default PrivacySetting bankPrivacy()
-    {
+    default PrivacySetting bankPrivacy() {
         return PrivacySetting.PUBLIC;
     }
 
@@ -398,8 +373,7 @@ public interface RunealyticsConfig extends Config
             section = privacySection,
             position = 1
     )
-    default PrivacySetting playerVisibility()
-    {
+    default PrivacySetting playerVisibility() {
         return PrivacySetting.PUBLIC;
     }
 
@@ -420,8 +394,7 @@ public interface RunealyticsConfig extends Config
             section = privacySection,
             position = 2
     )
-    default boolean showPublicStatusWarnings()
-    {
+    default boolean showPublicStatusWarnings() {
         return true;
     }
 
@@ -442,8 +415,7 @@ public interface RunealyticsConfig extends Config
             section = privacySection,
             hidden = true
     )
-    default String privacyWarningDismissedAccounts()
-    {
+    default String privacyWarningDismissedAccounts() {
         return "";
     }
 
@@ -463,8 +435,7 @@ public interface RunealyticsConfig extends Config
             section = privacySection,
             position = 3
     )
-    default boolean showMapPlayers()
-    {
+    default boolean showMapPlayers() {
         return true;
     }
 
@@ -477,8 +448,7 @@ public interface RunealyticsConfig extends Config
             section = advancedSection,
             position = 0
     )
-    default int syncTimeout()
-    {
+    default int syncTimeout() {
         return 30;
     }
 }

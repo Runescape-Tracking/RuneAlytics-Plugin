@@ -41,8 +41,7 @@ import java.util.List;
  * rendered (a second instance never gets bounds, so clicks would fall through).</p>
  */
 @Singleton
-public class PrivacyStatusOverlay extends Overlay
-{
+public class PrivacyStatusOverlay extends Overlay {
     private static final Color BOX_BG = new Color(28, 10, 10, 230);
     private static final Color BOX_BORDER = new Color(205, 60, 60);
     private static final Color HIDDEN_BORDER = new Color(110, 110, 120);
@@ -59,13 +58,11 @@ public class PrivacyStatusOverlay extends Overlay
     private static final String TARGET = "RuneAlytics";
 
     /** A clickable area, relative to the overlay's top-left. */
-    static final class Hit
-    {
+    static final class Hit {
         final Rectangle area;
         final Runnable action;
 
-        Hit(Rectangle area, Runnable action)
-        {
+        Hit(Rectangle area, Runnable action) {
             this.area = area;
             this.action = action;
         }
@@ -82,8 +79,7 @@ public class PrivacyStatusOverlay extends Overlay
     private Object menuState;
 
     @Inject
-    public PrivacyStatusOverlay(Client client, PrivacyWarningManager privacy)
-    {
+    public PrivacyStatusOverlay(Client client, PrivacyWarningManager privacy) {
         this.client = client;
         this.privacy = privacy;
         setPosition(OverlayPosition.TOP_RIGHT);
@@ -92,24 +88,20 @@ public class PrivacyStatusOverlay extends Overlay
     }
 
     /** Hit areas from the last frame (empty when nothing is drawn). */
-    List<Hit> hits()
-    {
+    List<Hit> hits() {
         return hits;
     }
 
     @Override
-    public Dimension render(Graphics2D g)
-    {
+    public Dimension render(Graphics2D g) {
         PrivacyWarningManager.WildPanel panel = privacy.wildernessPanel();
         Object state = panel != PrivacyWarningManager.WildPanel.NONE ? panel
                 : privacy.showCornerEye() ? "CORNER" : null;
-        if (state != menuState)
-        {
+        if (state != menuState) {
             rebuildMenu(panel, state);
             menuState = state;
         }
-        if (state == null)
-        {
+        if (state == null) {
             hits = Collections.emptyList();
             return null;
         }
@@ -120,8 +112,7 @@ public class PrivacyStatusOverlay extends Overlay
                 : renderCornerEye(g, mouse);
     }
 
-    private Dimension renderPanel(Graphics2D g, PrivacyWarningManager.WildPanel panel, java.awt.Point mouse)
-    {
+    private Dimension renderPanel(Graphics2D g, PrivacyWarningManager.WildPanel panel, java.awt.Point mouse) {
         Font bold = FontManager.getRunescapeBoldFont();
         Font small = FontManager.getRunescapeSmallFont();
         FontMetrics fb = g.getFontMetrics(bold);
@@ -132,8 +123,7 @@ public class PrivacyStatusOverlay extends Overlay
         String[] buttons;
         Runnable[] actions;
         boolean hidden = false;
-        switch (panel)
-        {
+        switch (panel) {
             case TRIP_HIDDEN:
                 title = "Hidden for this trip";
                 line = "Public status resumes when you leave";
@@ -204,8 +194,7 @@ public class PrivacyStatusOverlay extends Overlay
 
         int bx = PAD;
         int by = top + GAP;
-        for (int i = 0; i < buttons.length; i++)
-        {
+        for (int i = 0; i < buttons.length; i++) {
             int w = fs.stringWidth(buttons[i]) + 14;
             if (buttons.length == 1) w = Math.max(w, width - PAD * 2);
             Rectangle r = new Rectangle(bx, by, w, BTN_H);
@@ -227,8 +216,7 @@ public class PrivacyStatusOverlay extends Overlay
         return new Dimension(width, height);
     }
 
-    private Dimension renderCornerEye(Graphics2D g, java.awt.Point mouse)
-    {
+    private Dimension renderCornerEye(Graphics2D g, java.awt.Point mouse) {
         Font bold = FontManager.getRunescapeBoldFont();
         Font small = FontManager.getRunescapeSmallFont();
         FontMetrics fb = g.getFontMetrics(bold);
@@ -258,12 +246,10 @@ public class PrivacyStatusOverlay extends Overlay
     }
 
     /** Right-click entries matching what is on screen (client thread, from render). */
-    private void rebuildMenu(PrivacyWarningManager.WildPanel panel, Object state)
-    {
+    private void rebuildMenu(PrivacyWarningManager.WildPanel panel, Object state) {
         getMenuEntries().clear();
         if (state == null) return;
-        switch (panel)
-        {
+        switch (panel) {
             case PUBLIC:
                 addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Hide for this trip", TARGET, e -> privacy.hideForTrip());
                 addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Make private", TARGET, e -> privacy.makePrivate());
@@ -283,21 +269,18 @@ public class PrivacyStatusOverlay extends Overlay
         addMenuEntry(MenuAction.RUNELITE_OVERLAY, "Open privacy settings", TARGET, e -> privacy.openPrivacySettings());
     }
 
-    private java.awt.Point mouseInOverlay()
-    {
+    private java.awt.Point mouseInOverlay() {
         net.runelite.api.Point m = client.getMouseCanvasPosition();
         Rectangle b = getBounds();
         if (m == null || b == null) return null;
         return new java.awt.Point(m.getX() - b.x, m.getY() - b.y);
     }
 
-    private static boolean contains(Rectangle r, java.awt.Point p)
-    {
+    private static boolean contains(Rectangle r, java.awt.Point p) {
         return p != null && r.contains(p);
     }
 
-    private static void shadowed(Graphics2D g, String s, int x, int y, Color c)
-    {
+    private static void shadowed(Graphics2D g, String s, int x, int y, Color c) {
         g.setColor(Color.BLACK);
         g.drawString(s, x + 1, y + 1);
         g.setColor(c);

@@ -17,8 +17,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-public class InstanceLocationTrackerTest
-{
+public class InstanceLocationTrackerTest {
     /** Taverley Dungeon, by the Cerberus entrance. */
     private static final WorldPoint CERBERUS_ENTRANCE = new WorldPoint(2873, 9847, 0);
     /** A tile in Cerberus's lair (template region 4883). */
@@ -34,32 +33,27 @@ public class InstanceLocationTrackerTest
     private WorldPoint template;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         client = mock(Client.class);
         me = mock(Player.class);
         when(client.getLocalPlayer()).thenReturn(me);
         when(client.isInInstancedRegion()).thenAnswer(i -> instanced);
         when(me.getWorldLocation()).thenAnswer(i -> standing);
-        tracker = new InstanceLocationTracker(client)
-        {
+        tracker = new InstanceLocationTracker(client) {
             @Override
-            WorldPoint templatePoint(Player p)
-            {
+            WorldPoint templatePoint(Player p) {
                 return template;
             }
         };
     }
 
     /** What PlayerLocationSnapshot.capture reports inside an instance: instance-space coordinates. */
-    private static PlayerLocationSnapshot instanceCapture()
-    {
+    private static PlayerLocationSnapshot instanceCapture() {
         return new PlayerLocationSnapshot(0, 7000, 8000, 0, 0, 0, 875, 1000, null, null, true, 330, 123L);
     }
 
     @Test
-    public void outsideAnInstanceTheLocationIsUnchanged()
-    {
+    public void outsideAnInstanceTheLocationIsUnchanged() {
         standing = CERBERUS_ENTRANCE;
         tracker.onGameTick();
         PlayerLocationSnapshot raw = new PlayerLocationSnapshot(0, 2873, 9847, 11417, 57, 55, 359, 1230,
@@ -71,8 +65,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void cerberusShowsTheEntranceAndTheBoss()
-    {
+    public void cerberusShowsTheEntranceAndTheBoss() {
         standing = CERBERUS_ENTRANCE;
         tracker.onGameTick();
         instanced = true;
@@ -100,8 +93,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void entranceIsKnownEvenBeforeTheFirstTickInside()
-    {
+    public void entranceIsKnownEvenBeforeTheFirstTickInside() {
         standing = CERBERUS_ENTRANCE;
         tracker.onGameTick();
         instanced = true;               // a kill/XP event fires before our tick handler
@@ -110,8 +102,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void withoutAnEntranceTheTemplatePositionIsUsed()
-    {
+    public void withoutAnEntranceTheTemplatePositionIsUsed() {
         instanced = true;               // logged in inside the instance
         template = CERBERUS_LAIR;
         tracker.onGameTick();
@@ -122,8 +113,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void unknownInstanceUsesTheNpcBeingFought()
-    {
+    public void unknownInstanceUsesTheNpcBeingFought() {
         standing = CERBERUS_ENTRANCE;
         tracker.onGameTick();
         instanced = true;
@@ -148,8 +138,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void chambersOfXericByItsVarbit()
-    {
+    public void chambersOfXericByItsVarbit() {
         instanced = true;
         template = UNKNOWN_TEMPLATE;
         when(client.getVarbitValue(VarbitID.RAIDS_CLIENT_INDUNGEON)).thenReturn(1);
@@ -158,8 +147,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void logoutForgetsTheEntrance()
-    {
+    public void logoutForgetsTheEntrance() {
         standing = CERBERUS_ENTRANCE;
         tracker.onGameTick();
         tracker.reset();
@@ -170,8 +158,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void tableCoversTheRaidRooms()
-    {
+    public void tableCoversTheRaidRooms() {
         assertEquals("Theatre of Blood: Verzik Vitur", InstanceLocationTracker.AREAS.get(12611));
         assertEquals("Theatre of Blood: Verzik Vitur", InstanceLocationTracker.AREAS.get(12867));
         assertEquals("Tombs of Amascut: Wardens", InstanceLocationTracker.AREAS.get(15696));
@@ -183,8 +170,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void anEmptyTemplateChunkIsNotPlottedAtTheOrigin()
-    {
+    public void anEmptyTemplateChunkIsNotPlottedAtTheOrigin() {
         instanced = true;
         standing = new WorldPoint(7000, 8000, 0);
         template = new WorldPoint(3, 5, 0);
@@ -193,8 +179,7 @@ public class InstanceLocationTrackerTest
     }
 
     @Test
-    public void anEmptyTemplateDoesNotDiscardAKnownEntrance()
-    {
+    public void anEmptyTemplateDoesNotDiscardAKnownEntrance() {
         standing = CERBERUS_ENTRANCE;
         tracker.onGameTick();
         instanced = true;

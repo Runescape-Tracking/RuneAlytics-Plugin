@@ -36,8 +36,7 @@ import static org.mockito.Mockito.when;
  * orchestration (zero-loot skipping), sync-absolute + death-event envelopes,
  * and path-segment URL encoding — all driven against MockWebServer.
  */
-public class LootTrackerApiClientTest
-{
+public class LootTrackerApiClientTest {
     private MockWebServer server;
     private RuneAlyticsState state;
     private ItemManager itemManager;
@@ -45,8 +44,7 @@ public class LootTrackerApiClientTest
     private LootTrackerApiClient client;
 
     @Before
-    public void setUp() throws Exception
-    {
+    public void setUp() throws Exception {
         server = new MockWebServer();
         server.start();
 
@@ -63,20 +61,17 @@ public class LootTrackerApiClientTest
     }
 
     @After
-    public void tearDown() throws Exception
-    {
+    public void tearDown() throws Exception {
         server.shutdown();
     }
 
-    private RecordedRequest awaitRequest() throws InterruptedException
-    {
+    private RecordedRequest awaitRequest() throws InterruptedException {
         RecordedRequest req = server.takeRequest(3, TimeUnit.SECONDS);
         assertNotNull(req);
         return req;
     }
 
-    private static LootStorageData.DropRecord drop(int id, int qty, int ge, int alch)
-    {
+    private static LootStorageData.DropRecord drop(int id, int qty, int ge, int alch) {
         LootStorageData.DropRecord d = new LootStorageData.DropRecord();
         d.setItemId(id);
         d.setItemName("item" + id);
@@ -90,8 +85,7 @@ public class LootTrackerApiClientTest
     // ── fetchKillHistoryFromServer / parseHistory ────────────────────────────
 
     @Test
-    public void fetchKillHistory_parsesBossesAndDrops() throws Exception
-    {
+    public void fetchKillHistory_parsesBossesAndDrops() throws Exception {
         String body = "{\"kills\":[{\"boss_name\":\"Zulrah\",\"boss_id\":2042,"
                 + "\"combat_level\":100,\"world\":330,\"kill_time\":1000,"
                 + "\"drops\":[{\"item_id\":4151,\"item_name\":\"Whip\",\"quantity\":2,"
@@ -111,8 +105,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchKillHistory_skipsMalformedAndMissingBossName() throws Exception
-    {
+    public void fetchKillHistory_skipsMalformedAndMissingBossName() throws Exception {
         String body = "{\"kills\":[5,{\"combat_level\":10},"
                 + "{\"boss_name\":\"Vorkath\",\"kill_time\":1,\"drops\":[]}]}";
         server.enqueue(new MockResponse().setResponseCode(200).setBody(body));
@@ -124,8 +117,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchKillHistory_nonSuccessOrInvalid_returnsEmpty() throws Exception
-    {
+    public void fetchKillHistory_nonSuccessOrInvalid_returnsEmpty() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(500).setBody("{}"));
         assertTrue(client.fetchKillHistoryFromServer("Zezima").isEmpty());
 
@@ -137,8 +129,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchKillHistory_urlEncodesUsername() throws Exception
-    {
+    public void fetchKillHistory_urlEncodesUsername() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"kills\":[]}"));
         client.fetchKillHistoryFromServer("Iron Man");
 
@@ -147,8 +138,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchKillHistory_enrichesZeroPricedDropsOnClientThread() throws Exception
-    {
+    public void fetchKillHistory_enrichesZeroPricedDropsOnClientThread() throws Exception {
         // Run the client-thread runnable inline.
         doAnswer(inv -> {
             ((Runnable) inv.getArgument(0)).run();
@@ -176,8 +166,7 @@ public class LootTrackerApiClientTest
     // ── fetchLootSnapshot / parseSnapshot ────────────────────────────────────
 
     @Test
-    public void fetchLootSnapshot_parsesSourcesAndItemKeys() throws Exception
-    {
+    public void fetchLootSnapshot_parsesSourcesAndItemKeys() throws Exception {
         String body = "{\"success\":true,\"username\":\"zezima\",\"sources\":["
                 + "{\"source_key\":\"zulrah\",\"source_name\":\"Zulrah\",\"items\":["
                 + "{\"item_id\":536,\"item_name\":\"Dragon bones\",\"quantity\":10},"
@@ -195,8 +184,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchLootSnapshot_dedupsItemKeysByMax() throws Exception
-    {
+    public void fetchLootSnapshot_dedupsItemKeysByMax() throws Exception {
         String body = "{\"success\":true,\"username\":\"z\",\"sources\":["
                 + "{\"source_key\":\"k\",\"source_name\":\"K\",\"items\":["
                 + "{\"item_id\":536,\"quantity\":5},{\"item_id\":536,\"quantity\":10}]}]}";
@@ -207,8 +195,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchLootSnapshot_successFalseOrMissing_returnsNull() throws Exception
-    {
+    public void fetchLootSnapshot_successFalseOrMissing_returnsNull() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"success\":false}"));
         assertNull(client.fetchLootSnapshot("z"));
 
@@ -217,8 +204,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchLootSnapshot_authError_returnsNull() throws Exception
-    {
+    public void fetchLootSnapshot_authError_returnsNull() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(401).setBody("{}"));
         assertNull(client.fetchLootSnapshot("z"));
 
@@ -227,8 +213,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchLootSnapshot_noSources_returnsSnapshotWithUsernameOnly() throws Exception
-    {
+    public void fetchLootSnapshot_noSources_returnsSnapshotWithUsernameOnly() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200)
                 .setBody("{\"success\":true,\"username\":\"zez\"}"));
         LootTrackerApiClient.LootSnapshot snap = client.fetchLootSnapshot("zez");
@@ -238,8 +223,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void fetchLootSnapshot_sendsAuthHeaderWhenTokenPresent() throws Exception
-    {
+    public void fetchLootSnapshot_sendsAuthHeaderWhenTokenPresent() throws Exception {
         state.setVerificationCode("TOK");
         server.enqueue(new MockResponse().setResponseCode(200)
                 .setBody("{\"success\":true,\"username\":\"z\"}"));
@@ -254,16 +238,14 @@ public class LootTrackerApiClientTest
     // ── bulkSyncKills ────────────────────────────────────────────────────────
 
     @Test
-    public void bulkSyncKills_nullOrEmpty_returnsTrueWithoutHttp() throws Exception
-    {
+    public void bulkSyncKills_nullOrEmpty_returnsTrueWithoutHttp() throws Exception {
         assertTrue(client.bulkSyncKills("Zezima", null, null));
         assertTrue(client.bulkSyncKills("Zezima", new HashMap<>(), null));
         assertEquals(0, server.getRequestCount());
     }
 
     @Test
-    public void bulkSyncKills_allZeroLoot_marksSyncedWithoutHttp() throws Exception
-    {
+    public void bulkSyncKills_allZeroLoot_marksSyncedWithoutHttp() throws Exception {
         LootStorageData.KillRecord zeroLoot = new LootStorageData.KillRecord();
         zeroLoot.setDrops(new ArrayList<>());
         Map<String, List<LootStorageData.KillRecord>> kills = new HashMap<>();
@@ -275,8 +257,7 @@ public class LootTrackerApiClientTest
     }
 
     @Test
-    public void bulkSyncKills_postsEnvelopeForKillsWithDrops() throws Exception
-    {
+    public void bulkSyncKills_postsEnvelopeForKillsWithDrops() throws Exception {
         state.setVerificationCode("TOK");
         LootStorageData.KillRecord kill = new LootStorageData.KillRecord();
         kill.setKillNumber(1);
@@ -301,16 +282,14 @@ public class LootTrackerApiClientTest
     // ── syncAbsolute ─────────────────────────────────────────────────────────
 
     @Test
-    public void syncAbsolute_emptyOrNull_returnsTrueWithoutHttp() throws Exception
-    {
+    public void syncAbsolute_emptyOrNull_returnsTrueWithoutHttp() throws Exception {
         assertTrue(client.syncAbsolute("z", null));
         assertTrue(client.syncAbsolute("z", new ArrayList<>()));
         assertEquals(0, server.getRequestCount());
     }
 
     @Test
-    public void syncAbsolute_buildsMergeEnvelope() throws Exception
-    {
+    public void syncAbsolute_buildsMergeEnvelope() throws Exception {
         LootSyncMergeService.MergedItem item =
                 new LootSyncMergeService.MergedItem(536, "Dragon bones", 10, "max");
         LootSyncMergeService.MergedSource src = new LootSyncMergeService.MergedSource(

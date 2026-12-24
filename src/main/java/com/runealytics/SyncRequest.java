@@ -4,10 +4,8 @@ package com.runealytics;
  * Represents a synchronization request with priority and merge semantics.
  * Used by SyncCoordinator to coalesce multiple requests into a single operation.
  */
-public final class SyncRequest
-{
-    public enum Priority
-    {
+public final class SyncRequest {
+    public enum Priority {
         /** User explicitly clicked Sync button - highest priority */
         MANUAL(3),
         /** Logout - special case, usually lightweight upload-only */
@@ -26,8 +24,7 @@ public final class SyncRequest
     private final String reason;
     private final long createdAtMs;
 
-    public SyncRequest(Priority priority, boolean fullReconcile, String reason)
-    {
+    public SyncRequest(Priority priority, boolean fullReconcile, String reason) {
         this.priority = priority;
         this.fullReconcile = fullReconcile;
         this.reason = reason;
@@ -43,8 +40,7 @@ public final class SyncRequest
      * Merge this request with another pending request.
      * The result satisfies the requirements of both.
      */
-    public SyncRequest mergeWith(SyncRequest other)
-    {
+    public SyncRequest mergeWith(SyncRequest other) {
         if (other == null) return this;
 
         Priority resultPriority = this.priority.level > other.priority.level
@@ -59,8 +55,7 @@ public final class SyncRequest
     }
 
     @Override
-    public String toString()
-    {
+    public String toString() {
         return String.format("SyncRequest{priority=%s full=%s reason='%s' age=%dms}",
             priority, fullReconcile, reason, getAgeMs());
     }

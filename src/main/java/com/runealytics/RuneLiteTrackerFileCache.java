@@ -12,16 +12,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>This avoids repeated disk I/O on rapid consecutive syncs since the file
  * rarely changes between game ticks.</p>
  */
-public class RuneLiteTrackerFileCache
-{
-    private static class CacheEntry
-    {
+public class RuneLiteTrackerFileCache {
+    private static class CacheEntry {
         final long lastModified;
         final long fileSize;
         final Properties data;
 
-        CacheEntry(long lastModified, long fileSize, Properties data)
-        {
+        CacheEntry(long lastModified, long fileSize, Properties data) {
             this.lastModified = lastModified;
             this.fileSize = fileSize;
             this.data = data;
@@ -36,8 +33,7 @@ public class RuneLiteTrackerFileCache
      * @param file the file to check
      * @return cached data if file hasn't changed, or null if cache miss or file doesn't exist
      */
-    public Properties getCachedIfUnchanged(File file)
-    {
+    public Properties getCachedIfUnchanged(File file) {
         if (file == null || !file.exists()) return null;
 
         long lastModified = file.lastModified();
@@ -45,8 +41,7 @@ public class RuneLiteTrackerFileCache
         String filePath = file.getAbsolutePath();
 
         CacheEntry entry = cache.get(filePath);
-        if (entry != null && entry.lastModified == lastModified && entry.fileSize == fileSize)
-        {
+        if (entry != null && entry.lastModified == lastModified && entry.fileSize == fileSize) {
             return entry.data;
         }
 
@@ -59,8 +54,7 @@ public class RuneLiteTrackerFileCache
      * @param file the file that was read
      * @param data the parsed data to cache
      */
-    public void put(File file, Properties data)
-    {
+    public void put(File file, Properties data) {
         if (file == null || !file.exists()) return;
 
         long lastModified = file.lastModified();
@@ -73,8 +67,7 @@ public class RuneLiteTrackerFileCache
     /**
      * Clears the entire cache (rarely needed, but useful for testing).
      */
-    public void clear()
-    {
+    public void clear() {
         cache.clear();
     }
 }

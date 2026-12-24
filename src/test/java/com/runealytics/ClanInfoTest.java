@@ -12,11 +12,9 @@ import static org.junit.Assert.assertTrue;
  * Snapshot / JSON contract for clan state. ClanManager itself is RuneLite-event
  * driven; the serialisable model is the part that can be pinned without a client.
  */
-public class ClanInfoTest
-{
+public class ClanInfoTest {
     @Test
-    public void upsertMember_addsThenUpdatesLastSeenWithoutDuplicating()
-    {
+    public void upsertMember_addsThenUpdatesLastSeenWithoutDuplicating() {
         ClanInfo clan = new ClanInfo("Legends");
         clan.upsertMember("Zezima", true);
         clan.upsertMember("Zezima", true);
@@ -27,8 +25,7 @@ public class ClanInfoTest
     }
 
     @Test
-    public void removeMember_dropsUsernameAndMarksDirty()
-    {
+    public void removeMember_dropsUsernameAndMarksDirty() {
         ClanInfo clan = new ClanInfo("Legends");
         clan.upsertMember("Alice", false);
         // lastUpdateAt is second-resolution; rewind sync so the next mutation
@@ -43,8 +40,7 @@ public class ClanInfoTest
     }
 
     @Test
-    public void toJson_omitsMemberListAndUsesSnakeCase()
-    {
+    public void toJson_omitsMemberListAndUsesSnakeCase() {
         ClanInfo clan = new ClanInfo("Legends");
         clan.setClanTag("<leg>");
         clan.setPlayerRank("captain");
@@ -62,8 +58,7 @@ public class ClanInfoTest
     }
 
     @Test
-    public void membersToJsonArray_includesEssentialFields()
-    {
+    public void membersToJsonArray_includesEssentialFields() {
         ClanInfo clan = new ClanInfo("Legends");
         clan.upsertMember("Alice", true);
         clan.getMembers().get("Alice").setRank("general");

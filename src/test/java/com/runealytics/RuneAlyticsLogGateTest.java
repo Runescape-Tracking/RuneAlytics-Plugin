@@ -14,8 +14,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class RuneAlyticsLogGateTest
-{
+public class RuneAlyticsLogGateTest {
     private final Gson gson = new Gson();
     private final LoggerContext context = new LoggerContext();
     private final Logger ours = context.getLogger("com.runealytics.progress.ProgressTracker");
@@ -23,19 +22,16 @@ public class RuneAlyticsLogGateTest
     private final RuneAlyticsLogGate gate = new RuneAlyticsLogGate();
 
     @After
-    public void tearDown()
-    {
+    public void tearDown() {
         RuneAlyticsLogGate.setVerbose(false);
     }
 
-    private FilterReply decide(Logger logger, String format, Object... params)
-    {
+    private FilterReply decide(Logger logger, String format, Object... params) {
         return gate.decide(null, logger, Level.DEBUG, format, params, null);
     }
 
     @Test
-    public void offByDefaultOnlyCriticalMessagesPass()
-    {
+    public void offByDefaultOnlyCriticalMessagesPass() {
         assertFalse(RuneAlyticsLogGate.isVerbose());
         assertEquals(FilterReply.DENY, decide(ours, "[Heartbeat] OK HTTP {}", 200));
         assertEquals(FilterReply.DENY, decide(ours, "[Progress] ready — quests {}", 91));
@@ -48,8 +44,7 @@ public class RuneAlyticsLogGateTest
     }
 
     @Test
-    public void verboseLetsEverythingThrough()
-    {
+    public void verboseLetsEverythingThrough() {
         RuneAlyticsLogGate.setVerbose(true);
         assertEquals(FilterReply.NEUTRAL, decide(ours, "[Heartbeat] OK HTTP {}", 200));
         RuneAlyticsLogGate.setVerbose(false);
@@ -57,15 +52,13 @@ public class RuneAlyticsLogGateTest
     }
 
     @Test
-    public void otherLoggersAreNeverTouched()
-    {
+    public void otherLoggersAreNeverTouched() {
         assertEquals(FilterReply.NEUTRAL, decide(theirs, "anything at all"));
         assertEquals(FilterReply.NEUTRAL, gate.decide(null, null, Level.DEBUG, "x", null, null));
     }
 
     @Test
-    public void parsesHeartbeatDebugFlagDefensively()
-    {
+    public void parsesHeartbeatDebugFlagDefensively() {
         assertTrue(RuneAlyticsLogGate.parseDebugLogging(gson, "{\"status\":\"ok\",\"debug_logging\":true}"));
         assertFalse(RuneAlyticsLogGate.parseDebugLogging(gson, "{\"status\":\"ok\",\"debug_logging\":false}"));
         assertFalse("missing field = off", RuneAlyticsLogGate.parseDebugLogging(gson, "{\"status\":\"ok\",\"players\":[]}"));

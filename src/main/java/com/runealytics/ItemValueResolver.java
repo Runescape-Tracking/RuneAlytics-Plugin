@@ -23,8 +23,7 @@ import java.util.Map;
  * the untradeable item. Charges are not modelled — the reported value is that
  * of an <em>empty</em> charged item.</p>
  */
-public final class ItemValueResolver
-{
+public final class ItemValueResolver {
     private ItemValueResolver() {}
 
     /**
@@ -63,8 +62,7 @@ public final class ItemValueResolver
                     .put(ItemID.AMULET_OF_THE_DAMNED_FULL,  componentMap(ItemID.AMULET_OF_THE_DAMNED, 1))
                     .build();
 
-    private static Map<Integer, Integer> componentMap(int... idQtyPairs)
-    {
+    private static Map<Integer, Integer> componentMap(int... idQtyPairs) {
         if (idQtyPairs.length % 2 != 0)
             throw new IllegalArgumentException("componentMap requires id,qty pairs");
         ImmutableMap.Builder<Integer, Integer> b = ImmutableMap.builder();
@@ -93,18 +91,15 @@ public final class ItemValueResolver
      * {@code int} used by the plugin's storage and API payloads, clamping
      * instead of overflowing.
      */
-    public static int clampPrice(long price)
-    {
+    public static int clampPrice(long price) {
         return (int) Math.max(Integer.MIN_VALUE, Math.min(price, Integer.MAX_VALUE));
     }
 
-    public static int perItemGeValue(ItemManager itemManager, int itemId)
-    {
+    public static int perItemGeValue(ItemManager itemManager, int itemId) {
         if (itemManager == null || itemId <= 0) return 0;
 
         Map<Integer, Integer> components = DECOMPOSITION.get(itemId);
-        if (components != null)
-        {
+        if (components != null) {
             long total = 0;
             for (Map.Entry<Integer, Integer> e : components.entrySet())
                 total += itemManager.getItemPrice(e.getKey()) * e.getValue();

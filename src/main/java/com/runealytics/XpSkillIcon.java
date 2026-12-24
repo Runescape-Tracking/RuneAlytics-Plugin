@@ -17,16 +17,14 @@ import java.awt.image.BufferedImage;
  * <p>The circle uses {@link ColorScheme#MEDIUM_GRAY_COLOR} and the sprite is
  * inset with a little padding.</p>
  */
-class XpSkillIcon extends JComponent
-{
+class XpSkillIcon extends JComponent {
     private static final Color CIRCLE_BG = ColorScheme.MEDIUM_GRAY_COLOR;
 
     private final int diameter;
     private final int pad;
     private BufferedImage image;
 
-    XpSkillIcon(int diameter)
-    {
+    XpSkillIcon(int diameter) {
         this.diameter = diameter;
         this.pad = Math.max(3, Math.round(diameter * 0.18f));
         Dimension d = new Dimension(diameter, diameter);
@@ -37,26 +35,22 @@ class XpSkillIcon extends JComponent
     }
 
     /** Sets (or clears, with {@code null}) the skill sprite. */
-    void setImage(BufferedImage img)
-    {
+    void setImage(BufferedImage img) {
         this.image = img;
         repaint();
     }
 
     @Override
-    protected void paintComponent(Graphics g)
-    {
+    protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
-        try
-        {
+        try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
             g2.setColor(CIRCLE_BG);
             g2.fillOval(0, 0, diameter - 1, diameter - 1);
 
-            if (image != null)
-            {
+            if (image != null) {
                 int avail = diameter - pad * 2;
                 int iw = image.getWidth();
                 int ih = image.getHeight();
@@ -67,9 +61,7 @@ class XpSkillIcon extends JComponent
                 int y = (diameter - h) / 2;
                 g2.drawImage(image, x, y, w, h, null);
             }
-        }
-        finally
-        {
+        } finally {
             g2.dispose();
         }
     }

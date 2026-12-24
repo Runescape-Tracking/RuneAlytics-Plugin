@@ -19,8 +19,7 @@ import static org.junit.Assert.assertTrue;
  * complete loss), supplies aggregation, day persistence/rollover and account
  * isolation.
  */
-public class SkillEconomyTrackerTest
-{
+public class SkillEconomyTrackerTest {
     private static final long T0 = 1_000_000L;
 
     private Map<String, String> backing;
@@ -29,11 +28,9 @@ public class SkillEconomyTrackerTest
     private SkillEconomyTracker tracker;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         backing = new HashMap<>();
-        store = new SkillEconomyTracker.Store()
-        {
+        store = new SkillEconomyTracker.Store() {
             @Override public String get(String key) { return backing.get(key); }
 
             @Override public void put(String key, String value) { backing.put(key, value); }
@@ -43,16 +40,14 @@ public class SkillEconomyTrackerTest
         tracker.setAccount("acct1");
     }
 
-    private static SkillEconomyTracker.ValuedStack stack(int id, String name, int qty, long ge, long alch)
-    {
+    private static SkillEconomyTracker.ValuedStack stack(int id, String name, int qty, long ge, long alch) {
         return new SkillEconomyTracker.ValuedStack(id, name, qty, ge, alch);
     }
 
     // ── Core accounting ───────────────────────────────────────────────────────
 
     @Test
-    public void fletching_outputsNetAgainstMaterialInputs()
-    {
+    public void fletching_outputsNetAgainstMaterialInputs() {
         // 10 yew logs (200 gp GE / 96 alch each) -> 10 yew longbows (u)
         // (250 gp GE / 384 alch each).
         tracker.record("Fletching",
@@ -69,8 +64,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void valeOffering_isACompleteLoss()
-    {
+    public void valeOffering_isACompleteLoss() {
         // Logs offered with no output item: profit must be the full negative cost.
         tracker.record("Fletching",
                 Collections.emptyList(),
@@ -85,8 +79,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void suppliesAggregateAcrossRecordsAndSortByGeValue()
-    {
+    public void suppliesAggregateAcrossRecordsAndSortByGeValue() {
         tracker.record("Herblore",
                 Collections.emptyList(),
                 Arrays.asList(
@@ -109,8 +102,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void skillsAreIndependent()
-    {
+    public void skillsAreIndependent() {
         tracker.record("Fletching", Collections.emptyList(),
                 Collections.singletonList(stack(1515, "Yew logs", 1, 200, 96)), T0);
 
@@ -120,8 +112,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void recordIgnoredWithoutAccountOrData()
-    {
+    public void recordIgnoredWithoutAccountOrData() {
         SkillEconomyTracker fresh = new SkillEconomyTracker(store, new Gson(), () -> day[0]);
         fresh.record("Mining", Collections.singletonList(stack(440, "Iron ore", 1, 100, 30)),
                 Collections.emptyList(), T0);
@@ -137,8 +128,7 @@ public class SkillEconomyTrackerTest
     // ── Session vs day scopes ─────────────────────────────────────────────────
 
     @Test
-    public void resetSessionKeepsTodayTotals()
-    {
+    public void resetSessionKeepsTodayTotals() {
         tracker.record("Mining", Collections.singletonList(stack(440, "Iron ore", 5, 100, 30)),
                 Collections.emptyList(), T0);
         tracker.resetSession();
@@ -149,8 +139,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void resetSkillClearsOnlyThatSkillsSession()
-    {
+    public void resetSkillClearsOnlyThatSkillsSession() {
         tracker.record("Mining", Collections.singletonList(stack(440, "Iron ore", 5, 100, 30)),
                 Collections.emptyList(), T0);
         tracker.record("Fishing", Collections.singletonList(stack(317, "Shrimps", 5, 50, 10)),
@@ -163,8 +152,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void dayRollover_resetsTodayKeepsSession()
-    {
+    public void dayRollover_resetsTodayKeepsSession() {
         tracker.record("Mining", Collections.singletonList(stack(440, "Iron ore", 5, 100, 30)),
                 Collections.emptyList(), T0);
 
@@ -179,8 +167,7 @@ public class SkillEconomyTrackerTest
     // ── Persistence & account isolation ───────────────────────────────────────
 
     @Test
-    public void todayTotalsSurviveRestartViaStore()
-    {
+    public void todayTotalsSurviveRestartViaStore() {
         tracker.record("Fletching",
                 Collections.singletonList(stack(66, "Yew longbow (u)", 10, 250, 384)),
                 Collections.singletonList(stack(1515, "Yew logs", 10, 200, 96)),
@@ -200,8 +187,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void accountSwitch_neverLeaksSessionOrDayData()
-    {
+    public void accountSwitch_neverLeaksSessionOrDayData() {
         tracker.record("Mining", Collections.singletonList(stack(440, "Iron ore", 5, 100, 30)),
                 Collections.emptyList(), T0);
 
@@ -216,8 +202,7 @@ public class SkillEconomyTrackerTest
     }
 
     @Test
-    public void corruptPersistedPayloadStartsFresh()
-    {
+    public void corruptPersistedPayloadStartsFresh() {
         backing.put("xpEconDay_acct3", "{not valid json!!");
         tracker.setAccount("acct3");
         assertFalse(tracker.snapshot("Mining").hasTodayData());

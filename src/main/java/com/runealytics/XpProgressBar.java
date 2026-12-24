@@ -12,8 +12,7 @@ import java.awt.RenderingHints;
  * RuneAlytics XP Tracker theme. Repaints only when the fraction actually
  * changes, so it is cheap to poll from the panel's refresh timer.
  */
-class XpProgressBar extends JComponent
-{
+class XpProgressBar extends JComponent {
     private static final Color TRACK   = new Color(38, 44, 62);
     private static final Color FILL_LO = new Color(88, 132, 240);   // blue
     private static final Color FILL_HI = new Color(105, 220, 140);  // green
@@ -22,8 +21,7 @@ class XpProgressBar extends JComponent
     /** Optional solid accent (per-skill colour); when null the blue→green blend is used. */
     private Color accent = null;
 
-    XpProgressBar()
-    {
+    XpProgressBar() {
         setOpaque(false);
         Dimension d = new Dimension(120, 6);
         setPreferredSize(d);
@@ -32,16 +30,14 @@ class XpProgressBar extends JComponent
     }
 
     /** Sets a solid fill colour (e.g. the skill's accent). Pass {@code null} to restore the blend. */
-    void setAccent(Color c)
-    {
+    void setAccent(Color c) {
         if (java.util.Objects.equals(accent, c)) return;
         accent = c;
         repaint();
     }
 
     /** Sets the fill fraction (0..1). No-op repaint when unchanged. */
-    void setFraction(double f)
-    {
+    void setFraction(double f) {
         double clamped = Math.max(0.0, Math.min(1.0, f));
         if (Math.abs(clamped - fraction) < 0.0005) return;
         fraction = clamped;
@@ -49,11 +45,9 @@ class XpProgressBar extends JComponent
     }
 
     @Override
-    protected void paintComponent(Graphics g)
-    {
+    protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
-        try
-        {
+        try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int w = getWidth();
             int h = getHeight();
@@ -63,22 +57,18 @@ class XpProgressBar extends JComponent
             g2.fillRoundRect(0, 0, w, h, arc, arc);
 
             int fw = (int) Math.round(w * fraction);
-            if (fw > 0)
-            {
+            if (fw > 0) {
                 // Use the per-skill accent when set, otherwise blend blue→green.
                 Color fill = (accent != null) ? accent : blend(FILL_LO, FILL_HI, fraction);
                 g2.setColor(fill);
                 g2.fillRoundRect(0, 0, Math.max(fw, arc), h, arc, arc);
             }
-        }
-        finally
-        {
+        } finally {
             g2.dispose();
         }
     }
 
-    private static Color blend(Color a, Color b, double t)
-    {
+    private static Color blend(Color a, Color b, double t) {
         t = Math.max(0.0, Math.min(1.0, t));
         int r = (int) Math.round(a.getRed()   + (b.getRed()   - a.getRed())   * t);
         int g = (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t);

@@ -12,11 +12,9 @@ import static org.junit.Assert.assertTrue;
  * Coverage for the live-map player DTO: WorldPoint conversion + caching and
  * the diagnostic toString.
  */
-public class MapPlayerTest
-{
+public class MapPlayerTest {
     @Test
-    public void toWorldPoint_mapsCoordinatesAndPlane()
-    {
+    public void toWorldPoint_mapsCoordinatesAndPlane() {
         MapPlayer player = new MapPlayer("Zezima", 3200, 3210, 1, 330);
         WorldPoint wp = player.toWorldPoint();
 
@@ -26,15 +24,13 @@ public class MapPlayerTest
     }
 
     @Test
-    public void toWorldPoint_isCachedAcrossCalls()
-    {
+    public void toWorldPoint_isCachedAcrossCalls() {
         MapPlayer player = new MapPlayer("Zezima", 3200, 3210, 0, 330);
         assertSame(player.toWorldPoint(), player.toWorldPoint());
     }
 
     @Test
-    public void toWorldPoint_handlesNegativeAndLargeCoordinates()
-    {
+    public void toWorldPoint_handlesNegativeAndLargeCoordinates() {
         MapPlayer player = new MapPlayer("edge", -1, Integer.MAX_VALUE, 3, 1);
         WorldPoint wp = player.toWorldPoint();
         assertEquals(-1, wp.getX());
@@ -43,8 +39,7 @@ public class MapPlayerTest
     }
 
     @Test
-    public void noArgConstructor_leavesDefaults()
-    {
+    public void noArgConstructor_leavesDefaults() {
         MapPlayer player = new MapPlayer();
         assertEquals(0, player.getWorldX());
         assertEquals(0, player.getWorld());
@@ -53,8 +48,7 @@ public class MapPlayerTest
     }
 
     @Test
-    public void toString_containsUsernameAndCoordinates()
-    {
+    public void toString_containsUsernameAndCoordinates() {
         MapPlayer player = new MapPlayer("Zezima", 3200, 3210, 2, 330);
         String text = player.toString();
         assertTrue(text.contains("Zezima"));
@@ -63,8 +57,7 @@ public class MapPlayerTest
     }
 
     @Test
-    public void gsonDeserialization_mapsSnakeCaseWireFields()
-    {
+    public void gsonDeserialization_mapsSnakeCaseWireFields() {
         // Mirrors the shape parsed from the /plugin/heartbeat "players" array.
         String json = "{\"username\":\"Zezima\",\"world_x\":3200,\"world_y\":3210,"
                 + "\"plane\":1,\"world\":330}";

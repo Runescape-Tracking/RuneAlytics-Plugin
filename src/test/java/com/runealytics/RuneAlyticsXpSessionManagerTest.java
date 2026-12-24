@@ -25,16 +25,14 @@ import static org.mockito.Mockito.when;
  * deterministically in RuneAlyticsXpSkillStateTest; here we assert the
  * account/aggregation/persistence logic.
  */
-public class RuneAlyticsXpSessionManagerTest
-{
+public class RuneAlyticsXpSessionManagerTest {
     private RunealyticsConfig config;
     private CurrentPlayerIdentityService identity;
     private ConfigManager configManager;
     private RuneAlyticsXpSessionManager mgr;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         config = mock(RunealyticsConfig.class);
         identity = mock(CurrentPlayerIdentityService.class);
         configManager = mock(ConfigManager.class);
@@ -44,31 +42,27 @@ public class RuneAlyticsXpSessionManagerTest
         mgr = new RuneAlyticsXpSessionManager(config, identity, configManager, new Gson());
     }
 
-    private void gain(Skill skill, long baseline, long current)
-    {
+    private void gain(Skill skill, long baseline, long current) {
         mgr.recordXp(skill, baseline); // first observation = baseline
         mgr.recordXp(skill, current);  // real gain
     }
 
     @Test
-    public void recordXp_ignoresOverallSkill()
-    {
+    public void recordXp_ignoresOverallSkill() {
         mgr.recordXp(Skill.OVERALL, 1_000);
         assertNull(mgr.getState(Skill.OVERALL));
         assertFalse(mgr.hasAnyGains());
     }
 
     @Test
-    public void recordXp_ignoredWhenNoAccount()
-    {
+    public void recordXp_ignoredWhenNoAccount() {
         when(identity.getAccountKey()).thenReturn(null);
         mgr.recordXp(Skill.MINING, 1_000);
         assertNull(mgr.getState(Skill.MINING));
     }
 
     @Test
-    public void recordXp_firstObservationIsBaselineWithNoGain()
-    {
+    public void recordXp_firstObservationIsBaselineWithNoGain() {
         mgr.recordXp(Skill.MINING, 1_000);
         assertNotNull(mgr.getState(Skill.MINING));
         assertEquals(0L, mgr.getState(Skill.MINING).getTotalGained());
@@ -77,8 +71,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void recordXp_secondObservationCountsGainAndTodayTotal()
-    {
+    public void recordXp_secondObservationCountsGainAndTodayTotal() {
         gain(Skill.MINING, 1_000, 1_500);
         assertEquals(500L, mgr.getState(Skill.MINING).getTotalGained());
         assertTrue(mgr.hasAnyGains());
@@ -87,8 +80,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void recordXp_accountSwitchStartsFreshSession()
-    {
+    public void recordXp_accountSwitchStartsFreshSession() {
         gain(Skill.MINING, 1_000, 1_500);
         assertEquals("acct1", mgr.getSessionAccountKey());
 
@@ -101,8 +93,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void hiddenSkills_toggledAndPersisted()
-    {
+    public void hiddenSkills_toggledAndPersisted() {
         assertEquals(0, mgr.hiddenCount());
         mgr.setHidden(Skill.FISHING, true);
 
@@ -115,8 +106,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void favoriteSkills_toggledAndPersisted()
-    {
+    public void favoriteSkills_toggledAndPersisted() {
         mgr.setFavorite(Skill.MAGIC, true);
         assertTrue(mgr.isFavorite(Skill.MAGIC));
         verify(configManager).setConfiguration(eq("runealytics"), eq("xpFavoriteSkills"), anyString());
@@ -126,8 +116,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void snapshotStates_excludesHiddenAndUntrainedByDefault()
-    {
+    public void snapshotStates_excludesHiddenAndUntrainedByDefault() {
         gain(Skill.MINING, 0, 500);
         gain(Skill.FISHING, 0, 500);
         mgr.setHidden(Skill.FISHING, true);
@@ -137,8 +126,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void buildPayload_scopesToTrainedSkillsWithCurrentTotals()
-    {
+    public void buildPayload_scopesToTrainedSkillsWithCurrentTotals() {
         gain(Skill.MINING, 1_000, 1_500);
 
         RuneAlyticsXpSyncPayload p =
@@ -155,8 +143,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void buildPayload_omitsUntrainedSkills()
-    {
+    public void buildPayload_omitsUntrainedSkills() {
         mgr.recordXp(Skill.MINING, 1_000); // baseline only, no gain
         RuneAlyticsXpSyncPayload p =
                 mgr.buildPayload("Zezima", null, "regular", "normal", false);
@@ -166,8 +153,7 @@ public class RuneAlyticsXpSessionManagerTest
     // ── AFK auto-pause ────────────────────────────────────────────────────────
 
     @Test
-    public void isAutoPaused_afterAfkTimeoutWithoutGains()
-    {
+    public void isAutoPaused_afterAfkTimeoutWithoutGains() {
         when(config.xpIgnoreAfk()).thenReturn(true);
         gain(Skill.MINING, 1_000, 1_500);
 
@@ -178,8 +164,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void isAutoPaused_resumesOnNextGain()
-    {
+    public void isAutoPaused_resumesOnNextGain() {
         when(config.xpIgnoreAfk()).thenReturn(true);
         gain(Skill.MINING, 1_000, 1_500);
         long now = System.currentTimeMillis();
@@ -191,8 +176,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void isAutoPaused_offWhenAfkSmoothingDisabledOrNoGains()
-    {
+    public void isAutoPaused_offWhenAfkSmoothingDisabledOrNoGains() {
         // No gains yet — never auto-paused.
         when(config.xpIgnoreAfk()).thenReturn(true);
         assertFalse(mgr.isAutoPaused(System.currentTimeMillis() + 60 * 60_000L));
@@ -204,8 +188,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void isAutoPaused_manualPauseTakesPrecedence()
-    {
+    public void isAutoPaused_manualPauseTakesPrecedence() {
         when(config.xpIgnoreAfk()).thenReturn(true);
         gain(Skill.MINING, 1_000, 1_500);
         mgr.setManualPaused(true);
@@ -214,8 +197,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void activeTrainingMs_excludesIdleBeyondTimeout()
-    {
+    public void activeTrainingMs_excludesIdleBeyondTimeout() {
         when(config.xpIgnoreAfk()).thenReturn(true);
         gain(Skill.MINING, 1_000, 1_500);
 
@@ -229,8 +211,7 @@ public class RuneAlyticsXpSessionManagerTest
     // ── Per-skill economy scoping ─────────────────────────────────────────────
 
     @Test
-    public void economy_scopedToSessionAccount()
-    {
+    public void economy_scopedToSessionAccount() {
         gain(Skill.MINING, 1_000, 1_500); // binds economy to acct1
         mgr.economy().record("Mining",
                 Collections.singletonList(new SkillEconomyTracker.ValuedStack(440, "Iron ore", 2, 100, 30)),
@@ -247,8 +228,7 @@ public class RuneAlyticsXpSessionManagerTest
     }
 
     @Test
-    public void resetSkill_clearsThatSkillsEconomyOnly()
-    {
+    public void resetSkill_clearsThatSkillsEconomyOnly() {
         gain(Skill.MINING, 1_000, 1_500);
         long now = System.currentTimeMillis();
         mgr.economy().record("Mining",

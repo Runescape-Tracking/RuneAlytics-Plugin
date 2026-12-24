@@ -9,19 +9,16 @@ import java.util.Set;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.mock;
 
-public class SlayerTaskSyncTest
-{
+public class SlayerTaskSyncTest {
     private final Gson gson = new Gson();
 
-    private static SlayerTaskEvent event()
-    {
+    private static SlayerTaskEvent event() {
         return new SlayerTaskEvent(SlayerTaskEvent.ASSIGNED, 1_731_772_800_000L,
                 new SlayerTaskTracker.Task(42, "Hydras", "Karuulm Slayer Dungeon", "Konar quo Maten", 45), 45, 45);
     }
 
     @Test
-    public void savedStateSurvivesARestartWithTheSameIds()
-    {
+    public void savedStateSurvivesARestartWithTheSameIds() {
         SlayerTaskSync.Saved saved = new SlayerTaskSync.Saved();
         saved.task = new SlayerTaskTracker.Task(42, "Hydras", "Karuulm Slayer Dungeon", "Konar quo Maten", 30);
         saved.events = List.of(event());
@@ -35,8 +32,7 @@ public class SlayerTaskSyncTest
     }
 
     @Test
-    public void readsTheServerAcks()
-    {
+    public void readsTheServerAcks() {
         SlayerTaskSync sync = new SlayerTaskSync(null, null, null, null, gson, mock(java.util.concurrent.ScheduledExecutorService.class));
         SlayerTaskEvent a = event();
         SlayerTaskEvent b = event();

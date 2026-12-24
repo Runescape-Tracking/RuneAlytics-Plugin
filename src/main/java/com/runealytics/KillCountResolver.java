@@ -47,8 +47,7 @@ import java.util.regex.Pattern;
  *       incapable of crashing an event handler.</li>
  * </ul>
  */
-public class KillCountResolver
-{
+public class KillCountResolver {
     /**
      * How long a parsed KC stays claimable by a kill record for the same boss.
      *
@@ -85,14 +84,12 @@ public class KillCountResolver
     };
 
     /** One authoritative-KC sighting parsed from chat. */
-    public static final class KcObservation
-    {
+    public static final class KcObservation {
         private final String bossName;
         private final int    killCount;
         private final long   timestampMs;
 
-        KcObservation(String bossName, int killCount, long timestampMs)
-        {
+        KcObservation(String bossName, int killCount, long timestampMs) {
             this.bossName    = bossName;
             this.killCount   = killCount;
             this.timestampMs = timestampMs;
@@ -123,8 +120,7 @@ public class KillCountResolver
      *                       storage key (production passes
      *                       {@code BossNames::normalize})
      */
-    public KillCountResolver(UnaryOperator<String> nameNormalizer)
-    {
+    public KillCountResolver(UnaryOperator<String> nameNormalizer) {
         this.nameNormalizer = nameNormalizer;
     }
 
@@ -137,25 +133,20 @@ public class KillCountResolver
      * @return the recorded observation, or {@code null} when the message
      *         carries no KC or the KC regressed below the highest seen value
      */
-    public synchronized KcObservation observe(String rawMessage, long nowMs)
-    {
+    public synchronized KcObservation observe(String rawMessage, long nowMs) {
         if (rawMessage == null || rawMessage.isEmpty()) return null;
 
         String stripped = TAG_PATTERN.matcher(rawMessage).replaceAll("").trim();
 
-        for (Pattern p : KC_PATTERNS)
-        {
+        for (Pattern p : KC_PATTERNS) {
             Matcher m = p.matcher(stripped);
             if (!m.find()) continue;
 
             String rawName = m.group(1).trim();
             int kc;
-            try
-            {
+            try {
                 kc = Integer.parseInt(m.group(2).replace(",", ""));
-            }
-            catch (NumberFormatException nfe)
-            {
+            } catch (NumberFormatException nfe) {
                 return null; // count too large / malformed — ignore safely
             }
             if (kc <= 0) return null;
@@ -164,8 +155,7 @@ public class KillCountResolver
             if (key == null || key.isEmpty()) return null;
 
             Integer highest = highestSeen.get(key);
-            if (highest != null && kc < highest)
-            {
+            if (highest != null && kc < highest) {
                 // Regression: stale message replay or cross-variant noise.
                 return null;
             }
@@ -186,24 +176,21 @@ public class KillCountResolver
      *
      * @return the authoritative game KC, or {@code null} when none is pending
      */
-    public synchronized Integer consume(String bossName, long nowMs)
-    {
+    public synchronized Integer consume(String bossName, long nowMs) {
         String key = normalize(bossName);
         if (key == null) return null;
 
         KcObservation obs = pending.remove(key);
         if (obs == null) return null;
 
-        if (nowMs - obs.getTimestampMs() > CONSUME_WINDOW_MS)
-        {
+        if (nowMs - obs.getTimestampMs() > CONSUME_WINDOW_MS) {
             return null; // too old to be this kill's KC — discarded
         }
         return obs.getKillCount();
     }
 
     /** @return the highest KC seen for {@code bossName} this session, or {@code null}. */
-    public synchronized Integer getHighestSeen(String bossName)
-    {
+    public synchronized Integer getHighestSeen(String bossName) {
         String key = normalize(bossName);
         return key == null ? null : highestSeen.get(key);
     }
@@ -212,14 +199,12 @@ public class KillCountResolver
      * Drops all session state. MUST be called on logout / account switch so
      * observations and monotonic floors never leak across accounts.
      */
-    public synchronized void clear()
-    {
+    public synchronized void clear() {
         pending.clear();
         highestSeen.clear();
     }
 
-    private String normalize(String raw)
-    {
+    private String normalize(String raw) {
         if (raw == null) return null;
         String normalized = nameNormalizer.apply(raw);
         return normalized == null ? null : normalized;

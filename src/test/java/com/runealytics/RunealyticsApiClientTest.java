@@ -26,15 +26,13 @@ import static org.junit.Assert.assertTrue;
  * driven by a real OkHttp stack against MockWebServer. Covers verification,
  * feature flags, bank sync, and the async XP/privacy/heartbeat payloads.
  */
-public class RunealyticsApiClientTest
-{
+public class RunealyticsApiClientTest {
     private MockWebServer server;
     private RuneAlyticsState state;
     private RunealyticsApiClient client;
 
     @Before
-    public void setUp() throws Exception
-    {
+    public void setUp() throws Exception {
         server = new MockWebServer();
         server.start();
 
@@ -50,13 +48,11 @@ public class RunealyticsApiClientTest
     }
 
     @After
-    public void tearDown() throws Exception
-    {
+    public void tearDown() throws Exception {
         server.shutdown();
     }
 
-    private RecordedRequest awaitRequest() throws InterruptedException
-    {
+    private RecordedRequest awaitRequest() throws InterruptedException {
         RecordedRequest req = server.takeRequest(3, TimeUnit.SECONDS);
         assertNotNull("expected an HTTP request to be sent", req);
         return req;
@@ -65,16 +61,14 @@ public class RunealyticsApiClientTest
     // ── verifyTokenWithDetail ────────────────────────────────────────────────
 
     @Test
-    public void verifyToken_noToken_returnsMessageWithoutHttpCall() throws Exception
-    {
+    public void verifyToken_noToken_returnsMessageWithoutHttpCall() throws Exception {
         assertEquals("No verification code provided.", client.verifyTokenWithDetail(null, "rsn"));
         assertEquals("No verification code provided.", client.verifyTokenWithDetail("", "rsn"));
         assertEquals(0, server.getRequestCount());
     }
 
     @Test
-    public void verifyToken_success_returnsNullAndNormalizesPayload() throws Exception
-    {
+    public void verifyToken_success_returnsNullAndNormalizesPayload() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
 
         assertNull(client.verifyTokenWithDetail("abc123", "Zezima"));
@@ -87,22 +81,19 @@ public class RunealyticsApiClientTest
     }
 
     @Test
-    public void verifyToken_failure_returnsServerMessage() throws Exception
-    {
+    public void verifyToken_failure_returnsServerMessage() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(400).setBody("{\"message\":\"Bad code\"}"));
         assertEquals("Bad code", client.verifyTokenWithDetail("abc", "rsn"));
     }
 
     @Test
-    public void verifyToken_failureWithoutMessage_usesHttpFallback() throws Exception
-    {
+    public void verifyToken_failureWithoutMessage_usesHttpFallback() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(403).setBody(""));
         assertEquals("Verification failed (HTTP 403).", client.verifyTokenWithDetail("abc", "rsn"));
     }
 
     @Test
-    public void verifyToken_booleanWrapperDelegates() throws Exception
-    {
+    public void verifyToken_booleanWrapperDelegates() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         assertTrue(client.verifyToken("abc", "rsn"));
 
@@ -111,8 +102,7 @@ public class RunealyticsApiClientTest
     }
 
     @Test
-    public void verifyToken_omitsRsnWhenBlank() throws Exception
-    {
+    public void verifyToken_omitsRsnWhenBlank() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         client.verifyTokenWithDetail("abc", "   ");
 
@@ -123,8 +113,7 @@ public class RunealyticsApiClientTest
     // ── fetchFeatureFlags ────────────────────────────────────────────────────
 
     @Test
-    public void fetchFeatureFlags_success_parsesMapAndLowercasesUsername() throws Exception
-    {
+    public void fetchFeatureFlags_success_parsesMapAndLowercasesUsername() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200)
                 .setBody("{\"flags\":{\"live_map\":true,\"beta\":false}}"));
 
@@ -137,22 +126,19 @@ public class RunealyticsApiClientTest
     }
 
     @Test
-    public void fetchFeatureFlags_nonSuccess_returnsEmpty() throws Exception
-    {
+    public void fetchFeatureFlags_nonSuccess_returnsEmpty() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(500).setBody("{}"));
         assertTrue(client.fetchFeatureFlags("Zezima").isEmpty());
     }
 
     @Test
-    public void fetchFeatureFlags_missingFlagsObject_returnsEmpty() throws Exception
-    {
+    public void fetchFeatureFlags_missingFlagsObject_returnsEmpty() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"other\":1}"));
         assertTrue(client.fetchFeatureFlags("Zezima").isEmpty());
     }
 
     @Test
-    public void fetchFeatureFlags_malformedJson_returnsEmpty() throws Exception
-    {
+    public void fetchFeatureFlags_malformedJson_returnsEmpty() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("not json at all"));
         assertTrue(client.fetchFeatureFlags("Zezima").isEmpty());
     }
@@ -160,8 +146,7 @@ public class RunealyticsApiClientTest
     // ── syncBankData ─────────────────────────────────────────────────────────
 
     @Test
-    public void syncBankData_successAndFailureStatuses() throws Exception
-    {
+    public void syncBankData_successAndFailureStatuses() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         assertTrue(client.syncBankData("tok", new JsonObject()));
 
@@ -175,8 +160,7 @@ public class RunealyticsApiClientTest
     // ── async: XP batch ──────────────────────────────────────────────────────
 
     @Test
-    public void syncXpBatch_sendsAuthorizedPayload() throws Exception
-    {
+    public void syncXpBatch_sendsAuthorizedPayload() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         Map<String, Integer> gains = new HashMap<>();
         gains.put("attack", 25);
@@ -191,8 +175,7 @@ public class RunealyticsApiClientTest
     }
 
     @Test
-    public void syncXpBatch_skipsWhenNoTokenOrEmptyGains() throws Exception
-    {
+    public void syncXpBatch_skipsWhenNoTokenOrEmptyGains() throws Exception {
         state.setVerificationCode(null);
         client.syncXpBatch(Collections.singletonMap("attack", 10));
 
@@ -205,8 +188,7 @@ public class RunealyticsApiClientTest
     // ── async: privacy ───────────────────────────────────────────────────────
 
     @Test
-    public void syncPrivacySettings_mapsEnumsToWireTokens() throws Exception
-    {
+    public void syncPrivacySettings_mapsEnumsToWireTokens() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         client.syncPrivacySettings(PrivacySetting.FRIENDS, null);
 
@@ -219,8 +201,7 @@ public class RunealyticsApiClientTest
     // ── async: heartbeat + visible players parsing ───────────────────────────
 
     @Test
-    public void sendHeartbeat_sendsPayloadAndCachesVisiblePlayers() throws Exception
-    {
+    public void sendHeartbeat_sendsPayloadAndCachesVisiblePlayers() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200)
                 .setBody("{\"players\":[{\"username\":\"Ally\",\"world_x\":3200,"
                         + "\"world_y\":3210,\"plane\":0,\"world\":330}]}"));
@@ -239,8 +220,7 @@ public class RunealyticsApiClientTest
 
         // The response callback caches visible players onto shared state.
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (state.getVisibleMapPlayers().isEmpty() && System.nanoTime() < deadline)
-        {
+        while (state.getVisibleMapPlayers().isEmpty() && System.nanoTime() < deadline) {
             Thread.yield();
         }
         assertEquals(1, state.getVisibleMapPlayers().size());
@@ -248,8 +228,7 @@ public class RunealyticsApiClientTest
     }
 
     @Test
-    public void sendHeartbeat_omitsMembershipUntilItIsKnown() throws Exception
-    {
+    public void sendHeartbeat_omitsMembershipUntilItIsKnown() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         client.sendHeartbeat(null, Collections.emptyList(), Collections.emptyList(),
                 PrivacySetting.PUBLIC, null, null, PrivacySetting.PUBLIC, null, null);
@@ -261,8 +240,7 @@ public class RunealyticsApiClientTest
     // ── privacy sync result (drives the Applying… / Hidden / failed states) ──
 
     @Test
-    public void syncPrivacySettings_reportsSuccessOnlyFor2xx() throws Exception
-    {
+    public void syncPrivacySettings_reportsSuccessOnlyFor2xx() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"status\":\"ok\"}"));
         server.enqueue(new MockResponse().setResponseCode(500).setBody("{}"));
 
