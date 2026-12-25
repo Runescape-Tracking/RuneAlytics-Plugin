@@ -337,6 +337,7 @@ public class LootTrackerManager {
         if (!lastKill.getDrops().isEmpty()) return false; // last kill wasn't zero-loot
 
         appendDropsToLastKill(name, items);
+        log.debug("[Loot] Loot arrived for {} #{}: {} drops", name, lastKill.getKillNumber(), items.size());
         return true;
     }
 
@@ -616,6 +617,7 @@ public class LootTrackerManager {
 
             // Persist to storage (off-thread, scheduled for later)
             storageManager.appendDropsToLastKill(npcName, newDrops);
+            scheduleLiveSync();
 
             // Schedule debounced listener notification (after stats and storage updated)
             synchronized (bossKillStats) {
