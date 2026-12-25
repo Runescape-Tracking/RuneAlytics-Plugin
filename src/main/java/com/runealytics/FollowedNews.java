@@ -91,7 +91,7 @@ public class FollowedNews {
     /** Takes over the website's settings, except one changed here after {@code sent} left: that goes next time. */
     private synchronized void sync(Settings site, Map<String, String> sent) {
         Map<String, String> before = synced();
-        site.keySet().removeIf(key -> !key.startsWith("followed") || key.equals(SYNCED));
+        site.entrySet().removeIf(e -> e.getKey() == null || !e.getKey().startsWith("followed") || e.getKey().equals(SYNCED) || e.getValue() == null);
         site.forEach((key, value) -> {
             String mine = configManager.getConfiguration(GROUP, key);
             String expected = sent.getOrDefault(key, before.get(key));
@@ -107,6 +107,7 @@ public class FollowedNews {
      */
     void onHeartbeat(String json, Map<String, String> sent) {
         Reply reply = gson.fromJson(json, Reply.class);
+        if (reply == null) return;
         if (reply.settings != null) sync(reply.settings, sent);
         List<Item> items = reply.followed;
         if (items == null || items.isEmpty()) return;

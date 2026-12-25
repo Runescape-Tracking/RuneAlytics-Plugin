@@ -185,7 +185,20 @@ public class FollowedNewsTest {
     @Test
     public void repliesWithoutNewsShowNothing() {
         news.onHeartbeat("{\"players\":[]}", Collections.emptyMap());
+        news.onHeartbeat("", Collections.emptyMap());
+        news.onHeartbeat("null", Collections.emptyMap());
         Mockito.verifyNoInteractions(chat);
+    }
+
+    @Test
+    public void nullSettingValuesAreIgnoredWithoutBreakingNews() {
+        saved.put("followedDrops", "true");
+        news.onHeartbeat("{\"news_settings\":{\"followedDrops\":null,\"followedLevels\":false},"
+                + "\"followed\":[{\"id\":\"n1\",\"category\":\"drops\",\"player\":\"Zezima\",\"text\":\"got loot\"}]}",
+                Collections.emptyMap());
+        assertEquals("true", saved.get("followedDrops"));
+        assertEquals("false", saved.get("followedLevels"));
+        assertEquals(1, shown().size());
     }
 
     @Test

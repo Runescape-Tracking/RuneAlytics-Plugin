@@ -4,6 +4,7 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Range;
 
 @ConfigGroup("runealytics")
 public interface RunealyticsConfig extends Config {
@@ -482,6 +483,7 @@ public interface RunealyticsConfig extends Config {
         return true;
     }
 
+    @Range(min = 1_000_000)
     @ConfigItem(
             keyName = "followedMinValue",
             name = "Minimum Drop Value",
