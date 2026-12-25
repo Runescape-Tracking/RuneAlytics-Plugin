@@ -125,4 +125,17 @@ public class CompletionTrackerTest {
         say("Challenge complete: Path of Het. Duration: <col=ef1020>2:10</col>. Total: <col=ef1020>4:10</col>.", "Your reward is: a cake.");
         assertEquals(1, done.size());
     }
+
+    @Test
+    public void unnamedDurationAndNamedTotalOnSameTickMergeIntoOneRun() {
+        say("Challenge duration: 18:00.00 (new personal best)",
+                "Tombs of Amascut total completion time: 22:00.00. Personal best: 21:00.00");
+        say("Your completed Tombs of Amascut count is: 5.");
+        assertEquals(1, done.size());
+        assertEquals("Tombs of Amascut", only().source);
+        assertEquals(5, (int) only().count);
+        assertEquals(1_080_000L, (long) only().durationMs);
+        assertEquals(1_320_000L, (long) only().totalMs);
+        assertTrue(only().newBest);
+    }
 }

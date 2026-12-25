@@ -56,6 +56,7 @@ class CompletionTracker {
     /** A run whose time was announced and whose count has not been yet. */
     private Completion timed;
     private int countedTick;
+    private int timedTick;
     private int timedUntil;
 
     CompletionTracker(Consumer<Completion> sink) {
@@ -98,13 +99,19 @@ class CompletionTracker {
         if (counted != null && countedTick == tick && (source == null || sameSource(source, counted.source))) {
             c = counted;
         } else {
-            if (timed != null && !(source != null && timed.source != null && sameSource(source, timed.source))) {
+            boolean sameTimed = timed != null && (source != null && timed.source != null
+                    ? sameSource(source, timed.source)
+                    : timedTick == tick && (m.group(1) != null ? timed.totalMs == null : timed.durationMs == null));
+            if (timed != null && !sameTimed) {
                 expireTimed();
             }
-            if (timed == null) timed = new Completion();
+            if (timed == null) {
+                timed = new Completion();
+                timedTick = tick;
+            }
             c = timed;
             if (c.source == null) c.source = source;
-            timedUntil = tick + (source != null || text.contains("raid is complete") ? WAIT_NAMED_TICKS : WAIT_TICKS);
+            timedUntil = tick + (c.source != null || text.contains("raid is complete") ? WAIT_NAMED_TICKS : WAIT_TICKS);
         }
 
         Matcher team = TEAM.matcher(text);
