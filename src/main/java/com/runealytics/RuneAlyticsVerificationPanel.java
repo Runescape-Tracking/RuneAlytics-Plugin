@@ -193,6 +193,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
 
         executorService.submit(() -> {
             boolean success      = false;
+            boolean rejected     = false;
             String  serverMessage = null;
             String  rawResponse   = null;
             String  errorMessage  = null;
@@ -220,6 +221,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
 
                     // Only HTTP status matters — 2xx = success
                     success = response.isSuccessful();
+                    rejected = !success && !RuneAlyticsHttp.isTemporary(code2);
                     if (!success)
                         errorMessage = (serverMessage != null && !serverMessage.isEmpty())
                                 ? serverMessage : "HTTP " + code2;
@@ -230,6 +232,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
             }
 
             final boolean finalSuccess       = success;
+            final boolean finalRejected      = rejected;
             final String  finalServerMessage = serverMessage;
             final String  finalErrorMessage  = errorMessage;
             final String  finalRawResponse   = rawResponse != null ? rawResponse : "";
@@ -257,13 +260,15 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
                     apiResponseArea.setText(debugHeader + "✓ " + msg
                             + (finalRawResponse.isEmpty() ? "" : "\n\nServer response:\n" + finalRawResponse));
                 } else {
-                    // Clear any stored token for this account on failure
-                    if (!rsn.isEmpty()) clearAccountToken(rsn);
-                    config.authToken("");
+                    // Clear the stored token only when the website rejected the code
+                    if (finalRejected) {
+                        if (!rsn.isEmpty()) clearAccountToken(rsn);
+                        config.authToken("");
 
-                    runeAlyticsState.setVerified(false);
-                    runeAlyticsState.setVerifiedUsername(null);
-                    runeAlyticsState.setVerificationCode(null);
+                        runeAlyticsState.setVerified(false);
+                        runeAlyticsState.setVerifiedUsername(null);
+                        runeAlyticsState.setVerificationCode(null);
+                    }
 
                     String msg;
                     if (finalServerMessage != null && !finalServerMessage.isEmpty())

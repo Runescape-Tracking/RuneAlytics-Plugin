@@ -108,8 +108,10 @@ public class RunealyticsApiClient {
             public void onResponse(Call call, Response response) {
                 try {
                     String body = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful())
+                    if (!response.isSuccessful()) {
+                        state.uploadRefused(response.code(), body);
                         log.debug("[XP Batch] FAILED HTTP {} — {}", response.code(), body);
+                    }
                 } catch (IOException e) {
                     log.debug("[XP Batch] Could not read response body: {}", e.getMessage());
                 } finally {
@@ -498,7 +500,8 @@ public class RunealyticsApiClient {
      * message on failure instead of a plain boolean, so the UI can show the
      * exact reason rather than a generic fallback string.
      *
-     * @return {@code null} on success; a non-empty error string on failure
+     * @return {@code null} on success; a non-empty error string when the website rejects the code
+     * @throws IOException when the website couldn't check it now; a saved login must be kept then
      */
     public String verifyTokenWithDetail(String token, String osrsRsn) throws IOException {
         if (token == null || token.isEmpty()) {
@@ -527,9 +530,11 @@ public class RunealyticsApiClient {
 
             // Surface the server's own message so the user sees the real reason.
             String serverMsg = RuneAlyticsJson.extractMessage(responseBody);
-            return (serverMsg != null && !serverMsg.isEmpty())
+            String error = (serverMsg != null && !serverMsg.isEmpty())
                     ? serverMsg
                     : "Verification failed (HTTP " + response.code() + ").";
+            if (RuneAlyticsHttp.isTemporary(response.code())) throw new IOException(error);
+            return error;
         }
     }
 
@@ -549,6 +554,7 @@ public class RunealyticsApiClient {
             if (response.isSuccessful()) {
                 return true;
             }
+            state.uploadRefused(response.code(), response.body() != null ? response.body().string() : "");
             log.debug("Failed to sync bank data. Status: {}", response.code());
             return false;
         }

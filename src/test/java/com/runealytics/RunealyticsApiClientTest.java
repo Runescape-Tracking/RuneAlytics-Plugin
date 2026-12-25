@@ -93,6 +93,36 @@ public class RunealyticsApiClientTest {
     }
 
     @Test
+    public void verifyToken_busyWebsite_isNotARejectedCode() throws Exception {
+        for (int code : new int[]{429, 500, 503}) {
+            server.enqueue(new MockResponse().setResponseCode(code).setBody("{\"message\":\"Please wait\"}"));
+            try {
+                client.verifyToken("abc", "rsn");
+                org.junit.Assert.fail("HTTP " + code + " must not count as a wrong code");
+            } catch (java.io.IOException e) {
+                assertEquals("Please wait", e.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void refusedUpload_isShownOncePerLogin() throws Exception {
+        java.util.List<String> shown = new java.util.ArrayList<>();
+        state.setLoggedIn(true);
+        state.setRefusalListener(shown::add);
+        for (int code : new int[]{500, 403, 401}) {
+            server.enqueue(new MockResponse().setResponseCode(code).setBody("{\"message\":\"Verify again.\"}"));
+            assertFalse(client.syncBankData("TOKEN", new JsonObject()));
+        }
+        assertEquals(Collections.singletonList("Verify again."), shown);
+        state.nextSessionGeneration();
+        state.uploadRefused(403, "<html>blocked</html>");
+        assertEquals(1, shown.size());
+        state.uploadRefused(403, "{\"message\":\"Verify again.\"}");
+        assertEquals(2, shown.size());
+    }
+
+    @Test
     public void verifyToken_booleanWrapperDelegates() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         assertTrue(client.verifyToken("abc", "rsn"));

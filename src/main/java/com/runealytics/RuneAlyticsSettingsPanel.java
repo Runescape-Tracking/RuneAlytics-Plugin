@@ -699,10 +699,12 @@ public class RuneAlyticsSettingsPanel extends JPanel {
 
         executorService.submit(() -> {
             String errorMsg = null;
+            boolean checked = true;
 
             try {
                 errorMsg = apiClient.verifyTokenWithDetail(code, rsn);
             } catch (Exception e) {
+                checked = false;
                 errorMsg = e.getMessage() != null
                         ? e.getMessage()
                         : "Network error — check your connection.";
@@ -712,6 +714,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
 
             final boolean verified = errorMsg == null;
             final String finalError = errorMsg;
+            final boolean rejected = checked && !verified;
 
             SwingUtilities.invokeLater(() -> {
                 if (verified) {
@@ -728,11 +731,13 @@ public class RuneAlyticsSettingsPanel extends JPanel {
                         verifyButton.setEnabled(true);
                     }
 
-                    verificationPanel.clearAccountToken(rsn);
-                    config.authToken("");
-                    state.setVerified(false);
-                    state.setVerifiedUsername(null);
-                    state.setVerificationCode(null);
+                    if (rejected) {
+                        verificationPanel.clearAccountToken(rsn);
+                        config.authToken("");
+                        state.setVerified(false);
+                        state.setVerifiedUsername(null);
+                        state.setVerificationCode(null);
+                    }
 
                     updateConnectionStatus(false, finalError);
 

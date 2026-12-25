@@ -159,10 +159,7 @@ public class LootTrackerApiClient {
                 .get()
                 .addHeader("Accept", "application/json");
 
-        String token = state.getVerificationCode();
-        if (token != null && !token.isEmpty()) {
-            rb.addHeader("Authorization", "Bearer " + token);
-        }
+        addLogin(rb);
 
         try (Response response = httpClient.newCall(rb.build()).execute()) {
             if (response.code() == 401 || response.code() == 403) {
@@ -336,12 +333,12 @@ public class LootTrackerApiClient {
      *                   when {@code false}, only essential debug info is logged
      */
     public Map<String, LootStorageData.BossKillData> fetchKillHistoryFromServer(String username, boolean manualSync) throws IOException {
-        Request request = new Request.Builder()
+        Request.Builder rb = new Request.Builder()
                 .url(config.apiUrl() + LOOT_HISTORY_PATH + encodePathSegment(username))
-                .get()
-                .build();
+                .get();
+        addLogin(rb);
 
-        try (Response response = httpClient.newCall(request).execute()) {
+        try (Response response = httpClient.newCall(rb.build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
                 log.debug("Failed to fetch kill history: HTTP {}", response.code());
                 return new HashMap<>();
@@ -504,6 +501,11 @@ public class LootTrackerApiClient {
     //  INTERNAL
     // ═════════════════════════════════════════════════════════════════════════
 
+    private void addLogin(Request.Builder rb) {
+        String token = state.getVerificationCode();
+        if (token != null && !token.isEmpty()) rb.addHeader("Authorization", "Bearer " + token);
+    }
+
     /**
      * Shared POST helper. Adds the auth header if available and logs the result.
      *
@@ -519,14 +521,12 @@ public class LootTrackerApiClient {
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept",       "application/json");
 
-        String token = state.getVerificationCode();
-        if (token != null && !token.isEmpty()) {
-            rb.addHeader("Authorization", "Bearer " + token);
-        }
+        addLogin(rb);
 
         try (Response response = httpClient.newCall(rb.build()).execute()) {
             if (!response.isSuccessful()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
+                state.uploadRefused(response.code(), responseBody);
                 log.debug("[{}] failed: HTTP {} — {}", contextForLog, response.code(), responseBody);
                 return false;
             }

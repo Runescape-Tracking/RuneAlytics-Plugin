@@ -1,5 +1,6 @@
 package com.runealytics;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -7,6 +8,7 @@ import javax.inject.Singleton;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 @Singleton
 @Getter
@@ -77,6 +79,25 @@ public class RuneAlyticsState {
      * {@link LiveMapMinimapOverlay}, hence {@code volatile} + an immutable list.
      */
     private volatile List<MapPlayer> visibleMapPlayers = Collections.emptyList();
+
+    /** Shows the player why the website refused an upload. */
+    private volatile Consumer<String> refusalListener;
+    @Getter(AccessLevel.NONE) @Setter(AccessLevel.NONE)
+    private long refusalShownFor = -1;
+
+    /** Reports an upload answered with 401 or 403, once per login. */
+    void uploadRefused(int code, String body) {
+        Consumer<String> listener = refusalListener;
+        if ((code != 401 && code != 403) || listener == null) return;
+        String reason = RuneAlyticsJson.extractMessage(body);
+        // Without a message it isn't the website's own answer (e.g. a firewall page).
+        if (reason == null || reason.isEmpty()) return;
+        synchronized (this) {
+            if (!loggedIn || refusalShownFor == sessionGeneration) return;
+            refusalShownFor = sessionGeneration;
+        }
+        listener.accept(reason);
+    }
 
     /**
      * Stores an unmodifiable snapshot so the client-thread overlay can iterate

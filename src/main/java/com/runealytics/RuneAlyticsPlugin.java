@@ -389,6 +389,9 @@ public class RuneAlyticsPlugin extends Plugin {
             log.debug("Unable to resolve RuneAlytics data directory; loot history will not be saved", e);
         }
 
+        state.setRefusalListener(reason -> privacyWarnings.sendChat("RuneAlytics isn't saving your uploads: " + reason
+                + " You can verify this character in the RuneAlytics panel."));
+
         // Create dedicated executor for loot sync operations (separate from RuneLite's pool)
         syncExecutor = SyncExecutorFactory.createSyncExecutor();
 
@@ -505,7 +508,7 @@ public class RuneAlyticsPlugin extends Plugin {
         try { if (syncExecutorMonitor != null) syncExecutorMonitor.stop(); } catch (Exception e) { log.debug("Sync executor health monitor stop failed: {}", e.getMessage()); }
         try { if (sharedExecutorMonitor != null) sharedExecutorMonitor.stop(); } catch (Exception e) { log.debug("Shared executor health monitor stop failed: {}", e.getMessage()); }
 
-        // Clear all caches on shutdown.
+        state.setRefusalListener(null);
 
         // Flush accumulated XP before the executor shuts down.
         try { xpTrackerManager.flushImmediate(); } catch (Exception e) { log.debug("XP flush on shutdown failed: {}", e.getMessage()); }

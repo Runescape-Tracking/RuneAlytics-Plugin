@@ -309,4 +309,12 @@ public class LootTrackerApiClientTest {
     }
 
     // ── sendDeathEvent ───────────────────────────────────────────────────────
+
+    @Test
+    public void history_sendsThePluginLogin() throws Exception {
+        state.setVerificationCode("TOKEN");
+        server.enqueue(new MockResponse().setBody("{}"));
+        client.fetchKillHistoryFromServer("zezima");
+        assertEquals("Bearer TOKEN", awaitRequest().getHeader("Authorization"));
+    }
 }
