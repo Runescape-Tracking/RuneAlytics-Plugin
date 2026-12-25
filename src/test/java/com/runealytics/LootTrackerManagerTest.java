@@ -14,6 +14,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Coverage for the pure name-normalization, source-type and chat-parsing
@@ -23,13 +24,15 @@ import static org.mockito.Mockito.mock;
 public class LootTrackerManagerTest {
     private LootTrackerManager manager;
 
+    private final RunealyticsConfig config = mock(RunealyticsConfig.class);
+
     @Before
     public void setUp() {
         manager = new LootTrackerManager(
                 mock(Client.class),
                 mock(ClientThread.class),
                 mock(ItemManager.class),
-                mock(RunealyticsConfig.class),
+                config,
                 mock(RuneAlyticsState.class),
                 mock(LootStorageManager.class),
                 mock(LootTrackerApiClient.class),
@@ -126,57 +129,18 @@ public class LootTrackerManagerTest {
         assertEquals("Some Random Dude", manager.normalizePickpocketNpc("some random dude"));
     }
 
-    // ── isBoss ────────────────────────────────────────────────────────────────
+    // ── isTracked ─────────────────────────────────────────────────────────────
 
     @Test
-    public void isBoss_matchesByIdOrName() {
-        // 7554 is a tracked Great Olm (CoX) NPC id.
-        assertTrue(manager.isBoss(7554, "anything"));
-        // name-based match even for an untracked id
-        assertTrue(manager.isBoss(-1, "Zulrah"));
-        assertFalse(manager.isBoss(-1, "Some Random NPC"));
-        assertFalse(manager.isBoss(-1, null));
-    }
+    public void isTracked_everythingByDefaultAndGameAnnouncedBossesOtherwise() {
+        when(config.trackAllNpcs()).thenReturn(true);
+        assertTrue(manager.isTracked("Some Random NPC"));
 
-    // ── detectChestSource ─────────────────────────────────────────────────────
-
-    @Test
-    public void detectChestSource_recognisesActivities() {
-        assertEquals("Wintertodt", manager.detectChestSource("you have subdued the wintertodt"));
-        assertEquals("Tempoross", manager.detectChestSource("you have helped to subdue the tempoross"));
-        assertEquals("Zalcano", manager.detectChestSource("you defeated zalcano and got loot"));
-        assertEquals("Chambers of Xeric",
-                manager.detectChestSource("congratulations - your raid is complete!"));
-        assertEquals("Corrupted Gauntlet",
-                manager.detectChestSource("your corrupted gauntlet is complete"));
-        assertEquals("The Gauntlet", manager.detectChestSource("your gauntlet is complete"));
-        assertEquals("Theatre of Blood",
-                manager.detectChestSource("theatre of blood complete"));
-        assertEquals("Tombs of Amascut",
-                manager.detectChestSource("tombs of amascut challenge complete"));
-        assertEquals("Doom of Mokhaiotl",
-                manager.detectChestSource("you have defeated the doom of mokhaiotl"));
-        assertEquals("Royal Titans",
-                manager.detectChestSource("you have defeated the royal titans"));
-        assertEquals("Fortis Colosseum",
-                manager.detectChestSource("you have completed the fortis colosseum"));
-        assertEquals("Phosani's Nightmare",
-                manager.detectChestSource("you have defeated phosani's nightmare"));
-        assertEquals("The Nightmare",
-                manager.detectChestSource("you have defeated the nightmare"));
-    }
-
-    @Test
-    public void detectChestSource_treasureTrailTiers() {
-        assertEquals("Hard Clue",
-                manager.detectChestSource("you have completed a hard treasure trail"));
-        assertEquals("Clue Scroll",
-                manager.detectChestSource("you have completed a treasure trail"));
-    }
-
-    @Test
-    public void detectChestSource_noMatchReturnsNull() {
-        assertNull(manager.detectChestSource("you killed a goblin"));
+        when(config.trackAllNpcs()).thenReturn(false);
+        assertTrue(manager.isTracked("Zulrah"));
+        assertFalse(manager.isTracked("Brand New Boss"));
+        manager.parseKillCountMessage("Your Brand New Boss kill count is: 3.");
+        assertTrue("a boss is whatever the game counts kills for", manager.isTracked("Brand New Boss"));
     }
 
     // ── parseKillCountMessage ─────────────────────────────────────────────────

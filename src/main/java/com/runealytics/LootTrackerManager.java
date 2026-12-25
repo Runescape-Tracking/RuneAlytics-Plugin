@@ -1,7 +1,6 @@
 package com.runealytics;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
 import com.google.gson.Gson;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
@@ -23,23 +22,16 @@ import java.util.concurrent.ScheduledExecutorService;
  *
  * <h2>Loot paths supported</h2>
  * <ol>
- *   <li><b>NpcLootReceived</b> – ground-drop NPCs (monsters, bosses, wilderness)</li>
- *   <li><b>PlayerLootReceived</b> – chest/raid sources after widget detection</li>
- *   <li><b>WidgetLoaded</b> → container read – CoX, ToB, ToA, Barrows, Gauntlet,
- *       Nightmare, Zalcano, Colosseum, Yama, Royal Titans, Wintertodt, Tempoross,
- *       Clue caskets, <b>The Whisperer (834)</b></li>
- *   <li><b>ItemContainerChanged</b> (inventory diff) – Tempoross / Wintertodt fallback</li>
- *   <li><b>ItemSpawned</b> (ground item window) – supplemental fallback for new content</li>
- *   <li><b>Chat messages</b> – completion / KC detection</li>
+ *   <li><b>ServerNpcLoot</b> – every NPC and boss, as reported by the game</li>
+ *   <li><b>LootReceived</b> – chests, raids and other rewards RuneLite recognises</li>
+ *   <li><b>Chat messages</b> – the game's own kill counts</li>
  *   <li><b>MenuOptionClicked → ItemContainerChanged diff</b> – Pickpocket / Thieving</li>
  * </ol>
  *
  * <h2>Deduplication</h2>
  * <ul>
- *   <li>NPC loot: no dedup (RuneLite fires once per kill; rapid kills of the same
- *       NPC type must all be counted separately).</li>
- *   <li>Player / chest loot: 2-second window per source name to prevent double-counting
- *       when both the widget-read path <em>and</em> PlayerLootReceived fire.</li>
+ *   <li>NPC loot and rewards: one event is one kill or reward, never merged.</li>
+ *   <li>Reward containers read by this plugin: 2-second window per source name.</li>
  *   <li>Pickpocket loot: inventory-diff driven; each diff represents one successful
  *       pickpocket action.</li>
  * </ul>
@@ -51,13 +43,6 @@ public class LootTrackerManager {
     private static final long PLAYER_LOOT_DEDUP_MS = 2_000;
 
     // ── Ground-item attribution window after a kill ───────────────────────────
-
-    /**
-     * How deep {@link #collectWidgetItemsDeep} will recurse into a widget tree.
-     * The Whisperer (and some other newer bosses) nest their reward items 3–4
-     * layers below the top-level child, so 4 is a safe ceiling.
-     */
-    private static final int WIDGET_ITEM_SEARCH_DEPTH = 4;
 
     // ─────────────────────────────────────────────────────────────────────────
     //  PICKPOCKET / THIEVING  SUPPORT
@@ -135,118 +120,6 @@ public class LootTrackerManager {
                     // ── Monkey Madness ───────────────────────────────────────
                     .put("monkey",                    "Monkey")
                     .build();
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  BOSS NPC-ID WHITELIST
-    //  Add new bosses here when they are released.
-    // ═════════════════════════════════════════════════════════════════════════
-    private static final Set<Integer> TRACKED_BOSS_IDS = ImmutableSet.of(
-            // ── Varlamore / 2024-2026 ────────────────────────────────────────
-            13751, 13752, 13753, 13754, 13755, 13756, 13757, 13758, // Royal Titans
-            14000, 14001, 14002, 14003, 14013, 14014,               // Hueycoatl
-            13010, 13011, 13012, 13013, 13014, 13015,               // Moons of Peril
-            12821, 14176, 13668, 13669, 13670,                      // Sol Heredit / Yama / Araxxor
-            12922, 12923, 12924, 12925, 13579, 13580,               // Scurrius / Amoxliatl
-            13147, 13148, 13149,                                    // Tormented Demons
-
-            // ── Raids ─────────────────────────────────────────────────────────
-            7554, 7555, 7556,                                       // CoX (Great Olm)
-            10674, 10698, 10702, 10704, 10707, 10847,               // ToB
-            11750, 11751, 11752, 11753, 11754, 11770, 11771,        // ToA
-
-            // ── God Wars Dungeon ─────────────────────────────────────────────
-            2215, 2216, 2217, 2218, 2205, 2206, 2207,               // Zilyana / Graardor
-            6260, 6261, 6262, 6263, 6203, 6204, 6205, 6206,         // Kree / K'ril
-            11278, 11279, 11280, 11281, 11282,                      // Nex
-
-            // ── Wilderness ───────────────────────────────────────────────────
-            11872, 11867, 11868, 11962, 11963, 11946, 11947,        // Callisto / Artio / Vet'ion
-            11993, 11994, 11973, 11974,                             // Spindel / Venenatis
-            2054, 6611, 6612, 6618, 6619, 6615, 319,                // Corp / Fanatic / Scorpia
-
-            // ── Slayer & World Bosses ────────────────────────────────────────
-            2042, 2043, 2044, 8059, 8060, 50,                       // Zulrah / Vorkath / KBD
-            5862, 5886, 1999, 7855, 494, 496, 7605, 8609,           // Cerb / Sire / Hydra
-            7544, 7796, 9415, 9416, 9425, 9426,                     // Grotesque / Nightmare
-            6230, 6231, 6232, 6233, 6234,                           // Skotizo
-            2265, 2266, 2267, 963, 965, 4303,                       // Dagannoth Kings / KQ
-
-            // ── Desert Treasure 2 ────────────────────────────────────────────
-            12166, 12167, 12193, 12214,                             // Duke / Leviathan / Vardorvis
-            12205, 12223, 12224, 12225, 12226, 12227,               // The Whisperer (all phases)
-
-            // ── Minigames / Skilling ─────────────────────────────────────────
-            2025, 2026, 2027, 2028, 2029, 2030,                     // Barrows brothers
-            10565, 7559, 9050, 10814                                 // Tempoross / Wintertodt / Zalcano
-    );
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  BOSS NAME → PRIMARY NPC-ID MAP
-    // ═════════════════════════════════════════════════════════════════════════
-    private static final Map<String, Integer> BOSS_NAME_TO_ID =
-            ImmutableMap.<String, Integer>builder()
-                    .put("Commander Zilyana",   2215)
-                    .put("General Graardor",    2260)
-                    .put("Kree'arra",           6260)
-                    .put("K'ril Tsutsaroth",    6203)
-                    .put("Nex",                 11278)
-                    .put("Royal Titans",        13751)
-                    .put("The Hueycoatl",       14000)
-                    .put("Moons of Peril",      13010)
-                    .put("Yama",                14176)
-                    .put("Araxxor",             13668)
-                    .put("Scurrius",            12922)
-                    .put("Amoxliatl",           13579)
-                    .put("Tormented Demon",     13147)
-                    .put("Duke Sucellus",       12166)
-                    .put("The Leviathan",       12193)
-                    .put("Vardorvis",           12205)
-                    .put("The Whisperer",       12225)
-                    .put("Artio",               11962)
-                    .put("Callisto",            11963)
-                    .put("Calvar'ion",          11946)
-                    .put("Vet'ion",             11947)
-                    .put("Spindel",             11993)
-                    .put("Venenatis",           11973)
-                    .put("Corporeal Beast",     319)
-                    .put("Chambers of Xeric",   7554)
-                    .put("Theatre of Blood",    10674)
-                    .put("Tombs of Amascut",    11750)
-                    .put("Kalphite Queen",      963)
-                    .put("Dagannoth Prime",     2265)
-                    .put("Dagannoth Rex",       2266)
-                    .put("Dagannoth Supreme",   2267)
-                    .put("Vorkath",             8059)
-                    .put("Zulrah",              2042)
-                    .put("Alchemical Hydra",    8609)
-                    .put("Cerberus",            5862)
-                    .put("Abyssal Sire",        5886)
-                    .put("Kraken",              494)
-                    .put("Skotizo",             6230)
-                    .put("The Nightmare",       9415)
-                    .put("Phosani's Nightmare", 9416)
-                    .put("Barrows",             2025)
-                    .put("Corrupted Gauntlet",  9036)
-                    .put("The Gauntlet",        9035)
-                    .put("Zalcano",             9050)
-                    .put("Wintertodt",          7559)
-                    .put("Tempoross",           10565)
-                    .put("Fortis Colosseum",    0)
-                    .put("Beginner Clue",       0)
-                    .put("Easy Clue",           0)
-                    .put("Medium Clue",         0)
-                    .put("Hard Clue",           0)
-                    .put("Elite Clue",          0)
-                    .put("Master Clue",         0)
-                    .build();
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  WIDGET / CONTAINER IDs
-    //  Single source of truth lives in {@link RewardSources}. The
-    //  WIDGET_WHISPERER alias is exposed here because RuneAlyticsPlugin
-    //  references it via {@code LootTrackerManager.WIDGET_WHISPERER}.
-    // ═════════════════════════════════════════════════════════════════════════
-    static final int WIDGET_WHISPERER = RewardSources.WIDGET_WHISPERER;
 
     // ═════════════════════════════════════════════════════════════════════════
     //  INJECTED DEPENDENCIES
@@ -421,36 +294,8 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Processes loot from a standard NPC ground-drop kill.
-     *
-     * <p>Called from RuneAlyticsPlugin.onNpcLootReceived(). No deduplication is
-     * applied because RuneLite guarantees this event fires exactly once per kill.</p>
-     *
-     * @param npc   the NPC that was killed
-     * @param items the dropped items in our internal {@link ItemStack} format
-     */
-    public void processNpcLoot(NPC npc, List<ItemStack> items) {
-        if (!config.enableLootTracking() || npc == null || npc.getName() == null)
-            return;
-
-        String name = normalizeBossName(npc.getName());
-        boolean isBoss = isBoss(npc.getId(), name);
-
-        if (!isBoss && !config.trackAllNpcs()) {
-            return;
-        }
-
-        // Record the kill even if every drop was filtered out by
-        // minimumLootValue, so the kill counter stays accurate. Zero-drop kills
-        // stay local-only; the bulk-sync path skips them from server upload.
-        List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        recordKill(name, npc.getId(), npc.getCombatLevel(), client.getWorld(), drops);
-    }
-
-    /**
-     * Deferred version of processNpcLoot that accepts primitive NPC data instead
-     * of an NPC reference. Safe to call from background executors where NPC refs
-     * may be stale. Does the same loot processing as processNpcLoot.
+     * Records a kill of any NPC with its loot. Takes plain values rather than an
+     * NPC, so it is safe to call from a background executor.
      */
     public void processNpcLootDeferred(String npcName, int npcId, int combatLevel,
                                        int world, List<ItemStack> items) {
@@ -465,11 +310,7 @@ public class LootTrackerManager {
         final List<ItemStack> itemList = items == null ? Collections.emptyList() : items;
 
         String name = normalizeBossName(npcName);
-        boolean isBoss = isBoss(npcId, name);
-
-        if (!isBoss && !config.trackAllNpcs()) {
-            return;
-        }
+        if (!isTracked(name)) return;
 
         // ItemManager lookups must run on the client thread. ClientThread.invoke
         // is async when called off-thread, so convert AND persist must both live
@@ -502,169 +343,31 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
     //  LOOT PATH 1b – ZERO-LOOT NPC KILLS
     //
-    //  RuneLite's NpcLootReceived event only fires when the kill produced at
-    //  least one item. Many NPCs (low-level mobs, some bosses on a dry kill)
-    //  die without dropping anything. RuneAlyticsPlugin watches ActorDeath +
-    //  HitsplatApplied to detect a loot-independent kill and routes those kills
-    //  here so the per-NPC kill count stays accurate.
+    //  The game only reports loot, so RuneAlyticsPlugin watches deaths and sends
+    //  kills whose loot never came here, to keep the kill count accurate.
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Bosses whose loot the server announces itself (RuneLite's ServerNpcLoot).
-     * That event is their only kill signal: their death, and the deaths of
-     * adds such as the Judge of Yama, must not count as kills.
-     */
-    static final Set<String> SERVER_LOOT_BOSSES = ImmutableSet.of("Yama", "Hespori");
-
-    /**
-     * NPCs whose drops arrive via a reward chest / widget read, not via
-     * {@link net.runelite.client.events.NpcLootReceived}.
+     * Records an NPC kill that produced no loot, if this NPC is known to drop loot:
+     * one of its earlier kills has some. That leaves out raid rooms, wave monsters, boss
+     * helpers and bosses paid out by a chest (chest rewards have combat level 0) without
+     * having to list any of them.
      *
-     * <p>These bosses must <b>NOT</b> be tracked by the zero-loot path because
-     * the chest-read path ({@code processPlayerLoot}) is the canonical kill
-     * recorder for them.  Allowing the ActorDeath path to also count would
-     * double-count every raid clear.</p>
+     * @return whether a kill was recorded
      */
-    private static final Set<Integer> CHEST_LOOT_NPC_IDS = ImmutableSet.<Integer>builder()
-            // CoX (Great Olm head / hands)
-            .add(7554).add(7555).add(7556)
-            // ToB
-            .add(10674).add(10698).add(10702).add(10704).add(10707).add(10847)
-            // ToA
-            .add(11750).add(11751).add(11752).add(11753).add(11754).add(11770).add(11771)
-            // Barrows brothers (chest at end)
-            .add(2025).add(2026).add(2027).add(2028).add(2029).add(2030)
-            // Gauntlet / Corrupted Gauntlet (Hunllef)
-            .add(9035).add(9036)
-            // Zalcano (chest)
-            .add(9050)
-            // The Nightmare / Phosani's Nightmare (chest)
-            .add(9415).add(9416).add(9425).add(9426)
-            // Moons of Peril (lunar chest)
-            .add(13010).add(13011).add(13012).add(13013).add(13014).add(13015)
-            // Sol Heredit and Colosseum adds
-            .add(12821).add(12822).add(12823)
-            // Royal Titans (chest)
-            .add(13751).add(13752).add(13753).add(13754).add(13755).add(13756).add(13757).add(13758)
-            // The Hueycoatl (chest)
-            .add(14000).add(14001).add(14002).add(14003).add(14013).add(14014)
-            // The Whisperer (special ground-item flow, already counted there)
-            .add(12205).add(12223).add(12224).add(12225).add(12226).add(12227)
-            // Fortis Colosseum (widget read)
-            .add(12816).add(12817).add(12818)
-            // Doom of Mokhaiotl (container-based reward UI)
-            .add(14707).add(14708).add(14709).add(14710)
-            .build();
+    public boolean processZeroLootKill(String npcName, int npcId, int combatLevel) {
+        if (!config.enableLootTracking() || npcName == null) return false;
 
-    /**
-     * Wave/add NPCs that appear during multi-stage boss encounters but never
-     * carry a loot table of their own (Mokhaiotl Delves, TzHaar Fight Cave,
-     * the Inferno, Fortis Colosseum, raids, Corrupted Gauntlet). Recording their
-     * deaths only produces empty "No drops recorded yet" containers, so they
-     * never get one, regardless of {@code trackAllNpcs}.
-     *
-     * <p>These names exist only inside those encounters, so a substring match is
-     * safe anywhere (including when purging old saved data).</p>
-     */
-    private static final Set<String> NON_LOOT_ENCOUNTER_ADDS = ImmutableSet.of(
-            // Mokhaiotl Delves adds
-            "volatile mokhaiotl", "demonic melee", "demonic range", "demonic magic",
-            // TzHaar Fight Cave waves (Fire Cape)
-            "tz-kih", "tz-kek", "tok-xil", "yt-mejkot", "ket-zek",
-            // Fortis Colosseum waves (Sol Heredit's loot comes via widget read)
-            "serpent shaman", "jaguar warrior", "javelin colossus",
-            "manticore", "shockwave colossus", "fremennik seer",
-            // Chambers of Xeric adds (loot comes from chest, not individual mobs)
-            "muttadile", "tekton", "ice demon",
-            // Theatre of Blood adds (loot comes from chest, not individual mobs)
-            "nylocas", "pestilent",
-            // Tombs of Amascut adds (loot comes from chest, not individual mobs)
-            "scabarite",
-            // Corrupted Gauntlet adds (loot comes from chest, not individual mobs)
-            "corrupted wolf", "corrupted spider", "corrupted scorpion",
-            "corrupted ogre", "corrupted unicorn", "corrupted bat"
-    );
+        String name = normalizeBossName(npcName);
+        // "Judge of X" or "X's tail" filed under X is not a kill of X.
+        if (!name.equalsIgnoreCase(stripColorTags(npcName).trim()) || !isTracked(name)) return false;
 
-    /**
-     * Encounter adds whose names are ordinary words also used by normal monsters
-     * that do drop loot (Kalphite Soldier, Minotaur, Lizardman shaman, Earth
-     * guardian, Scarab mage, …). They only count as no-drop adds when the kill
-     * happened inside an instance (the raids, the Colosseum), and they are never
-     * purged from saved data.
-     */
-    private static final Set<String> INSTANCE_ONLY_ENCOUNTER_ADDS = ImmutableSet.of(
-            // Chambers of Xeric
-            "guardian", "lizardman shaman", "scout", "soldier",
-            // Fortis Colosseum
-            "minotaur",
-            // Theatre of Blood
-            "bloat",
-            // Tombs of Amascut
-            "cursed", "scarab", "soul"
-    );
+        BossKillStats stats = bossKillStats.get(name);
+        if (stats == null || stats.getKillHistory().stream()
+                .noneMatch(k -> k.getCombatLevel() > 0 && !k.getDrops().isEmpty())) return false;
 
-    /**
-     * @param lowerName  already-lowercased, already-normalised NPC name
-     * @param inInstance whether the kill happened inside an instance; {@code false}
-     *                   when unknown (e.g. purging saved data on load)
-     * @return true if this is a known no-drop encounter add (Inferno waves
-     *         are matched by their shared {@code "jal-"} prefix rather than
-     *         an exhaustive name list).
-     */
-    static boolean isNonLootEncounterAdd(String lowerName, boolean inInstance) {
-        if (lowerName.startsWith("jal-") || lowerName.startsWith("jaltok")) return true;
-        for (String s : NON_LOOT_ENCOUNTER_ADDS) {
-            if (lowerName.contains(s)) return true;
-        }
-        if (inInstance) {
-            for (String s : INSTANCE_ONLY_ENCOUNTER_ADDS) {
-                if (lowerName.contains(s)) return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Records an NPC kill that produced no loot.
-     *
-     * <p>Respects the same filters as {@link #processNpcLoot}:</p>
-     * <ul>
-     *   <li>Loot-tracking config must be enabled</li>
-     *   <li>NPC must be a tracked boss <em>or</em> {@code trackAllNpcs} must be on</li>
-     *   <li>NPC must not be in {@link #CHEST_LOOT_NPC_IDS}</li>
-     *   <li>NPC must not be a known no-drop encounter add, see {@link #NON_LOOT_ENCOUNTER_ADDS}</li>
-     * </ul>
-     *
-     * <p>Called from {@code RuneAlyticsPlugin} after {@code ActorDeath} on an
-     * NPC the local player damaged, when no {@code NpcLootReceived} arrived
-     * within the grace window.</p>
-     *
-     * @param npc the dying NPC
-     */
-    public void processZeroLootKill(NPC npc) {
-        if (!config.enableLootTracking()) return;
-        if (npc == null || npc.getName() == null) return;
-
-        int npcId = npc.getId();
-        if (CHEST_LOOT_NPC_IDS.contains(npcId)) {
-            return;
-        }
-
-        String name = normalizeBossName(npc.getName());
-        if (SERVER_LOOT_BOSSES.contains(name)) return;
-
-        if (isNonLootEncounterAdd(name.toLowerCase(), client.isInInstancedRegion())) {
-            return;
-        }
-
-        boolean isBoss = isBoss(npcId, name);
-
-        if (!isBoss && !config.trackAllNpcs()) {
-            return;
-        }
-
-        recordKill(name, npcId, npc.getCombatLevel(),
-                client.getWorld(), new ArrayList<>());
+        recordKill(name, npcId, combatLevel, client.getWorld(), new ArrayList<>());
+        return true;
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -672,29 +375,10 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Processes loot from a non-NPC source (chests, raids, activities, clues).
-     *
-     * <p>A 2-second deduplication window is applied per source name to prevent
-     * double-counting when both the widget container-read path
-     * <em>and</em> the PlayerLootReceived event fire for the same chest.</p>
-     *
-     * @param source display name of the loot source (e.g. "Barrows", "The Whisperer")
-     * @param items  item list in our internal {@link ItemStack} format
+     * Loot read from a reward container by this plugin. The same reward can be read
+     * twice (interface reopened, container event repeated), so repeats are dropped.
      */
     public void processPlayerLoot(String source, List<ItemStack> items) {
-        processPlayerLootInternal(source, items, true);
-    }
-
-    /**
-     * @param batchDedupe when {@code true}, the reward batch is additionally
-     *                    checked against {@link RewardBatchDeduplicator} —
-     *                    used for chest/widget sources where the same reward
-     *                    can be re-read (interface reopened, container event
-     *                    repeated). Inventory-diff callers pass {@code false}
-     *                    because identical consecutive batches are legitimate
-     *                    for them.
-     */
-    private void processPlayerLootInternal(String source, List<ItemStack> items, boolean batchDedupe) {
         if (items == null || items.isEmpty()) {
             return;
         }
@@ -707,18 +391,22 @@ public class LootTrackerManager {
             return;
         }
 
-        if (batchDedupe && rewardBatchDeduplicator.isDuplicate(name, items, now)) {
+        if (rewardBatchDeduplicator.isDuplicate(name, items, now)) {
             return;
         }
 
         lastPlayerLootTime.put(name, now);
+        processEventLoot(source, items);
+    }
 
-        int npcId = BOSS_NAME_TO_ID.getOrDefault(name, 0);
-
+    /** One reward from any source, by name. Every call is one reward: nothing is merged. */
+    public void processEventLoot(String source, List<ItemStack> items) {
         List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
         if (drops.isEmpty()) return;
 
-        recordKill(name, npcId, 0, client.getWorld(), drops);
+        String name = normalizeBossName(source);
+        BossKillStats stats = bossKillStats.get(name);
+        recordKill(name, stats == null ? 0 : stats.getNpcId(), 0, client.getWorld(), drops);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -861,30 +549,6 @@ public class LootTrackerManager {
         recordKill(storedKey, 0, 0, client.getWorld(), drops);
     }
 
-    /** Stored name of Araxxor kills (see {@link BossNames#normalize}). */
-    static final String ARAXXOR = "Araxxor";
-    private static final int ARAXXOR_NPC_ID = 13668;
-    private static final int ARAXXOR_COMBAT_LEVEL = 890;
-
-    /**
-     * Loot from harvesting Araxxor's corpse. Araxxor drops nothing when it dies (its
-     * death is recorded as a zero-drop kill); the reward only appears when the player
-     * harvests the corpse, straight into the inventory (overflow on the floor). The
-     * items are attached to that zero-drop kill; if the death wasn't seen, a kill is
-     * recorded instead. Destroying the corpse leaves the kill at zero drops.
-     * Client thread (item prices).
-     */
-    public void processAraxxorHarvest(List<ItemStack> items) {
-        if (!config.enableLootTracking()) return;
-        if (items == null || items.isEmpty()) return;
-        if (upgradeRecentZeroLootKillDeferred(ARAXXOR, items)) {
-            return;
-        }
-        List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        if (drops.isEmpty()) return;
-        recordKill(ARAXXOR, ARAXXOR_NPC_ID, ARAXXOR_COMBAT_LEVEL, client.getWorld(), drops);
-    }
-
     private static String canonicaliseImplingJar(String raw) {
         if (raw == null || raw.isEmpty()) return "Unknown";
         String lower = raw.trim().toLowerCase();
@@ -981,6 +645,10 @@ public class LootTrackerManager {
             return;
         }
 
+        // The kill's own loot may already list the pet.
+        if (petItem != null && stats.getKillHistory().get(stats.getKillHistory().size() - 1).getDrops()
+                .stream().anyMatch(d -> d.getItemId() == petItem.getId())) return;
+
         LootStorageData.DropRecord drop = new LootStorageData.DropRecord();
         if (petItem != null) {
             ItemComposition comp = itemManager.getItemComposition(petItem.getId());
@@ -1052,8 +720,7 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Reads loot from a numeric InventoryID container (Barrows, CoX, ToB, ToA,
-     * Gauntlet, Nightmare, Zalcano, Wintertodt).
+     * Reads loot from a reward container.
      *
      * @param sourceName  display name for the loot source
      * @param containerId integer container ID
@@ -1079,192 +746,9 @@ public class LootTrackerManager {
         }), 300, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
-    /**
-     * Reads loot from a widget tree by walking all children of the given widget group ID.
-     *
-     * @param sourceName  display name for the loot source
-     * @param groupId     widget group ID (from onWidgetLoaded event)
-     * @param maxChildren how many top-level child indices to search
-     */
-    public void readWidgetLoot(String sourceName, int groupId, int maxChildren) {
-        long delayMs = (groupId == WIDGET_WHISPERER) ? 600L : 300L;
-
-        executorService.schedule(() -> clientThread.invokeLater(() -> {
-            List<ItemStack> items = new ArrayList<>();
-
-            for (int i = 0; i < maxChildren; i++) {
-                Widget w = client.getWidget(groupId, i);
-                if (w == null) continue;
-                collectWidgetItemsDeep(w, items, WIDGET_ITEM_SEARCH_DEPTH);
-            }
-
-            if (items.isEmpty()) {
-                return;
-            }
-
-            processPlayerLoot(sourceName, items);
-        }), delayMs, java.util.concurrent.TimeUnit.MILLISECONDS);
-    }
-
-    /**
-     * Reads loot from the Clue scroll reward casket widget (group 73, child 10).
-     *
-     * @param sourceName clue tier label e.g. "Elite Clue"
-     */
-    public void readClueReward(String sourceName) {
-        executorService.schedule(() -> clientThread.invokeLater(() -> {
-            Widget parent = client.getWidget(RewardSources.WIDGET_CLUE, 10);
-            if (parent == null) {
-                return;
-            }
-
-            List<ItemStack> items = new ArrayList<>();
-            collectWidgetItemsDeep(parent, items, WIDGET_ITEM_SEARCH_DEPTH);
-
-            if (items.isEmpty()) {
-                return;
-            }
-
-            processPlayerLoot(sourceName, items);
-        }), 300, java.util.concurrent.TimeUnit.MILLISECONDS);
-    }
-
-    // ── Widget item collection helpers ────────────────────────────────────────
-
-    private void collectWidgetItemsDeep(Widget w, List<ItemStack> items, int depth) {
-        if (w == null || depth < 0) return;
-
-        if (w.getItemId() > 0 && w.getItemQuantity() > 0)
-            items.add(new ItemStack(w.getItemId(), w.getItemQuantity()));
-
-        if (depth == 0) return;
-
-        Widget[] children = w.getChildren();
-        if (children != null)
-            for (Widget child : children)
-                collectWidgetItemsDeep(child, items, depth - 1);
-
-        Widget[] dynamic = w.getDynamicChildren();
-        if (dynamic != null)
-            for (Widget child : dynamic)
-                collectWidgetItemsDeep(child, items, depth - 1);
-    }
-
-    /**
-     * Reads loot from a configured {@link RewardSources.Source} entry.
-     * Uses the container path when the source has a {@code containerId},
-     * otherwise walks the widget tree.
-     */
-    public void readReward(RewardSources.Source src, int widgetGroupId) {
-        if (src == null) return;
-        if (src.containerId != null) {
-            readRewardContainer(src.displayName, src.containerId);
-        } else {
-            readWidgetLoot(src.displayName, widgetGroupId, src.widgetMaxChildren);
-        }
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 4 – INVENTORY DIFF  (Tempoross / Wintertodt fallback)
-    // ═════════════════════════════════════════════════════════════════════════
-
-    public void processInventoryDiff(String sourceName, List<ItemStack> newItems) {
-        if (newItems == null || newItems.isEmpty()) return;
-        // batchDedupe=false: two consecutive crate openings can legitimately
-        // yield identical batches, so only the 2s name window applies here.
-        processPlayerLootInternal(sourceName, newItems, false);
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 5 – GROUND ITEM SPAWN  (ItemSpawned fallback / supplement)
-    //
-    //  This path serves two purposes:
-    //    1. SUPPLEMENT: NpcLootReceived already fired for this NPC with the
-    //       same drops. No second kill is recorded; the items are deduped
-    //       against the last kill's drops and only the extra items are appended
-    //       (e.g. coins added by RoW that bypassed the primary event).
-    //    2. FALLBACK: NpcLootReceived did not fire (new content RuneLite hasn't
-    //       catalogued yet). The ground items are recorded as a fresh kill.
-    // ═════════════════════════════════════════════════════════════════════════
-
-    public void processGroundItemBatch(NPC npc, List<ItemStack> items) {
-        if (npc == null || items == null || items.isEmpty()) return;
-
-        String name = normalizeBossName(npc.getName());
-        BossKillStats stats = bossKillStats.get(name);
-
-        // No prior kill for this NPC → genuine FALLBACK path
-        if (stats == null || stats.getKillHistory().isEmpty()) {
-            processNpcLoot(npc, items);
-            return;
-        }
-
-        // Prior kill exists → SUPPLEMENT path.  Subtract items already on the
-        // last kill record so we don't double-count anything reported by
-        // NpcLootReceived.
-        LootStorageData.KillRecord lastKill =
-                stats.getKillHistory().get(stats.getKillHistory().size() - 1);
-
-        // Only dedupe against kills that happened in the last few seconds —
-        // anything older is a separate kill and the ground items belong to
-        // the new one as a fallback.
-        long ageMs = System.currentTimeMillis() - lastKill.getTimestamp();
-        if (ageMs > 10_000L) {
-            processNpcLoot(npc, items);
-            return;
-        }
-
-        Map<Integer, Integer> recorded = new HashMap<>();
-        for (LootStorageData.DropRecord dr : lastKill.getDrops())
-            recorded.merge(dr.getItemId(), dr.getQuantity(), Integer::sum);
-
-        List<ItemStack> extras = new ArrayList<>();
-        for (ItemStack item : items) {
-            int alreadyRecorded = recorded.getOrDefault(item.getId(), 0);
-            int delta = item.getQuantity() - alreadyRecorded;
-            if (delta > 0) extras.add(new ItemStack(item.getId(), delta));
-        }
-
-        if (extras.isEmpty()) {
-            return;
-        }
-
-        appendDropsToLastKill(name, extras);
-    }
-
     // ═════════════════════════════════════════════════════════════════════════
     //  CORE KILL RECORDING
     // ═════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Variant of {@link #processPlayerLoot} that also supplies the authoritative
-     * in-game kill count. Used for bosses (e.g. The Whisperer) where the game KC
-     * is parsed from a chat message and should override the plugin's local counter.
-     */
-    public void processPlayerLootWithGameKC(String source, List<ItemStack> items, int gameKC) {
-        if (items == null || items.isEmpty()) {
-            return;
-        }
-
-        String name = normalizeBossName(source);
-        long now = System.currentTimeMillis();
-        Long last = lastPlayerLootTime.get(name);
-
-        if (last != null && (now - last) < PLAYER_LOOT_DEDUP_MS) {
-            return;
-        }
-
-        if (rewardBatchDeduplicator.isDuplicate(name, items, now)) {
-            return;
-        }
-
-        lastPlayerLootTime.put(name, now);
-
-        int npcId = BOSS_NAME_TO_ID.getOrDefault(name, 0);
-
-        List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        recordKill(name, npcId, 0, client.getWorld(), drops, gameKC);
-    }
 
     // ── recordKill overloads ──────────────────────────────────────────────────
 
@@ -1622,10 +1106,9 @@ public class LootTrackerManager {
         // slow against a large history.
         boolean backfilled = backfillAllMissingDropValues(data);
 
-        // Re-canonicalise storage keys and purge known no-drop encounter adds.
+        // Re-canonicalise storage keys.
         // Handles data written before normalizeBossName() stripped <col=...>
-        // markup or gained the Mokhaiotl branch, and before the encounter-add
-        // blacklist existed, so old duplicate/junk containers disappear too.
+        // markup or gained the Mokhaiotl branch.
         boolean migrated = migrateBossKillKeys(data);
 
         // Clean up deleted items from storage - removes any dropped items that
@@ -1728,10 +1211,9 @@ public class LootTrackerManager {
 
     /**
      * Re-canonicalises every stored boss key through the current
-     * {@link #normalizeBossName} / {@link #isNonLootEncounterAdd} rules,
+     * {@link #normalizeBossName} rules,
      * merging any entry whose stored key no longer matches its canonical
-     * name into the canonical entry, and dropping known no-drop encounter
-     * adds outright. Runs once per load so historical data written under
+     * name into the canonical entry. Runs once per load so historical data written under
      * older (buggier) normalisation rules self-heals.
      *
      * @return true if any key was renamed, merged, or removed
@@ -1746,14 +1228,6 @@ public class LootTrackerManager {
             if (bd == null) continue; // already merged away earlier in this pass
 
             String canonical = normalizeBossName(rawKey);
-
-            // Only names that exist solely inside encounters are purged; a stored
-            // "Kalphite Soldier" or "Minotaur" is a real monster with real loot.
-            if (isNonLootEncounterAdd(canonical.toLowerCase(), false)) {
-                bossKills.remove(rawKey);
-                changed = true;
-                continue;
-            }
 
             if (!canonical.equals(rawKey)) {
                 bd.setNpcName(canonical);
@@ -2378,7 +1852,7 @@ public class LootTrackerManager {
 
                 if (drops.isEmpty()) { skippedDupes++; continue; }
 
-                int npcId = BOSS_NAME_TO_ID.getOrDefault(bossName, 0);
+                int npcId = 0;
                 boolean isNewBoss = !existingKCsByBoss.containsKey(bossName);
 
                 BossKillStats stats = bossKillStats.computeIfAbsent(
@@ -2617,8 +2091,13 @@ public class LootTrackerManager {
     //  UTILITY – BOSS DETECTION
     // ═════════════════════════════════════════════════════════════════════════
 
-    public boolean isBoss(int npcId, String name) {
-        return TRACKED_BOSS_IDS.contains(npcId) || matchesBossName(name);
+    /**
+     * Whether this NPC is recorded. "Track All NPCs" (the default) records every one;
+     * with it off, a boss is anything the game itself announces a kill count for, or
+     * one of the names below (which covers its very first kill).
+     */
+    boolean isTracked(String name) {
+        return config.trackAllNpcs() || killCountResolver.getHighestSeen(name) != null || matchesBossName(name);
     }
 
     private boolean matchesBossName(String name) {
@@ -2738,57 +2217,6 @@ public class LootTrackerManager {
         }
 
         notifyListeners(stats, lastKill);
-    }
-
-    public String detectChestSource(String lower) {
-        if (lower.contains("wintertodt") || lower.contains("cold of the wintertodt"))
-            return "Wintertodt";
-
-        if (lower.contains("subdued the spirit") || lower.contains("you have helped to subdue"))
-            return "Tempoross";
-
-        if (lower.contains("zalcano") && (lower.contains("loot") || lower.contains("defeated")))
-            return "Zalcano";
-
-        if (lower.contains("congratulations - your raid is complete")
-                || lower.contains("congratulations! your raid is complete"))
-            return "Chambers of Xeric";
-
-        if (lower.contains("theatre of blood") && lower.contains("complete"))
-            return "Theatre of Blood";
-
-        if (lower.contains("tombs of amascut") && lower.contains("complete"))
-            return "Tombs of Amascut";
-
-        if (lower.contains("gauntlet") && lower.contains("complete"))
-            return lower.contains("corrupted") ? "Corrupted Gauntlet" : "The Gauntlet";
-
-        if (lower.contains("mokhaiotl"))
-            return "Doom of Mokhaiotl";
-
-        if (lower.contains("phosani") && lower.contains("defeated"))
-            return "Phosani's Nightmare";
-        if (lower.contains("nightmare") && lower.contains("defeated"))
-            return "The Nightmare";
-
-        if (lower.contains("royal titans") || lower.contains("eldric the ice king")
-                || lower.contains("branda the fire queen"))
-            return "Royal Titans";
-
-        if (lower.contains("colosseum") || lower.contains("fortis"))
-            return "Fortis Colosseum";
-
-        if (lower.contains("treasure trail")) {
-            if (lower.contains("beginner")) return "Beginner Clue";
-            if (lower.contains("easy"))     return "Easy Clue";
-            if (lower.contains("medium"))   return "Medium Clue";
-            if (lower.contains("hard"))     return "Hard Clue";
-            if (lower.contains("elite"))    return "Elite Clue";
-            if (lower.contains("master"))   return "Master Clue";
-            return "Clue Scroll";
-        }
-
-        return null;
     }
 
     // ═════════════════════════════════════════════════════════════════════════

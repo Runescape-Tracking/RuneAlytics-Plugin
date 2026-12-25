@@ -55,11 +55,13 @@ public final class BossNames {
 
         // Most specific names first, then progressively broader matches
         if (l.contains("doom of mokhaiotl"))              return "Doom of Mokhaiotl";
-        if (l.contains("corrupted gauntlet"))             return "Corrupted Gauntlet";
-        if (l.contains("chambers") || l.contains("cox"))  return "Chambers of Xeric";
-        if (l.contains("theatre") || l.contains("tob"))   return "Theatre of Blood";
-        if (l.contains("tombs") || l.contains("toa"))     return "Tombs of Amascut";
-        if (l.contains("gauntlet"))                       return "The Gauntlet";
+        if (l.contains("corrupted gauntlet") || l.equals("corrupted hunllef"))
+            return "Corrupted Gauntlet";
+        if (l.contains("chambers") || (l + " ").startsWith("cox ")) return "Chambers of Xeric";
+        if (l.contains("theatre") || (l + " ").startsWith("tob ")) return "Theatre of Blood";
+        if (l.contains("tombs") || (l + " ").startsWith("toa ")) return "Tombs of Amascut";
+        if (l.contains("gauntlet") || l.equals("crystalline hunllef"))
+            return "The Gauntlet";
 
         if (l.contains("zilyana"))                        return "Commander Zilyana";
         if (l.contains("graardor"))                       return "General Graardor";
@@ -83,7 +85,7 @@ public final class BossNames {
         if (l.contains("vardorvis"))                      return "Vardorvis";
         if (l.contains("whisperer"))                      return "The Whisperer";
 
-        if (l.contains("royal titans") || l.contains("eldric") || l.contains("branda"))
+        if (l.contains("royal titan") || l.contains("eldric") || l.contains("branda"))
             return "Royal Titans";
         if (l.contains("hueycoatl"))                      return "The Hueycoatl";
         // Check full phrase first before multi-part checks
@@ -92,7 +94,7 @@ public final class BossNames {
                 || l.contains("lunar chest") || l.equals("lunar"))
             return "Moons of Peril";
         if (l.contains("muspah"))                         return "Phantom Muspah";
-        if (l.contains("yama"))                           return "Yama";
+        if (l.equals("yama"))                             return "Yama";
         if (l.contains("araxxor"))                        return "Araxxor";
         if (l.contains("scurrius"))                       return "Scurrius";
         if (l.contains("amoxliatl"))                      return "Amoxliatl";
@@ -102,14 +104,14 @@ public final class BossNames {
 
         if (l.contains("zulrah"))                         return "Zulrah";
         if (l.contains("vorkath"))                        return "Vorkath";
-        if (l.contains("hydra"))                          return "Alchemical Hydra";
+        if (l.contains("alchemical hydra"))               return "Alchemical Hydra";
         if (l.contains("cerberus"))                       return "Cerberus";
         if (l.contains("abyssal sire"))                   return "Abyssal Sire";
-        if (l.contains("kraken"))                         return "Kraken";
+        if (l.equals("kraken"))                           return "Kraken";
         if (l.contains("smoke devil") || l.contains("thermonuclear")) return "Smoke Devil";
         if (l.contains("phosani"))                        return "Phosani's Nightmare";
         if (l.contains("nightmare"))                      return "The Nightmare";
-        if (l.contains("grotesque"))                      return "Grotesque Guardians";
+        if (l.contains("grotesque") || l.equals("dusk"))  return "Grotesque Guardians";
         if (l.contains("kalphite queen"))                 return "Kalphite Queen";
         if (l.contains("kbd") || l.contains("king black dragon")) return "King Black Dragon";
         if (l.contains("dagannoth prime"))                return "Dagannoth Prime";
@@ -118,6 +120,7 @@ public final class BossNames {
         if (l.contains("skotizo"))                        return "Skotizo";
         if (l.contains("hespori"))                        return "Hespori";
 
+        if (l.equals("loot chest"))                       return "Wilderness Loot Chest";
         if (l.contains("barrows"))                        return "Barrows";
         if (l.contains("tempoross"))                      return "Tempoross";
         if (l.contains("wintertodt"))                     return "Wintertodt";

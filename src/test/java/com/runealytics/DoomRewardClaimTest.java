@@ -60,11 +60,11 @@ public class DoomRewardClaimTest {
     @Test
     public void openingTheRewardScreenRecordsNothing() {
         WidgetLoaded opened = new WidgetLoaded();
-        opened.setGroupId(RuneAlyticsPlugin.WIDGET_DOOM);
+        opened.setGroupId(net.runelite.api.gameval.InterfaceID.DOM_END_LEVEL_UI);
         plugin.onWidgetLoaded(opened);
 
         verify(lootManager, never()).processPlayerLoot(any(), any());
-        verify(lootManager, never()).readReward(any(), anyInt());
+        verify(lootManager, never()).readRewardContainer(any(), anyInt());
     }
 
     @Test

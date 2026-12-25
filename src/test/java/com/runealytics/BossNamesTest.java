@@ -52,4 +52,22 @@ public class BossNamesTest {
         assertEquals("Corrupted Gauntlet", BossNames.normalize("corrupted gauntlet"));
         assertEquals("The Gauntlet", BossNames.normalize("The Gauntlet"));
     }
+
+    @Test
+    public void ordinaryMonstersAreNotFiledUnderTheirBossCousins() {
+        for (String name : new String[] {"Hydra", "Cave kraken", "Judge of Yama", "Giant toad", "Yama dossier"})
+            assertEquals(name, BossNames.normalize(name));
+        assertEquals("Alchemical Hydra", BossNames.normalize("Alchemical Hydra"));
+        assertEquals("Kraken", BossNames.normalize("Kraken"));
+        assertEquals("Yama", BossNames.normalize("<col=ff0000>Yama</col>"));
+    }
+
+    @Test
+    public void oneNameForBossesTheGameNamesTwoWays() {
+        assertEquals("Royal Titans", BossNames.normalize("Branda the Fire Queen"));
+        assertEquals("Royal Titans", BossNames.normalize("Royal Titan"));
+        assertEquals("Corrupted Gauntlet", BossNames.normalize("Corrupted Hunllef"));
+        assertEquals("The Gauntlet", BossNames.normalize("Crystalline Hunllef"));
+        assertEquals("Grotesque Guardians", BossNames.normalize("Dusk"));
+    }
 }

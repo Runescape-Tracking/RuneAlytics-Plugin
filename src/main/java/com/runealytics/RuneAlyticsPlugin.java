@@ -9,7 +9,6 @@ import com.runealytics.progress.ProgressTracker;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
-import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.*;
 import net.runelite.api.vars.AccountType;
 import java.util.EnumSet;
@@ -24,10 +23,14 @@ import net.runelite.client.events.ServerNpcLoot;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.plugins.loottracker.LootReceived;
+import net.runelite.client.plugins.loottracker.LootTrackerPlugin;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
+import net.runelite.http.api.loottracker.LootRecordType;
 
 import javax.inject.Inject;
 import javax.swing.*;
@@ -38,7 +41,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.runealytics.RuneAlyticsPanel.*;
@@ -51,22 +53,11 @@ import static com.runealytics.RuneAlyticsPanel.*;
         tags = {"loot", "tracking", "analytics"}
 )
 public class RuneAlyticsPlugin extends Plugin {
-    // ═════════════════════════════════════════════════════════════════════════
-    //  WIDGET GROUP-IDs
-    //  Aliases for the widgets that need bespoke handling in onWidgetLoaded.
-    //  Canonical values live in RewardSources.
-    // ═════════════════════════════════════════════════════════════════════════
-    static final int WIDGET_WHISPERER  = RewardSources.WIDGET_WHISPERER;
-    static final int WIDGET_WINTERTODT = RewardSources.WIDGET_WINTERTODT;
-    static final int WIDGET_NIGHTMARE  = RewardSources.WIDGET_NIGHTMARE;
-    static final int WIDGET_CLUE       = RewardSources.WIDGET_CLUE;
-    static final int WIDGET_DOOM       = RewardSources.WIDGET_DOOM;
-
     // ── Timing ────────────────────────────────────────────────────────────────
-    /** ms after a kill during which spawning ground items are attributed to it */
-    private static final long GROUND_ITEM_WINDOW_MS      = 3_000;
     /** Seconds before lastKilledBoss is cleared. */
     private static final long BOSS_CLEAR_TIMEOUT_SECONDS = 30;
+    /** Wait between a pet message and adding the pet to the kill it came from. */
+    private static final long PET_DELAY_MS = 2_000;
 
     // ─────────────────────────────────────────────────────────────────────────
     //  PICKPOCKET / THIEVING TRACKING CONSTANTS
@@ -132,7 +123,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
     // ─ Pre-compiled regex patterns to avoid recompilation on hot paths ─
     private static final Pattern HTML_TAG_PATTERN = Pattern.compile("<[^>]*>");
-    private static final Pattern KILL_COUNT_PATTERN = Pattern.compile("kill count is:?\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PICKPOCKET_PATTERN = Pattern.compile("You pick .+ pocket.*");
 
     private final Map<String, List<ItemStack>> skillingSnapshot = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, Long>            skillingExpiry   = new java.util.concurrent.ConcurrentHashMap<>();
@@ -167,6 +158,7 @@ public class RuneAlyticsPlugin extends Plugin {
     @Inject private LootStorageManager       lootStorageManager;
     @Inject private RuneAlyticsState         state;
     @Inject private ScheduledExecutorService executorService;
+    @Inject private PluginManager pluginManager;
     @Inject private XpTrackerManager         xpTrackerManager;
     @Inject private RuneAlyticsXpSessionManager xpSessionManager;
     @Inject private RunealyticsApiClient     apiClient;
@@ -237,29 +229,6 @@ public class RuneAlyticsPlugin extends Plugin {
     //  LOOT TRACKING STATE
     // ═════════════════════════════════════════════════════════════════════════
 
-    private List<ItemStack> inventorySnapshot        = null;
-    private boolean         waitingForTemporossLoot  = false;
-    private boolean         waitingForWintertodtLoot = false;
-    /** Expiry time (ms) for the Tempoross/Wintertodt crate-loot wait window. */
-    private long            crateLootWaitExpiry      = 0L;
-    private static final long CRATE_LOOT_WINDOW_MS   = 60_000L;
-
-    /**
-     * True after the Whisperer KC chat message fires. While open, every
-     * ItemSpawned near the player is collected and attributed to the kill.
-     */
-    private boolean         whispererGroundItemWindow = false;
-    /** Timestamp (ms) when {@link #whispererGroundItemWindow} was opened. */
-    private long            whispererKillTime         = 0L;
-    /**
-     * Accumulates {@link ItemStack}s collected via {@code ItemSpawned} while
-     * {@link #whispererGroundItemWindow} is open.
-     */
-    private final List<ItemStack> whispererGroundItems = new ArrayList<>();
-    private static final long WHISPERER_GROUND_ITEM_WINDOW_MS = 5_000;
-    private ScheduledFuture<?> whispererFlushTask;
-    private int whispererParsedKC = -1;
-
     private String          lastKilledBoss           = null;
     private long            lastKillTime             = 0L;
 
@@ -275,34 +244,26 @@ public class RuneAlyticsPlugin extends Plugin {
     /** Absolute expiry time (ms) for the RoW snapshot window. */
     private long            rowSnapshotExpiry    = 0L;
 
-    /**
-     * One open "ground loot attribution window" for a single NPC kill. Kept as
-     * a list (rather than a single shared field) so that when an AOE attack
-     * kills several NPCs — same type or not — within {@link #GROUND_ITEM_WINDOW_MS}
-     * of each other, each kill gets its own buffer and location, and ground
-     * items spawning nearby are matched to whichever kill they're actually
-     * closest to instead of all being pooled onto the single most recent kill.
-     */
-    private static final class GroundLootSession {
-        final NPC            npc;
-        final WorldPoint     loc;
-        final long           killTimeMs;
-        final List<ItemStack> buffer         = new ArrayList<>();
-        boolean              flushScheduled  = false;
+    /** Clue tier from the "you have completed N hard Treasure Trails" message. */
+    private String lastClue = "Clue Scroll";
 
-        GroundLootSession(NPC npc, WorldPoint loc, long killTimeMs) {
-            this.npc = npc;
-            this.loc = loc;
-            this.killTimeMs = killTimeMs;
-        }
-    }
+    // ── NPC loot source ───────────────────────────────────────────────────────
+    //
+    //  The game itself reports every NPC's loot (RuneLite's ServerNpcLoot), which
+    //  is exact and needs no list of bosses. RuneLite's older NpcLootReceived is a
+    //  guess from items on the ground; it is only used until the game has been seen
+    //  reporting loot, and never alongside it.
+    // ─────────────────────────────────────────────────────────────────────────
 
-    /** All mutations happen on the client thread (event handlers / invokeLater), so a plain list is safe. */
-    private final List<GroundLootSession> groundLootSessions = new ArrayList<>();
-    /** Throttle ground loot session cleanup to avoid O(n) removeIf on every ItemSpawned. */
-    private long lastGroundSessionCleanupMs = 0;
-
-    private String lastChestSource = null;
+    /** True once the game has reported any NPC loot in this run of the client. */
+    private boolean serverLootSeen = false;
+    /** Ground-based loot waiting (tick it is due) to see whether the game reports it. */
+    private final Map<Runnable, Long> fallbackLoot = new LinkedHashMap<>();
+    private static final int FALLBACK_LOOT_TICKS = 5;
+    /** Client tick of the last successful pickpocket: the game reports that as NPC loot too. */
+    private int pickpocketTick = -1;
+    /** {@link #gameTickCount} of the last XP drop that opened a skilling session. */
+    private long skillXpTick = -10;
 
     /**
      * Baseline XP snapshot per skill — updated on every {@link StatChanged} event.
@@ -359,55 +320,21 @@ public class RuneAlyticsPlugin extends Plugin {
     private long    impJarWindowExpiry      = 0L;
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  ARAXXOR HARVEST STATE
-    //
-    //  Araxxor drops nothing on death; its loot appears when the player chooses
-    //  "Harvest" on the corpse, straight into the inventory (overflow onto the
-    //  floor under the player). For a few ticks after that click, inventory
-    //  gains and items appearing next to the player are collected, then added
-    //  to the (zero-drop) Araxxor kill.
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /** Game ticks after the Harvest click during which loot is collected. */
-    private static final int ARAXXOR_HARVEST_TICKS = 5;
-    /** After a harvest, Araxxor NpcLootReceived events are ignored (the harvest owns that loot). */
-    private static final long ARAXXOR_HARVEST_OWNS_LOOT_MS = 15_000;
-
-    private List<ItemStack> araxxorHarvestSnapshot = null;
-    private final List<ItemStack> araxxorHarvestGains = new ArrayList<>();
-    private long araxxorHarvestUntilTick = 0L;
-    private long lastAraxxorHarvestMs    = 0L;
-
-    // ─────────────────────────────────────────────────────────────────────────
     //  ZERO-LOOT KILL TRACKING
     //
-    //  NpcLootReceived fires only when a kill produced loot, so dry kills are
-    //  captured here:
-    //
-    //    1. Track every NPC the local player damaged (HitsplatApplied with
-    //       hitsplat.isMine())
-    //    2. On ActorDeath for a damaged NPC, queue a pending zero-loot kill
-    //       that flushes ZERO_LOOT_FLUSH_TICKS game ticks later
-    //    3. If NpcLootReceived arrives first, the pending entry is cancelled
-    //
-    //  Chest-only bosses (raids, Nightmare, Royal Titans, etc.) are
-    //  excluded inside LootTrackerManager#processZeroLootKill.
+    //  The game reports loot, so a kill that drops nothing is noticed by its
+    //  death instead: a damaged NPC that dies waits ZERO_LOOT_FLUSH_TICKS for its
+    //  loot and is then counted as a kill without drops.
     // ─────────────────────────────────────────────────────────────────────────
 
-    /**
-     * Game ticks to wait after ActorDeath before flushing a pending zero-loot
-     * kill, allowing NpcLootReceived time to cancel it. 3 ticks ≈ 1.8 s.
-     */
-    private static final int ZERO_LOOT_FLUSH_TICKS = 3;
+    private static final int ZERO_LOOT_FLUSH_TICKS = 10;
+    /** How long loot may follow such a kill and still belong to it (e.g. harvesting a corpse). */
+    private static final int LATE_LOOT_TICKS = 300;
 
     /** NPC indexes the local player damaged this combat. */
     private final Map<Integer, NPC> damagedNpcs = new HashMap<>();
 
-    /**
-     * NPCs that have entered the dying animation and are awaiting either a
-     * cancelling {@link NpcLootReceived} or a scheduled flush as a zero-loot
-     * kill.  Keyed by NPC index.
-     */
+    /** NPCs that died and are waiting for their loot, by NPC index. */
     private final Map<Integer, PendingDeath> pendingDeaths = new HashMap<>();
 
     /** Plugin-local game tick counter; incremented every {@link #onGameTick}. */
@@ -417,25 +344,20 @@ public class RuneAlyticsPlugin extends Plugin {
     /** Ticks (~30 s) after which the membership variable is trusted: it reads 0 until the server sends it. */
     private static final int MEMBERSHIP_SETTLE_TICKS = 50;
 
-    /**
-     * NPC index → wall-clock time a zero-loot kill was flushed for it. Under
-     * load (e.g. an AOE kill that drops several NPCs at once) NpcLootReceived
-     * can lag past {@link #ZERO_LOOT_FLUSH_TICKS}, so the zero-loot kill gets
-     * recorded first and the real loot event arrives afterwards — without this,
-     * that late event would record a SECOND kill instead of attaching its drops
-     * to the kill that's already counted, doubling the kill count.
-     */
-    private final Map<Integer, Long> recentZeroLootFlushes = new HashMap<>();
+    /** Deaths already counted without drops; loot that still arrives belongs to them. */
+    private final List<PendingDeath> emptyKills = new ArrayList<>();
 
-    /** How long a {@link #recentZeroLootFlushes} entry stays eligible for upgrade. */
-    private static final long ZERO_LOOT_UPGRADE_WINDOW_MS = 8_000;
-
+    /** Copied when the NPC dies: it may be gone by the time its loot arrives. */
     private static final class PendingDeath {
-        final NPC  npc;
-        final long flushAtTick;
+        final String name;
+        final int    npcId;
+        final int    combatLevel;
+        final long   flushAtTick;
 
         PendingDeath(NPC npc, long flushAtTick) {
-            this.npc         = npc;
+            this.name        = npc.getName();
+            this.npcId       = npc.getId();
+            this.combatLevel = npc.getCombatLevel();
             this.flushAtTick = flushAtTick;
         }
     }
@@ -576,12 +498,6 @@ public class RuneAlyticsPlugin extends Plugin {
         clientThread.invoke(slayerTasks::onLoggedOut);
         try { progressTracker.stop(); } catch (Exception e) { log.debug("Progress tracker stop failed: {}", e.getMessage()); }
 
-        // Cancel the pending whisperer loot flush.
-        if (whispererFlushTask != null) {
-            whispererFlushTask.cancel(false);
-            whispererFlushTask = null;
-        }
-
         // Stop health monitors before shutting down executors.
         try { if (syncExecutorMonitor != null) syncExecutorMonitor.stop(); } catch (Exception e) { log.debug("Sync executor health monitor stop failed: {}", e.getMessage()); }
         try { if (sharedExecutorMonitor != null) sharedExecutorMonitor.stop(); } catch (Exception e) { log.debug("Shared executor health monitor stop failed: {}", e.getMessage()); }
@@ -617,20 +533,7 @@ public class RuneAlyticsPlugin extends Plugin {
     private void clearTransientLootState() {
         lastKilledBoss            = null;
         lastKillTime              = 0L;
-        lastChestSource           = null;
-        inventorySnapshot         = null;
-        waitingForTemporossLoot   = false;
-        waitingForWintertodtLoot  = false;
-        crateLootWaitExpiry       = 0L;
-        whispererGroundItemWindow = false;
-        whispererKillTime         = 0L;
-        whispererGroundItems.clear();
-        // Cancel the pending Whisperer flush.
-        if (whispererFlushTask != null) {
-            whispererFlushTask.cancel(false);
-            whispererFlushTask = null;
-        }
-        groundLootSessions.clear();
+        fallbackLoot.clear();
 
         // Clear Ring of Wealth snapshot
         rowInventorySnapshot = null;
@@ -647,14 +550,10 @@ public class RuneAlyticsPlugin extends Plugin {
         impJarInventorySnapshot = null;
         impJarWindowExpiry      = 0L;
 
-        // Clear Araxxor harvest state
-        araxxorHarvestSnapshot = null;
-        araxxorHarvestGains.clear();
-
         // Clear zero-loot kill tracking (damage history is per-world)
         damagedNpcs.clear();
         pendingDeaths.clear();
-        recentZeroLootFlushes.clear();
+        emptyKills.clear();
 
         // Clear interface-open suppression state
         inventoryDiffGuard.reset();
@@ -681,72 +580,57 @@ public class RuneAlyticsPlugin extends Plugin {
         NPC npc = event.getNpc();
         if (npc == null) return;
 
-        // Araxxor's loot is read from the corpse harvest; a loot event from the
-        // corpse despawning (floor overflow) would count the same items twice.
-        if (System.currentTimeMillis() - lastAraxxorHarvestMs < ARAXXOR_HARVEST_OWNS_LOOT_MS
-                && LootTrackerManager.ARAXXOR.equals(LootTrackerManager.normalizeBossName(npc.getName()))) {
-            return;
-        }
-        // Recorded by onServerNpcLoot; never count one kill twice.
-        if (LootTrackerManager.SERVER_LOOT_BOSSES.contains(LootTrackerManager.normalizeBossName(npc.getName()))) return;
-
-        // Capture game mode at kill time so the record reflects the current world.
-        updateCurrentGameMode();
-
-        // Cancel any pending zero-loot kill for this NPC.
-        pendingDeaths.remove(npc.getIndex());
-        damagedNpcs.remove(npc.getIndex());
-
         rememberKill(npc.getName());
+        if (serverLootSeen || event.getItems() == null || event.getItems().isEmpty()) return;
 
-        // Open a dedicated ground-loot attribution window for THIS kill, so an
-        // AOE kill of several NPCs at once doesn't pool everyone's drops onto
-        // whichever NPC happens to die last.
-        WorldPoint killLoc = npc.getWorldLocation();
-        if (killLoc != null) {
-            groundLootSessions.add(new GroundLootSession(npc, killLoc, System.currentTimeMillis()));
-        }
-
-        Collection<net.runelite.client.game.ItemStack> rlItems = event.getItems();
-        if (rlItems == null || rlItems.isEmpty()) return;
-
-        List<ItemStack> items = toItems(rlItems);
-
-        // If a zero-loot kill was already flushed for this NPC index because
-        // this loot event lagged past ZERO_LOOT_FLUSH_TICKS (e.g. server load
-        // during an AOE kill), attach these drops to that already-counted kill
-        // instead of recording a brand new one — otherwise the kill count
-        // doubles for every kill that races the zero-loot flush.
-        Long flushedAt = recentZeroLootFlushes.remove(npc.getIndex());
-        if (flushedAt != null && System.currentTimeMillis() - flushedAt < ZERO_LOOT_UPGRADE_WINDOW_MS) {
-            // upgradeRecentZeroLootKillDeferred calls appendDropsToLastKill which calls
-            // convertToDropRecords, which makes ItemManager calls that require the client thread.
-            // Use invokeLater to ensure it runs on client thread, not background executor.
-            final String npcNameFinal = LootTrackerManager.normalizeBossName(npc.getName());
-            clientThread.invokeLater(() ->
-                    lootManager.upgradeRecentZeroLootKillDeferred(npcNameFinal, items));
-            return;
-        }
-
-        // Capture all client-thread data (NPC ref, player location become invalid after events)
-        recordNpcLoot(npc.getName(), npc.getId(), npc.getCombatLevel(), items);
+        String name = npc.getName();
+        int id = npc.getId();
+        int combat = npc.getCombatLevel();
+        List<ItemStack> items = toItems(event.getItems());
+        fallbackLoot.put(() -> recordNpcLoot(name, id, combat, items), gameTickCount + FALLBACK_LOOT_TICKS);
     }
 
     /**
-     * Yama and Hespori: their loot is announced by the server and never reaches
-     * {@link #onNpcLootReceived}. Other NPCs keep their existing path.
+     * The loot of any NPC, as reported by the game: new bosses need no code here.
+     * The event reuses its item list, so it is copied straight away.
      */
     @Subscribe
     public void onServerNpcLoot(ServerNpcLoot event) {
         if (!config.enableLootTracking()) return;
 
+        serverLootSeen = true;
+        fallbackLoot.clear();
+        if (pickpocketTick == client.getTickCount() || event.getItems().isEmpty()) return;
+
         NPCComposition npc = event.getComposition();
-        String name = npc.getName() == null ? "" : HTML_TAG_PATTERN.matcher(npc.getName()).replaceAll("");
-        if (!LootTrackerManager.SERVER_LOOT_BOSSES.contains(name)) return;
+        rememberKill(npc.getName());
+        recordNpcLoot(npc.getName(), npc.getId(), npc.getCombatLevel(), toItems(event.getItems()));
+    }
+
+    /**
+     * Chests, raids, caskets and other rewards, as recognised by RuneLite's own Loot
+     * Tracker. NPC loot is handled above; pickpockets, impling jars and items that come
+     * with skill XP already have their own tracking.
+     */
+    @Subscribe
+    public void onLootReceived(LootReceived event) {
+        if (!config.enableLootTracking() || event.getType() != LootRecordType.EVENT) return;
+        if (event.getName() == null || event.getItems().isEmpty()) return;
+        if (event.getName().toLowerCase().endsWith("impling jar") || gameTickCount - skillXpTick <= 1) return;
+
+        // These items are not the product of a skill that was trained moments ago.
+        skillingSnapshot.replaceAll((skill, before) -> getCurrentInventory());
 
         updateCurrentGameMode();
-        rememberKill(name);
-        recordNpcLoot(name, npc.getId(), npc.getCombatLevel(), toItems(event.getItems()));
+        lootManager.processEventLoot(event.getName(), toItems(event.getItems()));
+    }
+
+    /** True when RuneLite's Loot Tracker is on, so its events cover chests and rewards. */
+    private boolean coreTracksRewards() {
+        if (pluginManager == null) return false;
+        for (Plugin plugin : pluginManager.getPlugins())
+            if (plugin instanceof LootTrackerPlugin) return pluginManager.isPluginActive(plugin);
+        return false;
     }
 
     /** Remembers the kill for pet drops and Ring of Wealth pickups. */
@@ -762,6 +646,17 @@ public class RuneAlyticsPlugin extends Plugin {
         });
     }
 
+    private static boolean removeDeath(Collection<PendingDeath> deaths, String npcName) {
+        for (Iterator<PendingDeath> it = deaths.iterator(); it.hasNext(); ) {
+            if (LootTrackerManager.normalizeBossName(it.next().name)
+                    .equals(LootTrackerManager.normalizeBossName(npcName))) {
+                it.remove();
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static List<ItemStack> toItems(Collection<net.runelite.client.game.ItemStack> rlItems) {
         List<ItemStack> items = new ArrayList<>();
         for (net.runelite.client.game.ItemStack i : rlItems)
@@ -770,6 +665,12 @@ public class RuneAlyticsPlugin extends Plugin {
     }
 
     private void recordNpcLoot(String npcName, int npcId, int combatLevel, List<ItemStack> itemsFinal) {
+        updateCurrentGameMode();
+
+        // Pair the loot with the death that produced it, so one kill is counted once.
+        if (!removeDeath(pendingDeaths.values(), npcName) && removeDeath(emptyKills, npcName)
+                && lootManager.upgradeRecentZeroLootKillDeferred(npcName, itemsFinal)) return;
+
         final int world = client.getWorld();
         final PlayerLocationSnapshot location =
                 captureLocation();
@@ -815,9 +716,6 @@ public class RuneAlyticsPlugin extends Plugin {
 
         if (!damagedNpcs.containsKey(npc.getIndex())) return;
 
-        // ActorDeath fires at the start of the death animation, but
-        // NpcLootReceived can lag 1–2 ticks. Wait ZERO_LOOT_FLUSH_TICKS before
-        // treating the kill as zero-loot.
         pendingDeaths.put(
                 npc.getIndex(),
                 new PendingDeath(npc, gameTickCount + ZERO_LOOT_FLUSH_TICKS));
@@ -844,20 +742,13 @@ public class RuneAlyticsPlugin extends Plugin {
         Collection<net.runelite.client.game.ItemStack> rlItems = event.getItems();
         if (rlItems == null || rlItems.isEmpty()) return;
 
-        String source = (lastChestSource != null && !lastChestSource.isEmpty())
-                ? lastChestSource : "Unknown Chest";
-
-        lastChestSource = null;
-
-        if (source.toLowerCase().contains("reward pool")
-                || source.toLowerCase().contains("casket (tempoross)"))
-            source = "Tempoross";
-
-        lootManager.processPlayerLoot(source, toItems(rlItems));
+        // A defeated player, never a chest. Who it was is not recorded.
+        lootManager.processEventLoot("PvP", toItems(rlItems));
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 3 – WIDGET LOADED
+    //  LOOT PATH 3 – REWARD INTERFACES
+    //  Only used while RuneLite's Loot Tracker is switched off (see onLootReceived).
     // ═════════════════════════════════════════════════════════════════════════
 
     @Subscribe
@@ -870,52 +761,9 @@ public class RuneAlyticsPlugin extends Plugin {
 
         if (!config.enableLootTracking()) return;
 
-        int gid = event.getGroupId();
-
-        // ── Special cases that can't use the generic registry ────────────────
-        if (gid == WIDGET_WHISPERER) {
-            whispererGroundItemWindow = true;
-            if (whispererFlushTask != null) whispererFlushTask.cancel(false);
-            whispererFlushTask = executorService.schedule(
-                    this::flushWhispererLoot, 450, TimeUnit.MILLISECONDS);
-            return;
-        }
-        if (gid == WIDGET_NIGHTMARE) {
-            // Nightmare and Phosani share the same widget group; the chat
-            // detector populates lastChestSource so we can tell them apart.
-            String nm = (lastChestSource != null && lastChestSource.contains("Phosani"))
-                    ? "Phosani's Nightmare" : "The Nightmare";
-            lastChestSource = nm;
-            lootManager.readRewardContainer(nm, RewardSources.CONTAINER_NIGHTMARE);
-            return;
-        }
-        if (gid == WIDGET_WINTERTODT) {
-            lastChestSource = "Wintertodt";
-            clientThread.invokeLater(() -> {
-                inventorySnapshot        = getCurrentInventory();
-                waitingForWintertodtLoot = true;
-            });
-            // Wintertodt has no clean container ID, walk the widget tree.
-            lootManager.readWidgetLoot("Wintertodt", WIDGET_WINTERTODT, 80);
-            return;
-        }
-        if (gid == WIDGET_CLUE) {
-            String src = (lastChestSource != null) ? lastChestSource : "Clue Scroll";
-            lastChestSource = null;
-            lootManager.readClueReward(src);
-            return;
-        }
-
-        // Shown between delves too, before anything is claimed. The claim itself is
-        // recorded in onScriptPreFired.
-        if (gid == WIDGET_DOOM) return;
-
-        // ── Generic registry-driven reads ────────────────────────────────────
-        RewardSources.Source src = RewardSources.BY_WIDGET.get(gid);
-        if (src != null) {
-            lastChestSource = src.displayName;
-            lootManager.readReward(src, gid);
-        }
+        RewardSources.Source src = RewardSources.BY_WIDGET.get(event.getGroupId());
+        if (src == null || coreTracksRewards()) return;
+        lootManager.readRewardContainer(src.displayName == null ? lastClue : src.displayName, src.containerId);
     }
 
     /**
@@ -934,7 +782,7 @@ public class RuneAlyticsPlugin extends Plugin {
      */
     @Subscribe
     public void onScriptPreFired(ScriptPreFired event) {
-        if (event.getScriptId() != ScriptID.DOM_LOOT_CLAIM || !config.enableLootTracking()) return;
+        if (event.getScriptId() != ScriptID.DOM_LOOT_CLAIM || !config.enableLootTracking() || coreTracksRewards()) return;
 
         ItemContainer pile = client.getItemContainer(net.runelite.api.gameval.InventoryID.DOM_LOOTPILE);
         if (pile == null) return;
@@ -947,21 +795,14 @@ public class RuneAlyticsPlugin extends Plugin {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 4 – INVENTORY DIFF  (Tempoross / Wintertodt + Pickpocket)
+    //  LOOT PATH 4 – INVENTORY DIFF
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
      * Handles inventory container changes.
      *
-     * <p>Serves two purposes:</p>
-     * <ol>
-     *   <li><b>Tempoross / Wintertodt</b> – fallback diff logic.</li>
-     *   <li><b>Pickpocket / Thieving</b> – when {@link #pendingPickpocketNpc} is set
-     *       and the pickpocket window has not expired, diffs the inventory against
-     *       {@link #pickpocketInventorySnapshot} to find the items gained from the
-     *       pickpocket.  The snapshot is then advanced to the current inventory so
-     *       rapid consecutive pickpockets are each counted as individual loot events.</li>
-     * </ol>
+     * <p>Compares the inventory with an earlier snapshot to find what a pickpocket,
+     * impling jar or skilling action gave.</p>
      */
     @Subscribe
     public void onItemContainerChanged(ItemContainerChanged event) {
@@ -976,15 +817,9 @@ public class RuneAlyticsPlugin extends Plugin {
 
         if (!config.enableLootTracking()) return;
 
-        // ── Wilderness Loot Chest & Lunar (Moons of Peril) Chest ─────────────
-        // These chests fire no usable WidgetLoaded; read the container directly.
         int containerId = event.getContainerId();
-        if (containerId == RewardSources.CONTAINER_WILDY_LOOT_CHEST) {
-            captureRewardContainer("Wilderness Loot Chest", event.getItemContainer());
-            return;
-        }
-        if (containerId == RewardSources.CONTAINER_LUNAR_CHEST) {
-            captureRewardContainer("Moons of Peril", event.getItemContainer());
+        if (containerId == InventoryID.WILDERNESS_LOOT_CHEST.getId()) {
+            if (!coreTracksRewards()) captureRewardContainer("Wilderness Loot Chest", event.getItemContainer());
             return;
         }
 
@@ -1017,14 +852,6 @@ public class RuneAlyticsPlugin extends Plugin {
             List<ItemStack> justEquipped     = diffInventory(equipmentSnapshot, currentEquipment);
             equipmentSnapshot = currentEquipment;
 
-            // ── Araxxor harvest (loot goes straight into the inventory) ───────
-            if (araxxorHarvestSnapshot != null) {
-                List<ItemStack> currentInv = getCurrentInventory();
-                araxxorHarvestGains.addAll(excludeEquipmentMovement(
-                        diffInventory(araxxorHarvestSnapshot, currentInv), justUnequipped));
-                araxxorHarvestSnapshot = currentInv;   // later changes add only what's new
-            }
-
             // ── Impling jar loot (no XP, so the skilling diff misses it) ──────
             if (pendingImpJarName != null && impJarInventorySnapshot != null) {
                 if (System.currentTimeMillis() > impJarWindowExpiry) {
@@ -1039,25 +866,6 @@ public class RuneAlyticsPlugin extends Plugin {
                         pendingImpJarName       = null;
                         impJarInventorySnapshot = null;
                         lootManager.processImplingLoot(jarName, gained);
-                    }
-                }
-            }
-
-            // ── Tempoross / Wintertodt ────────────────────────────────────────
-            if ((waitingForTemporossLoot || waitingForWintertodtLoot) && inventorySnapshot != null) {
-                List<ItemStack> current = getCurrentInventory();
-                List<ItemStack> gained  = excludeEquipmentMovement(
-                        diffInventory(inventorySnapshot, current), justUnequipped);
-
-                if (!gained.isEmpty()) {
-                    if (waitingForTemporossLoot) {
-                        lootManager.processInventoryDiff("Tempoross", gained);
-                        waitingForTemporossLoot = false;
-                        inventorySnapshot = null;
-                    } else {
-                        lootManager.processInventoryDiff("Wintertodt", gained);
-                        waitingForWintertodtLoot = false;
-                        inventorySnapshot = null;
                     }
                 }
             }
@@ -1162,15 +970,6 @@ public class RuneAlyticsPlugin extends Plugin {
             // fall through — the impling/pickpocket branches below should still run
         }
 
-        // ── Araxxor: "Harvest" on the corpse gives the kill's loot ─────────────
-        if ("harvest".equals(lowerOption) && lowerTarget.contains("araxxor")) {
-            araxxorHarvestSnapshot  = getCurrentInventory();
-            araxxorHarvestGains.clear();
-            araxxorHarvestUntilTick = gameTickCount + ARAXXOR_HARVEST_TICKS;
-            lastAraxxorHarvestMs    = System.currentTimeMillis();
-            return;
-        }
-
         // ── Impling jar loot ─────────────────────────────────────────────────
         // The menu option is "Loot-jar" (or "Loot" in some clients) and the
         // target is the jar item name (e.g. "Eclectic impling jar").
@@ -1197,95 +996,6 @@ public class RuneAlyticsPlugin extends Plugin {
         });
     }
 
-    // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 5 – GROUND ITEM SPAWN  (fallback for unsupported new content)
-    // ═════════════════════════════════════════════════════════════════════════
-
-    @Subscribe
-    public void onItemSpawned(ItemSpawned event) {
-        if (!config.enableLootTracking()) return;
-
-        TileItem tile = event.getItem();
-        WorldPoint itemLoc = event.getTile().getWorldLocation();
-
-        // ── Araxxor harvest overflow (full inventory → floor under the player) ─
-        if (araxxorHarvestSnapshot != null && itemLoc != null) {
-            Player local = client.getLocalPlayer();
-            WorldPoint playerLoc = local != null ? local.getWorldLocation() : null;
-            if (playerLoc != null && itemLoc.distanceTo(playerLoc) <= 1) {
-                araxxorHarvestGains.add(new ItemStack(tile.getId(), tile.getQuantity()));
-                return;
-            }
-        }
-
-        // ── Whisperer personal drops (debounced) ──────────────────────────────
-        if (whispererGroundItemWindow) {
-            Player local = client.getLocalPlayer();
-            if (local == null) return;
-
-            WorldPoint playerLoc = local.getWorldLocation();
-
-            if (itemLoc != null && itemLoc.distanceTo(playerLoc) <= 12) {
-                whispererGroundItems.add(new ItemStack(tile.getId(), tile.getQuantity()));
-
-                if (whispererFlushTask != null) whispererFlushTask.cancel(false);
-                whispererFlushTask = executorService.schedule(
-                        this::flushWhispererLoot, 450, TimeUnit.MILLISECONDS);
-            }
-            return;
-        }
-
-        // ── Normal ground item logic ──────────────────────────────────────────
-        if (itemLoc == null || groundLootSessions.isEmpty()) return;
-
-        long now = System.currentTimeMillis();
-        // Throttle cleanup: only run every 100ms to avoid O(n) removeIf on every item
-        if (now - lastGroundSessionCleanupMs > 100) {
-            groundLootSessions.removeIf(s -> now - s.killTimeMs > GROUND_ITEM_WINDOW_MS);
-            lastGroundSessionCleanupMs = now;
-        }
-        if (groundLootSessions.isEmpty()) return;
-
-        // Multiple kills (same or different NPC types) can have open, overlapping
-        // attribution windows at once — e.g. an AOE attack that kills several
-        // NPCs together. Attribute this item to whichever recent kill happened
-        // closest to it, rather than to "the last kill" unconditionally.
-        GroundLootSession best = null;
-        int bestDist = Integer.MAX_VALUE;
-        for (GroundLootSession s : groundLootSessions) {
-            int dist = itemLoc.distanceTo(s.loc);
-            if (dist <= 5 && dist < bestDist) {
-                best = s;
-                bestDist = dist;
-            }
-        }
-        if (best == null) return;
-
-        final GroundLootSession session = best;
-        session.buffer.add(new ItemStack(tile.getId(), tile.getQuantity()));
-
-        if (!session.flushScheduled) {
-            session.flushScheduled = true;
-
-            executorService.schedule(() ->
-                            clientThread.invokeLater(() -> {
-                                if (!session.buffer.isEmpty()) {
-                                    List<ItemStack> batch = new ArrayList<>(session.buffer);
-                                    session.buffer.clear();
-                                    session.flushScheduled = false;
-                                    lootManager.processGroundItemBatch(session.npc, batch);
-                                } else {
-                                    session.flushScheduled = false;
-                                }
-                            }),
-                    500, TimeUnit.MILLISECONDS);
-        }
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  CHAT MESSAGE
-    // ═════════════════════════════════════════════════════════════════════════
-
     @Subscribe
     public void onChatMessage(ChatMessage event) {
         // ── Death recovery guard: detect death messages ───────────────────────
@@ -1302,74 +1012,40 @@ public class RuneAlyticsPlugin extends Plugin {
         String msg   = event.getMessage();
         String lower = msg.toLowerCase();
 
-        // ── Tempoross ─────────────────────────────────────────────────────────
-        if (lower.contains("subdued the spirit") || lower.contains("you have helped to subdue")) {
-            clientThread.invokeLater(() -> {
-                inventorySnapshot       = getCurrentInventory();
-                waitingForTemporossLoot = true;
-                crateLootWaitExpiry     = System.currentTimeMillis() + CRATE_LOOT_WINDOW_MS;
-            });
-            lastChestSource = "Tempoross";
+        // The game reports a pickpocket as NPC loot; it is not a kill.
+        if (PICKPOCKET_PATTERN.matcher(msg).matches()) {
+            pickpocketTick = client.getTickCount();
             return;
         }
 
-        // ── Wintertodt ───────────────────────────────────────────────────────
-        if (lower.contains("supply crate") && lower.contains("wintertodt")) {
-            clientThread.invokeLater(() -> {
-                inventorySnapshot        = getCurrentInventory();
-                waitingForWintertodtLoot = true;
-                crateLootWaitExpiry      = System.currentTimeMillis() + CRATE_LOOT_WINDOW_MS;
-            });
-            lastChestSource = "Wintertodt";
-            return;
-        }
-
-        // ── The Whisperer ────────────────────────────────────────────────────
-        if (lower.contains("whisperer") && lower.contains("kill count")) {
-            String stripped = HTML_TAG_PATTERN.matcher(msg).replaceAll("");
-            Matcher kcM = KILL_COUNT_PATTERN.matcher(stripped);
-
-            whispererParsedKC = kcM.find() ? Integer.parseInt(kcM.group(1)) : -1;
-
-            lastChestSource           = "The Whisperer";
-            whispererGroundItemWindow = true;
-            whispererKillTime         = System.currentTimeMillis();
-            whispererGroundItems.clear();
-
-            return;
-        }
+        if (lower.contains("treasure trail")) lastClue = LootTrackerManager.normalizeBossName("clue " + lower);
 
         // ── Pet drop ─────────────────────────────────────────────────────────
         // OSRS never includes pets in NpcLootReceived — they arrive silently in
         // inventory (or bank) accompanied by one of these three game messages.
         if (lower.contains("funny feeling like you're being followed")
                 || lower.contains("sneaking into your backpack")) {
-            if (lastKilledBoss != null && lastKillTime > 0L) {
-                long elapsedSec = (System.currentTimeMillis() - lastKillTime) / 1000;
-                if (elapsedSec < BOSS_CLEAR_TIMEOUT_SECONDS) {
-                    final String        boss = lastKilledBoss;
-                    final List<ItemStack> snap = rowInventorySnapshot != null
-                            ? new ArrayList<>(rowInventorySnapshot) : Collections.emptyList();
-                    final boolean wentToBank = lower.contains("sneaking into your backpack");
-
-                    clientThread.invokeLater(() -> {
-                        ItemStack petItem = null;
-                        if (!wentToBank) {
-                            // Pet went to inventory — diff to find which item it is
-                            List<ItemStack> gained = diffInventory(snap, getCurrentInventory());
-                            // Pick the first gained item that isn't coins or a common consumable
-                            for (ItemStack is : gained) {
-                                if (is.getId() != ITEM_ID_COINS && is.getQuantity() == 1) {
-                                    petItem = is;
-                                    break;
-                                }
-                            }
+            final List<ItemStack> snap = rowInventorySnapshot;
+            final boolean wentToBank = lower.contains("sneaking into your backpack");
+            clientThread.invokeLater(() -> {
+                ItemStack pet = null;
+                if (!wentToBank && snap != null) {
+                    // Pet went to inventory — the first single item gained that isn't coins
+                    for (ItemStack is : diffInventory(snap, getCurrentInventory())) {
+                        if (is.getId() != ITEM_ID_COINS && is.getQuantity() == 1) {
+                            pet = is;
+                            break;
                         }
-                        String bossName = lootManager.normalizeBossName(boss);
-                        lootManager.appendPetDrop(bossName, petItem);
-                    });
+                    }
                 }
-            }
+                final ItemStack petItem = pet;
+                // The message comes before the kill's loot; wait until the kill is recorded.
+                executorService.schedule(() -> clientThread.invokeLater(() -> {
+                    if (lastKilledBoss != null
+                            && System.currentTimeMillis() - lastKillTime < BOSS_CLEAR_TIMEOUT_SECONDS * 1000)
+                        lootManager.appendPetDrop(lootManager.normalizeBossName(lastKilledBoss), petItem);
+                }), PET_DELAY_MS, TimeUnit.MILLISECONDS);
+            });
             return;
         }
 
@@ -1382,7 +1058,8 @@ public class RuneAlyticsPlugin extends Plugin {
         // last kill record.
         if (lower.contains("ring of wealth") &&
                 (lower.contains("automatically picked up") || lower.contains("automatically alched"))) {
-            if (rowInventorySnapshot != null && rowSnapshotBoss != null
+            // The game's own loot list already includes these items.
+            if (!serverLootSeen && rowInventorySnapshot != null && rowSnapshotBoss != null
                     && System.currentTimeMillis() < rowSnapshotExpiry) {
                 final String        boss = rowSnapshotBoss;
                 final List<ItemStack> snap = rowInventorySnapshot;
@@ -1408,12 +1085,6 @@ public class RuneAlyticsPlugin extends Plugin {
         // routed to the KillCountResolver via the manager.
         if (lower.contains("count is"))
             lootManager.parseKillCountMessage(msg);
-
-        // ── Chest detection fallback ─────────────────────────────────────────
-        String detected = lootManager.detectChestSource(lower);
-        if (detected != null && lastChestSource == null) {
-            lastChestSource = detected;
-        }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -1439,24 +1110,24 @@ public class RuneAlyticsPlugin extends Plugin {
         // ── Death recovery guard: update region tracking ──────────────────────
         deathRecoveryGuard.onGameTick();
 
-        // ── Flush zero-loot kills ──────────────────────────────────────────────
-        // ActorDeath entries that aged out without a cancelling
-        // NpcLootReceived are promoted to zero-loot kills here.
-        if (!pendingDeaths.isEmpty()) {
-            final long now = gameTickCount;
-            pendingDeaths.entrySet().removeIf(e -> {
-                if (now < e.getValue().flushAtTick) return false;
-                lootManager.processZeroLootKill(e.getValue().npc);
-                recentZeroLootFlushes.put(e.getKey(), System.currentTimeMillis());
-                damagedNpcs.remove(e.getKey());
+        // ── Ground-based loot the game never reported ─────────────────────────
+        if (!fallbackLoot.isEmpty()) {
+            fallbackLoot.entrySet().removeIf(e -> {
+                if (gameTickCount < e.getValue()) return false;
+                e.getKey().run();
                 return true;
             });
         }
 
-        if (!recentZeroLootFlushes.isEmpty()) {
-            long nowMs = System.currentTimeMillis();
-            recentZeroLootFlushes.values().removeIf(t -> nowMs - t > ZERO_LOOT_UPGRADE_WINDOW_MS);
+        // ── Deaths whose loot never came: kills without drops ─────────────────
+        if (!pendingDeaths.isEmpty()) {
+            pendingDeaths.values().removeIf(d -> {
+                if (gameTickCount < d.flushAtTick) return false;
+                if (lootManager.processZeroLootKill(d.name, d.npcId, d.combatLevel)) emptyKills.add(d);
+                return true;
+            });
         }
+        emptyKills.removeIf(d -> gameTickCount > d.flushAtTick + LATE_LOOT_TICKS);
 
         // ── Expire stale boss ground-item attribution ──────────────────────────
         if (lastKillTime > 0L
@@ -1466,40 +1137,11 @@ public class RuneAlyticsPlugin extends Plugin {
             lastKillTime   = 0L;
         }
 
-        // ── Expire the Whisperer ground-item window ───────────────────────────
-        if (whispererGroundItemWindow && whispererKillTime > 0L) {
-            long elapsed = System.currentTimeMillis() - whispererKillTime;
-            if (elapsed > WHISPERER_GROUND_ITEM_WINDOW_MS + 5_000) {
-                whispererGroundItemWindow = false;
-                whispererGroundItems.clear();
-                whispererKillTime = 0L;
-            }
-        }
-
-        // ── Expire stale Tempoross/Wintertodt crate-loot wait windows ─────────
-        if ((waitingForTemporossLoot || waitingForWintertodtLoot)
-                && System.currentTimeMillis() > crateLootWaitExpiry) {
-            waitingForTemporossLoot  = false;
-            waitingForWintertodtLoot = false;
-            inventorySnapshot        = null;
-            crateLootWaitExpiry      = 0L;
-        }
-
         // ── Expire pickpocket attribution window ──────────────────────────────
         if (pendingPickpocketNpc != null
                 && System.currentTimeMillis() > pickpocketWindowExpiry) {
             pendingPickpocketNpc        = null;
             pickpocketInventorySnapshot = null;
-        }
-
-        // ── Araxxor harvest window closed: add the loot to the kill ──────────
-        if (araxxorHarvestSnapshot != null && gameTickCount >= araxxorHarvestUntilTick) {
-            List<ItemStack> loot = new ArrayList<>(araxxorHarvestGains);
-            araxxorHarvestSnapshot = null;
-            araxxorHarvestGains.clear();
-            if (!loot.isEmpty()) {
-                lootManager.processAraxxorHarvest(loot);
-            }
         }
 
         // ── Expire impling jar attribution window ─────────────────────────────
@@ -1981,6 +1623,7 @@ public class RuneAlyticsPlugin extends Plugin {
         // material consumption is costed, but they never produce loot entries.
         if ((SKILLING_TRACKED.contains(skill) || ECONOMY_ONLY_SKILLS.contains(skill))
                 && gameTickCount >= lampXpSuppressUntilTick) {
+            skillXpTick = gameTickCount;
             String key = skill.getName();
             // Farming items appear within the same tick or next tick as the XP gain.
             // We use preFarmingSnapshot (captured at end of previous tick) as the
@@ -2356,45 +1999,8 @@ public class RuneAlyticsPlugin extends Plugin {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    //  WHISPERER FLUSH
-    // ═════════════════════════════════════════════════════════════════════════
-
-    private void flushWhispererLoot() {
-        clientThread.invokeLater(() -> {
-            whispererGroundItemWindow = false;
-
-            final int kc = whispererParsedKC;
-            whispererParsedKC = -1;
-
-            if (whispererGroundItems.isEmpty()) {
-                return;
-            }
-
-            final List<ItemStack> loot = mergeItemStacks(whispererGroundItems);
-            whispererGroundItems.clear();
-
-            lootManager.processPlayerLootWithGameKC("The Whisperer", loot, kc);
-        });
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
     //  UTILITY HELPERS
     // ═════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Merges a list of {@link ItemStack}s with duplicate IDs into a single entry
-     * per item ID by summing quantities.
-     */
-    private List<ItemStack> mergeItemStacks(List<ItemStack> raw) {
-        Map<Integer, Integer> merged = new LinkedHashMap<>();
-        for (ItemStack s : raw)
-            merged.merge(s.getId(), s.getQuantity(), Integer::sum);
-
-        List<ItemStack> result = new ArrayList<>(merged.size());
-        for (Map.Entry<Integer, Integer> e : merged.entrySet())
-            result.add(new ItemStack(e.getKey(), e.getValue()));
-        return result;
-    }
 
     private List<ItemStack> getCurrentInventory() {
         ItemContainer inv = client.getItemContainer(InventoryID.INVENTORY);

@@ -101,6 +101,9 @@ All syncs happen in a background thread and do not affect game performance.
 **Loot not appearing on the website**  
 → Confirm "Enable Loot Tracking" is on and your account is verified. There may be a short delay before drops appear on the site.
 
+**Raid, clue or chest loot missing (monsters and bosses are fine)**  
+→ Keep RuneLite's own "Loot Tracker" plugin switched on. RuneAlytics uses it to recognise chests, caskets and other rewards; with it off, only the main raid chests, Barrows, Moons, Colosseum and clue caskets are read.
+
 **DiskLruCache warnings in the console**  
 → These are harmless warnings from a corrupted RuneLite HTTP cache file. Delete the folder at `%USERPROFILE%\.runelite\cache\okhttp` and restart RuneLite to clear them permanently.
 
