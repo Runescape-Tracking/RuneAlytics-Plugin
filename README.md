@@ -63,6 +63,7 @@ A RuneLite plugin that automatically syncs your loot, drops, bank value, and wea
 This plugin collects and transmits the following gameplay data to `https://runealytics.com`:
 
 - **Loot events** — NPC name, item IDs, quantities, and approximate GE values
+- **Finished kills, raids and laps** — the kill count, time, personal best, mode and team size the game itself shows in chat (never player chat or teammates' names)
 - **Bank contents** — item IDs and quantities when the bank interface is opened
 - **Inventory and equipped items** — captured at the same time as bank syncs for accurate total wealth calculation
 - **XP gains** — skill and XP delta per session
