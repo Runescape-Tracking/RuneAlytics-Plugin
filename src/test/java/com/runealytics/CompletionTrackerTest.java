@@ -75,7 +75,8 @@ public class CompletionTrackerTest {
 
     @Test
     public void announcedTeamSizesAreKeptAsWritten() {
-        say("<col=ef20ff>Congratulations - your raid is complete!</col><br>Team size: <col=ff0000>11-15 players</col> Duration:</col> <col=ff0000>23:25.40</col> Personal best: </col><col=ff0000>20:19.20</col>");
+        say("<col=ef20ff>Congratulations - your raid is complete!</col><br>Team size: <col=ff0000>11-15 players</col> "
+                + "Duration:</col> <col=ff0000>23:25.40</col> Personal best: </col><col=ff0000>20:19.20</col>");
         say("Your completed Chambers of Xeric Challenge Mode count is: <col=ff0000>52</col>.");
         assertEquals("Chambers of Xeric Challenge Mode", only().source);
         assertEquals("11-15 players", only().team);

@@ -87,17 +87,7 @@ public class UniversalLootTest {
         storage = new LootStorageManager(state, new Gson());
         manager = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
                 mock(LootTrackerApiClient.class), mock(ConfigManager.class), executorService, new Gson());
-        setLootManager(manager);
-    }
-
-    private void setLootManager(LootTrackerManager value) {
-        try {
-            java.lang.reflect.Field f = RuneAlyticsPlugin.class.getDeclaredField("lootManager");
-            f.setAccessible(true);
-            f.set(plugin, value);
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
-        }
+        plugin.lootManager = manager;
     }
 
     private static List<net.runelite.client.game.ItemStack> loot() {
@@ -338,7 +328,7 @@ public class UniversalLootTest {
     @Test
     public void theBuiltInReaderIsUsedOnlyWhileRuneLitesLootTrackerIsOff() {
         LootTrackerManager readers = mock(LootTrackerManager.class);
-        setLootManager(readers);
+        plugin.lootManager = readers;
         LootTrackerPlugin core = mock(LootTrackerPlugin.class);
         when(pluginManager.getPlugins()).thenReturn(Collections.singletonList(core));
         WidgetLoaded chest = new WidgetLoaded();

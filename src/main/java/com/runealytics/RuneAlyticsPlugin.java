@@ -155,7 +155,7 @@ public class RuneAlyticsPlugin extends Plugin {
     @Inject private ClientToolbar            clientToolbar;
     @Inject private ConfigManager            configManager;
     @Inject private ItemManager              itemManager;
-    @Inject private LootTrackerManager       lootManager;
+    @Inject         LootTrackerManager       lootManager;
     @Inject private LootStorageManager       lootStorageManager;
     @Inject private RuneAlyticsState         state;
     @Inject private ScheduledExecutorService executorService;
