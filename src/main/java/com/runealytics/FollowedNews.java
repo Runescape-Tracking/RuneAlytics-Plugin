@@ -9,7 +9,6 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.util.ColorUtil;
-import net.runelite.client.util.QuantityFormatter;
 import net.runelite.client.util.Text;
 
 import javax.inject.Inject;
@@ -95,9 +94,17 @@ public class FollowedNews {
         int at = name.isEmpty() ? -1 : text.indexOf(name);
         String news = at < 0 ? paint(text, colors[1]) : paint(text.substring(0, at), colors[1]) + paint(name, drop)
                 + paint(text.substring(at + name.length()), colors[1]);
-        String value = item.gp == null ? "" : paint(" - " + QuantityFormatter.formatNumber(item.gp) + " value", drop);
+        String value = item.gp == null ? "" : paint(" - " + shortGp(item.gp) + " GP value", drop);
         String clan = item.clan == null ? "" : "[" + Text.escapeJagex(item.clan) + "] ";
         return clan + paint(Text.escapeJagex(item.player), colors[0]) + " " + news + value;
+    }
+
+    /** 1.6B, 1.4M, 1.4K: rounded down, so a price never reads as more than it is. */
+    static String shortGp(long gp) {
+        if (gp < 1_000) return String.valueOf(gp);
+        long unit = gp >= 1_000_000_000 ? 1_000_000_000 : gp >= 1_000_000 ? 1_000_000 : 1_000;
+        long tenths = gp / (unit / 10);
+        return tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + (unit == 1_000 ? "K" : unit == 1_000_000 ? "M" : "B");
     }
 
     private static String paint(String text, int rgb) {

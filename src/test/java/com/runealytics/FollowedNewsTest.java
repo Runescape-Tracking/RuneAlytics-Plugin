@@ -59,7 +59,7 @@ public class FollowedNewsTest {
         news.onHeartbeat(REPLY);
         news.onHeartbeat(REPLY);
         assertEquals(3, shown().size());
-        assertEquals("<col=0033cc>Zezima</col> <col=005a00>received </col><col=7800b4>Tanzanite fang</col><col=005a00> from Zulrah</col><col=7800b4> - 20,000,000 value</col>", shown().get(0));
+        assertEquals("<col=0033cc>Zezima</col> <col=005a00>received </col><col=7800b4>Tanzanite fang</col><col=005a00> from Zulrah</col><col=7800b4> - 20M GP value</col>", shown().get(0));
         assertFalse("website text can't add its own tags", shown().get(2).contains("<col=ff0000>"));
     }
 
@@ -91,7 +91,7 @@ public class FollowedNewsTest {
         when(config.followedClan()).thenReturn(true);
         news.onHeartbeat(String.format(clan, "false").replace("\"1\"", "\"2\""));
         assertEquals("[Ransacked] <col=0033cc>Genifer</col> <col=005a00>has received </col><col=7800b4>Twisted bow</col>"
-                + "<col=005a00> from Chambers of Xeric</col><col=7800b4> - 2,281,727,183 value</col>", shown().get(0));
+                + "<col=005a00> from Chambers of Xeric</col><col=7800b4> - 2.2B GP value</col>", shown().get(0));
     }
 
     @Test
@@ -109,5 +109,12 @@ public class FollowedNewsTest {
     public void repliesWithoutNewsShowNothing() {
         news.onHeartbeat("{\"players\":[]}");
         Mockito.verifyNoInteractions(chat);
+    }
+
+    @Test
+    public void valuesAreShortened() {
+        long[] gp = {0, 950, 1_000, 1_450, 999_999, 1_400_000, 9_999_999, 1_600_300_000L, 100_000_000_000L};
+        String[] text = {"0", "950", "1K", "1.4K", "999.9K", "1.4M", "9.9M", "1.6B", "100B"};
+        for (int i = 0; i < gp.length; i++) assertEquals(text[i], FollowedNews.shortGp(gp[i]));
     }
 }
