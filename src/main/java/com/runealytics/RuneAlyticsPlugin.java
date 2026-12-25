@@ -170,6 +170,7 @@ public class RuneAlyticsPlugin extends Plugin {
     @Inject private LootSyncMergeService     lootSyncMergeService;
     @Inject private DeathRecoveryGuard       deathRecoveryGuard;
     @Inject private ClanRosterSync           clanRosterSync;
+    @Inject private FollowedNews             followedNews;
     @Inject private ProgressTracker          progressTracker;
     @Inject private com.runealytics.slayer.SlayerTaskSync slayerTasks;
     @Inject private PrivacyWarningManager    privacyWarnings;
@@ -1564,7 +1565,8 @@ public class RuneAlyticsPlugin extends Plugin {
             executorService.execute(() -> {
                 // Send the standard heartbeat.
                 apiClient.sendHeartbeat(location, friends, ignores, visibility,
-                        equipment, inventory, gearVisibility, xpPreview, membershipDays);
+                        equipment, inventory, gearVisibility, xpPreview, membershipDays,
+                        followedNews.wanted() ? followedNews::onHeartbeat : null);
 
                 if (clanRoster != null && apiClient.syncClanRoster(clanRoster))
                     clanRosterSync.markSent(clanRoster, System.currentTimeMillis());

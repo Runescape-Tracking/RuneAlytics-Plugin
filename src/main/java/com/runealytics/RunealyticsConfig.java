@@ -450,6 +450,60 @@ public interface RunealyticsConfig extends Config {
         return true;
     }
 
+    // ==================== FOLLOWED PLAYERS ====================
+
+    @ConfigSection(
+            name = "Friends & Clan News",
+            description = "Chat messages about players you follow on RuneAlytics.com and clan members, when their privacy settings allow it",
+            position = 7
+    )
+    String followedSection = "followed";
+
+    @ConfigItem(
+            keyName = "followedDrops",
+            name = "Show Their Drops",
+            description = "Show their rare drops and pets in the chat box",
+            section = followedSection,
+            position = 0
+    )
+    default boolean followedDrops() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedMinValue",
+            name = "Minimum Drop Value",
+            description = "Hide their drops worth less than this. RuneAlytics.com only sends drops above the "
+                    + "minimum in your notification settings there, so this can raise it but not lower it.",
+            section = followedSection,
+            position = 1
+    )
+    default int followedMinValue() {
+        return 0;
+    }
+
+    @ConfigItem(
+            keyName = "followedAchievements",
+            name = "Show Their Achievements",
+            description = "Show quests, diaries, levels, kill counts and personal bests in the chat box",
+            section = followedSection,
+            position = 2
+    )
+    default boolean followedAchievements() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedClan",
+            name = "Include Clan Members",
+            description = "Also show news of clan members you don't follow",
+            section = followedSection,
+            position = 3
+    )
+    default boolean followedClan() {
+        return true;
+    }
+
     // ==================== ADVANCED ====================
 
     @ConfigItem(

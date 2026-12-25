@@ -208,7 +208,7 @@ public class RunealyticsApiClientTest {
 
         client.sendHeartbeat(null, Arrays.asList("Friend1", "", null), Collections.emptyList(),
                 PrivacySetting.PRIVATE, null, null, PrivacySetting.PUBLIC,
-                Collections.singletonMap("attack", 5), 12);
+                Collections.singletonMap("attack", 5), 12, null);
 
         RecordedRequest req = awaitRequest();
         JsonObject sent = new Gson().fromJson(req.getBody().readUtf8(), JsonObject.class);
@@ -231,10 +231,23 @@ public class RunealyticsApiClientTest {
     public void sendHeartbeat_omitsMembershipUntilItIsKnown() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
         client.sendHeartbeat(null, Collections.emptyList(), Collections.emptyList(),
-                PrivacySetting.PUBLIC, null, null, PrivacySetting.PUBLIC, null, null);
+                PrivacySetting.PUBLIC, null, null, PrivacySetting.PUBLIC, null, null, null);
 
         JsonObject sent = new Gson().fromJson(awaitRequest().getBody().readUtf8(), JsonObject.class);
         assertFalse(sent.has("membership_days"));
+        assertFalse(sent.has("followed_news"));
+    }
+
+    @Test
+    public void sendHeartbeat_asksForFollowedNewsAndPassesTheReplyOn() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"followed\":[]}"));
+        java.util.concurrent.LinkedBlockingQueue<String> replies = new java.util.concurrent.LinkedBlockingQueue<>();
+        client.sendHeartbeat(null, Collections.emptyList(), Collections.emptyList(),
+                PrivacySetting.PUBLIC, null, null, PrivacySetting.PUBLIC, null, null, replies::add);
+
+        JsonObject sent = new Gson().fromJson(awaitRequest().getBody().readUtf8(), JsonObject.class);
+        assertEquals(true, sent.get("followed_news").getAsBoolean());
+        assertEquals("{\"followed\":[]}", replies.poll(3, TimeUnit.SECONDS));
     }
 
     // ── privacy sync result (drives the Applying… / Hidden / failed states) ──
