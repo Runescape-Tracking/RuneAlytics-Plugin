@@ -1,6 +1,8 @@
 # RuneAlytics
 
-A RuneLite plugin that automatically syncs your loot, drops, bank value, and wealth history to [RuneAlytics.com](https://runealytics.com) — giving you detailed analytics, leaderboards, and long-term progress tracking you can't get inside the game client alone.
+A RuneLite plugin that tracks your loot, drops and XP while you play. Link your character to [RuneAlytics.com](https://runealytics.com) and your history is kept there permanently, with bank value, wealth graphs, achievements, leaderboards and clan pages.
+
+**The loot and XP trackers work without an account.** Without a link, loot is saved on your computer per character, the XP tab covers your current session, and nothing about your character is sent to the website. If you link later, the loot saved so far is uploaded too.
 
 ---
 
@@ -12,99 +14,117 @@ A RuneLite plugin that automatically syncs your loot, drops, bank value, and wea
 - Configurable minimum loot value threshold to filter out junk drops
 - Option to track all NPCs or limit tracking to specific sources
 
-### 📊 Drop Analytics
-- View your full drop history and session summaries on RuneAlytics.com
-- See drop rates, rare drop streaks, and profit-per-hour breakdowns
-- Compare your luck against other players on the leaderboard
+### ⚡ XP Tracker
+- XP gained, XP per hour, time and XP to the next level, for every skill
+- Leaves idle time out of XP per hour (can be switched off)
+- With a linked character, your XP history builds up on RuneAlytics.com
 
-### 🏦 Bank & Wealth Tracking
-- Syncs your bank contents every time you open the bank interface
-- Captures inventory and equipped items alongside bank value for accurate total wealth
-- Track your net worth over time with daily, weekly, monthly, and yearly graphs
-- Public or private bank visibility — you control who can view your data
-
-### 📅 Wealth History
-- Visual wealth graph with 7 time-period views: Today, Yesterday, 7 Days, 30 Days, Weekly, Monthly, Yearly
-- Gain/loss indicators and wealth rating for each period
-- Milestone tracking to celebrate financial goals
-
-### 🔗 RuneAlytics Integration
-- Automatic account verification via the plugin — no manual steps required
-- Syncs seamlessly in the background without interrupting gameplay
-- Feature flags let the website enable or disable tabs per account
+### 📊 On RuneAlytics.com (linked characters)
+- Full drop history, drop rates, dry streaks and kill counts
+- Bank value and wealth over time
+- Quest, achievement diary and combat achievement progress
+- Slayer tasks, a live map of players who share their position, and clan pages
+- News of friends you follow and clan members, shown in your chat box
 
 ---
 
 ## Setup
 
-1. Install the **RuneAlytics** plugin from the RuneLite Plugin Hub
-2. Create a free account at [RuneAlytics.com](https://runealytics.com)
-3. Enter your verification code in the plugin configuration panel
-4. Log in to OSRS — the plugin will verify and begin syncing automatically
+1. Install **RuneAlytics** from the RuneLite Plugin Hub. Loot and XP tracking start right away.
+2. To keep your history on the website, create a free account at [RuneAlytics.com](https://runealytics.com).
+3. There, go to **Account → Link RuneLite** to get a 6-character code.
+4. Log in to the game, open the RuneAlytics panel, go to **Settings**, and enter the code.
+
+Each character is linked separately. The plugin remembers them all and switches by itself.
 
 ---
 
 ## Configuration
 
-| Setting | Default | Description |
+The most used settings, by section:
+
+| Setting | Default | What it does |
 |---|---|---|
-| API Token | *(empty)* | Your RuneAlytics account verification code |
-| Enable Loot Tracking | On | Record drops and loot events |
-| Track All NPCs | On | Track drops from every NPC (off = bosses only) |
-| Minimum Loot Value | 0 gp | Ignore drops below this GE value |
-| Sync to Server | On | Send data to RuneAlytics.com |
-| Auto-Verify Account | On | Verify your OSRS account automatically on login |
-| Sync Timeout | 10s | HTTP timeout for API requests |
+| Enable XP Tracking | On | Send XP gains of a linked character |
+| Enable Bank Sync | On | Send your bank when you open it |
+| Enable Achievement Sync | On | Send quest, diary and combat achievement progress |
+| Share Slayer tasks | On | Send your current task and kills left |
+| Share clan roster | On | Send your clan's name and member list |
+| Minimum Loot Value | 0 | Ignore drops below this value |
+| Sync to RuneAlytics | On | Send your loot |
+| Track All NPCs | On | Off = bosses only |
+| Track Pickpocketing | On | Include thieving loot |
+| Enable XP Tracker | On | The XP tab |
+| Ignore AFK Gaps | On | Leave idle time out of XP per hour |
+| Auto-sync XP Sessions | On | Send your XP session every minute |
+| Bank Visibility | Private | Who can see your bank, inventory and gear on the website |
+| Online Status | Public | Who can see that you are online and where you are |
+| Friends & Clan News | On | Which news appears in your chat box |
+| Sync Timeout | 30 s | How long to wait for the website |
+
+"Auth Token" is filled in by the plugin when you link a character. Treat it like a password.
 
 ---
 
 ## Privacy
 
-This plugin collects and transmits the following gameplay data to `https://runealytics.com`:
+> ⚠️ **For linked characters, this plugin sends data to a third-party server:** `https://runealytics.com`.
+> As with any website, the server also sees your IP address.
 
-- **Loot events** — NPC name, item IDs, quantities, and approximate GE values
-- **Finished kills, raids and laps** — the kill count, time, personal best, mode and team size the game itself shows in chat (never player chat or teammates' names)
-- **Bank contents** — item IDs and quantities when the bank interface is opened
-- **Inventory and equipped items** — captured at the same time as bank syncs for accurate total wealth calculation
-- **XP gains** — skill and XP delta per session
+**A character that isn't linked:** no gameplay data is sent.
 
-**No account credentials, passwords, or payment information are collected.**  
-Your OSRS username is used only to associate data with your RuneAlytics profile.  
-Bank visibility defaults to **private** — you must explicitly make it public.
+**A linked character** sends:
+
+| What | When | Switch it off |
+|---|---|---|
+| Your character name | with everything below | don't link |
+| **Loot**: source, items, amounts, values, world and position | after a kill or reward | Sync to RuneAlytics |
+| **Finished kills, raids and laps**: kill count, time, personal best, mode and team size from the game's own messages | when you finish one | Sync to RuneAlytics |
+| **XP**: skill, amount, game mode and position | up to every 30 seconds while you gain XP | Enable XP Tracking |
+| **XP session**: totals and XP per hour | every minute, and at logout | Auto-sync XP Sessions |
+| **Bank**, with inventory and worn gear | when you open your bank | Enable Bank Sync |
+| **Online status, world and map position** | every 20 seconds while playing | Online Status: Private sends a made-up position instead |
+| **Inventory and worn gear** | every 20 seconds while playing | can't be switched off; Bank Visibility decides who sees them |
+| **Friends list and ignore list** (names) | every 20 seconds while playing | can't be switched off; used to decide who may see you |
+| **Days of membership left** | every 20 seconds while playing | can't be switched off |
+| **Clan**: name, your rank, and members' names, ranks and join dates | when it changes, and every few hours | Share clan roster |
+| **Quests, diaries and combat achievements** | when they change | Enable Achievement Sync |
+| **Slayer task** and kills left | when it changes | Share Slayer tasks |
+| Your visibility and news settings | when they change, and at login | – |
+
+**Never sent:** your password, bank PIN, payment details, player chat, or raid teammates' names.
+
+**Who can see it**
+
+- **Bank Visibility** starts at **Private**. To open your bank to everyone, you also have to choose Public on RuneAlytics.com, so it can't happen by accident.
+- **Online Status** starts at **Public**. The plugin reminds you, also when you enter the Wilderness. Choose Friends or Private in the panel's Settings tab.
+
+If the website can't be reached, loot stays on your computer until it can. The last hour or so of unsent XP is kept while RuneLite stays open.
 
 All data is processed under the [RuneAlytics Privacy Policy](https://runealytics.com/privacy).
 
 ---
 
-## Data Sent to External Server
+## Friends & clan news
 
-> ⚠️ **This plugin sends data to a third-party server.**  
-> Server: `https://runealytics.com`  
-> You must create an account and agree to the RuneAlytics Terms of Service to use this plugin.
-
-Data is only sent when:
-- A loot event occurs (if loot tracking is enabled)
-- You open your bank interface (bank sync)
-- You gain XP in a skill
-
-The plugin also asks for news of players you follow and clan members, and shows it in your chat box.
+For linked characters, the plugin asks for news of players you follow and clan members, and shows it in your chat box.
 The "Friends & Clan News" settings choose what you see. They are shared with your notification settings on RuneAlytics.com: change them in either place.
 The website only returns what each player shares: by default with their clan and friends who follow them.
 
-All syncs happen in a background thread and do not affect game performance.
+Everything is sent from the plugin's own background threads, so a slow website doesn't hold up the game or other plugins.
 
 ---
 
 ## Troubleshooting
 
-**Plugin panel shows "Not Verified"**  
-→ Make sure your API token is entered correctly in plugin settings. The token is found in your RuneAlytics account dashboard.
+**The panel says "Not linked"**  
+→ The trackers still work. To keep your history on the website, get a new code under Account → Link RuneLite and enter it in the panel's Settings tab.
 
 **Bank not syncing**  
-→ Open your bank in-game. The sync happens automatically when the bank interface loads. Check that "Sync to Server" is enabled in settings.
+→ Link your character, check that "Enable Bank Sync" is on, and open your bank in the game.
 
 **Loot not appearing on the website**  
-→ Confirm "Enable Loot Tracking" is on and your account is verified. There may be a short delay before drops appear on the site.
+→ Link your character and check that "Sync to RuneAlytics" is on. Drops can take a few seconds to appear.
 
 **Raid, clue or chest loot missing (monsters and bosses are fine)**  
 → Keep RuneLite's own "Loot Tracker" plugin switched on. RuneAlytics uses it to recognise chests, caskets and other rewards; with it off, only the main raid chests, Barrows, Moons, Colosseum and clue caskets are read.

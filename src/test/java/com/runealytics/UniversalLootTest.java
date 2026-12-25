@@ -86,7 +86,7 @@ public class UniversalLootTest {
 
         storage = new LootStorageManager(state, new Gson());
         manager = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
-                mock(LootTrackerApiClient.class), mock(ConfigManager.class), executorService, new Gson());
+                mock(LootTrackerApiClient.class), mock(ConfigManager.class), executorService, mock(WebWorker.class), new Gson());
         plugin.lootManager = manager;
     }
 
@@ -471,7 +471,7 @@ public class UniversalLootTest {
 
         LootTrackerApiClient api = mock(LootTrackerApiClient.class);
         LootTrackerManager uploader = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
-                api, mock(ConfigManager.class), executorService, new Gson());
+                api, mock(ConfigManager.class), executorService, mock(WebWorker.class), new Gson());
         uploader.uploadUnsyncedKillsBlocking("player");
         assertEquals("kept while the website refuses", 1, storage.pendingCompletions(100).size());
     }
@@ -481,7 +481,7 @@ public class UniversalLootTest {
         java.util.concurrent.ScheduledExecutorService async = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         try {
             LootTrackerManager concurrent = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
-                    mock(LootTrackerApiClient.class), mock(ConfigManager.class), async, new Gson());
+                    mock(LootTrackerApiClient.class), mock(ConfigManager.class), async, mock(WebWorker.class), new Gson());
             List<ItemStack> drop = Collections.singletonList(new ItemStack(4151, 1));
             for (int kc = 1; kc <= 50; kc++) {
                 concurrent.processNpcLootDeferred("Vorkath", 8059, 732, 301, drop, null);

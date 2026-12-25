@@ -38,6 +38,7 @@ public class LootTrackerManagerTest {
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 mock(ScheduledExecutorService.class),
+                mock(WebWorker.class),
                 new Gson());
     }
 

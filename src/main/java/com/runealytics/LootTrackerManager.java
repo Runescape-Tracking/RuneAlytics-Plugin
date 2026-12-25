@@ -135,6 +135,7 @@ public class LootTrackerManager {
     private final LootTrackerApiClient     apiClient;
     private final ConfigManager            configManager;
     private final ScheduledExecutorService executorService;
+    private final WebWorker                webWorker;
     private final Gson                     gson;
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -150,7 +151,7 @@ public class LootTrackerManager {
      * Tracked instead of a plain boolean so an account switch forces a reload
      * rather than leaving the previous account's loot on screen.
      */
-    private String loadedAccount = null;
+    private volatile String loadedAccount = null;
 
     /** In-memory boss stats, keyed by normalised NPC name. */
     private final Map<String, BossKillStats> bossKillStats = new ConcurrentHashMap<>();
@@ -267,6 +268,7 @@ public class LootTrackerManager {
             LootTrackerApiClient     apiClient,
             ConfigManager            configManager,
             ScheduledExecutorService executorService,
+            WebWorker                webWorker,
             Gson                     gson
     ) {
         this.client                  = client;
@@ -278,6 +280,7 @@ public class LootTrackerManager {
         this.apiClient               = apiClient;
         this.configManager           = configManager;
         this.executorService         = executorService;
+        this.webWorker               = webWorker;
         this.gson                    = gson.newBuilder().setPrettyPrinting().create();
     }
 
@@ -826,7 +829,7 @@ public class LootTrackerManager {
         log.debug("[Loot] {} {} #{} with {} drops{}", effectiveClaim ? "Reward claimed:" : "Recorded", npcName, killNumber, drops.size(),
                 drops.isEmpty() ? " (counted here only)"
                 : !config.syncLootToServer() ? " (not sent: Sync to Server is off)"
-                : state.getVerifiedUsername() == null ? " (not sent: account not verified)" : "");
+                : state.getVerifiedUsername() == null ? " (kept here: character not linked)" : "");
 
         // Kick off a debounced live sync so the website updates within a few
         // seconds.  Multiple kills inside the debounce window batch into one
@@ -881,7 +884,7 @@ public class LootTrackerManager {
             Map<String, LootStorageData.BossKillData> serverData =
                     apiClient.fetchKillHistoryFromServer(username, userInitiated);
 
-            if (serverData != null && !serverData.isEmpty()) {
+            if (serverData != null && !serverData.isEmpty() && state.isLoggedIn() && storageManager.isFor(username)) {
                 storageManager.mergeServerData(serverData, userInitiated);
                 refreshLootDisplay(userInitiated);
             }
@@ -896,9 +899,7 @@ public class LootTrackerManager {
         // can't both upload and double-count on the server.
         if (!state.tryStartSync()) return;
 
-        // Run off the client thread on the shared executor so rapid kills can't
-        // spawn unbounded threads.
-        executorService.execute(() -> {
+        webWorker.execute(() -> {
             try     { uploadUnsyncedKillsBlocking(username); }
             finally { state.endSync(); }
         });
@@ -911,9 +912,9 @@ public class LootTrackerManager {
      * alongside a live sync. Runs inline on the calling (background) thread.
      */
     void uploadUnsyncedKillsBlocking(String username) {
-        if (username == null || username.isEmpty()) return;
+        if (username == null || username.isEmpty() || !storageManager.isFor(username)) return;
         try {
-            uploadCompletions();
+            uploadCompletions(username);
             Map<String, List<LootStorageData.KillRecord>> unsynced =
                     storageManager.getAllUnsyncedKills();
 
@@ -993,25 +994,30 @@ public class LootTrackerManager {
     private int completionFailures;
 
     /** Kept apart from kills, so a website that can't take these yet doesn't hold loot up. */
-    private void uploadCompletions() {
+    private void uploadCompletions(String username) {
         if (System.currentTimeMillis() < completionRetryAt) return;
         List<CompletionTracker.Completion> batch;
-        while (!(batch = storageManager.pendingCompletions(100)).isEmpty()) {
+        while (storageManager.isFor(username)
+                && username.equalsIgnoreCase(state.getVerifiedUsername())
+                && !(batch = storageManager.pendingCompletions(100)).isEmpty()) {
             if (!apiClient.sendCompletions(batch)) {
                 completionRetryAt = System.currentTimeMillis() + (30_000L << Math.min(6, completionFailures++));
                 return;
             }
             completionFailures = 0;
+            if (!storageManager.isFor(username)) return;
             storageManager.completionsSent(batch);
         }
     }
 
     private void processBatch(String username, Map<String, List<LootStorageData.KillRecord>> byBoss) throws IOException {
+        if (!storageManager.isFor(username)) return;   // another character logged in
         LootStorageData data = storageManager.getCurrentData();
         Map<String, LootStorageData.BossKillData> bossLookup =
                 data != null ? data.getBossKills() : Collections.emptyMap();
 
         boolean ok = apiClient.bulkSyncKills(username, byBoss, bossLookup);
+        if (ok && !storageManager.isFor(username)) return;
         if (ok) {
             for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet()) {
                 long min = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).min().orElse(0);
@@ -1028,8 +1034,8 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     public void loadFromStorage() {
-        String username = state.getVerifiedUsername();
-        String norm = (username == null || username.isEmpty()) ? null : username.toLowerCase();
+        String username = storageManager.account();
+        String norm = username == null ? null : username.toLowerCase();
 
         // Already showing this exact account's data — nothing to do (guards the
         // repeated local-player spawns within one session).
@@ -1040,7 +1046,10 @@ public class LootTrackerManager {
         // First load this session, or a different account just logged in: drop
         // any cached copy belonging to the previous account before reloading so
         // we never display or sync one account's loot under another.
-        storageManager.dropCache();
+        if (norm == null || !storageManager.isFor(norm)) {
+            storageManager.flushNow();
+            storageManager.dropCache();
+        }
         refreshLootDisplay(false);
         loadedAccount = norm;
     }
@@ -1049,8 +1058,7 @@ public class LootTrackerManager {
      * Clears the in-memory + on-screen loot when the player logs out, so the
      * panel resets to empty and the next login reloads that account's own data.
      *
-     * <p>The current account's data is flushed to disk first (while the verified
-     * username still points at it), then the cache is dropped. Safe to call from
+     * <p>The current account's data is flushed to disk first, then the cache is dropped. Safe to call from
      * the client thread.</p>
      */
     public void resetForLogout() {
@@ -1098,104 +1106,119 @@ public class LootTrackerManager {
         rehydrateHiddenDrops();
         rehydrateHiddenBosses();
 
-        if (data == null || data.getBossKills().isEmpty()) {
+        if (data == null) {
             bossKillStats.clear();
             if (panel != null) SwingUtilities.invokeLater(() -> panel.refreshDisplay());
             return;
         }
 
         // One client-thread hop for the whole dataset; a per-kill hop is too
-        // slow against a large history.
+        // slow against a large history. Kept outside synchronized(storageManager)
+        // because it dispatches onto the client thread.
         boolean backfilled = backfillAllMissingDropValues(data);
 
-        // Re-canonicalise storage keys.
-        // Handles data written before normalizeBossName() stripped <col=...>
-        // markup or gained the Mokhaiotl branch.
-        boolean migrated = migrateBossKillKeys(data);
-
-        // Clean up deleted items from storage - removes any dropped items that
-        // should have been deleted but persisted (e.g. if deleted before being
-        // synced). This ensures deleted items don't reappear when syncing.
-        boolean clearedDeletedItems = cleanupDeletedItemsFromStorage(data);
-
-        bossKillStats.clear();
-
-        List<String> emptyPlaceholderKeys = new ArrayList<>();
+        boolean migrated;
+        boolean clearedDeletedItems;
         boolean purgedPlaceholders = false;
+        List<BossKillStats> statsSnapshot;
 
-        for (Map.Entry<String, LootStorageData.BossKillData> entry : data.getBossKills().entrySet()) {
-            LootStorageData.BossKillData bd = entry.getValue();
-
-            // Skip placeholder entries: 0 kill count and no recorded drops.
-            // These can show up as empty rows on the panel (e.g. a source the
-            // merge saw on the website/RuneLite side with no actual loot).
-            // Note: a non-empty kills list with no actual kill count/drops in
-            // it doesn't count as "real" data, so this checks effective totals
-            // rather than just list emptiness.
-            boolean hasDrops = bd.getAggregatedDrops() != null
-                    && bd.getAggregatedDrops().values().stream()
-                            .anyMatch(d -> d.getTotalQuantity() > 0);
-            int effectiveKillCount = Math.max(bd.getKillCount(),
-                    bd.getKills() != null ? bd.getKills().size() : 0);
-            if (effectiveKillCount <= 0 && !hasDrops) {
-                emptyPlaceholderKeys.add(entry.getKey());
-                continue;
+        synchronized (storageManager) {
+            if (data.getBossKills().isEmpty()) {
+                bossKillStats.clear();
+                if (panel != null) SwingUtilities.invokeLater(() -> panel.refreshDisplay());
+                return;
             }
 
-            BossKillStats stats = new BossKillStats(bd.getNpcName(), bd.getNpcId());
-            stats.setManualSync(manualSync);
-            stats.setPrestige(bd.getPrestige());
+            // Re-canonicalise storage keys.
+            // Handles data written before normalizeBossName() stripped <col=...>
+            // markup or gained the Mokhaiotl branch.
+            migrated = migrateBossKillKeys(data);
 
-            if (bd.getKills() != null && !bd.getKills().isEmpty()) {
-                for (LootStorageData.KillRecord kr : bd.getKills()) {
-                    stats.addKill(kr);
+            // Clean up deleted items from storage - removes any dropped items that
+            // should have been deleted but persisted (e.g. if deleted before being
+            // synced). This ensures deleted items don't reappear when syncing.
+            clearedDeletedItems = cleanupDeletedItemsFromStorage(data);
+
+            bossKillStats.clear();
+
+            List<String> emptyPlaceholderKeys = new ArrayList<>();
+
+            for (Map.Entry<String, LootStorageData.BossKillData> entry : data.getBossKills().entrySet()) {
+                LootStorageData.BossKillData bd = entry.getValue();
+
+                // Skip placeholder entries: 0 kill count and no recorded drops.
+                // These can show up as empty rows on the panel (e.g. a source the
+                // merge saw on the website/RuneLite side with no actual loot).
+                // Note: a non-empty kills list with no actual kill count/drops in
+                // it doesn't count as "real" data, so this checks effective totals
+                // rather than just list emptiness.
+                boolean hasDrops = bd.getAggregatedDrops() != null
+                        && bd.getAggregatedDrops().values().stream()
+                                .anyMatch(d -> d.getTotalQuantity() > 0);
+                int effectiveKillCount = Math.max(bd.getKillCount(),
+                        bd.getKills() != null ? bd.getKills().size() : 0);
+                if (effectiveKillCount <= 0 && !hasDrops) {
+                    emptyPlaceholderKeys.add(entry.getKey());
+                    continue;
                 }
 
-                if (stats.getKillCount() != bd.getKillCount()) {
+                BossKillStats stats = new BossKillStats(bd.getNpcName(), bd.getNpcId());
+                stats.setManualSync(manualSync);
+                stats.setPrestige(bd.getPrestige());
+
+                if (bd.getKills() != null && !bd.getKills().isEmpty()) {
+                    for (LootStorageData.KillRecord kr : bd.getKills()) {
+                        stats.addKill(kr);
+                    }
+
+                    if (stats.getKillCount() != bd.getKillCount()) {
+                        stats.setKillCount(bd.getKillCount());
+                    }
+                } else {
                     stats.setKillCount(bd.getKillCount());
                 }
-            } else {
-                stats.setKillCount(bd.getKillCount());
-            }
 
-            // Sources synced purely via the website/RuneLite-tracker merge
-            // have aggregated drop totals but no per-kill records — without
-            // this, BossKillStats.getAggregatedDrops() (which sums killHistory)
-            // would come back empty and the panel would show "No drops
-            // recorded yet" even though real totals exist.
-            boolean usingPreloadedDrops = hasDrops
-                    && (bd.getKills() == null || bd.getKills().isEmpty());
-            if (hasDrops) {
-                List<BossKillStats.AggregatedDrop> preloaded = new ArrayList<>();
-                long preloadedValue = 0;
-                for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
-                    if (agg.getTotalQuantity() <= 0) continue;
-                    BossKillStats.AggregatedDrop pd = new BossKillStats.AggregatedDrop(
-                            agg.getItemId(), agg.getItemName(),
-                            agg.getTotalQuantity(), agg.getTotalValue(), agg.getDropCount(),
-                            agg.getGePrice(), agg.getHighAlch());
-                    pd.setPet(agg.isPet());
-                    preloaded.add(pd);
-                    preloadedValue += agg.getTotalValue();
+                // Sources synced purely via the website/RuneLite-tracker merge
+                // have aggregated drop totals but no per-kill records — without
+                // this, BossKillStats.getAggregatedDrops() (which sums killHistory)
+                // would come back empty and the panel would show "No drops
+                // recorded yet" even though real totals exist.
+                boolean usingPreloadedDrops = hasDrops
+                        && (bd.getKills() == null || bd.getKills().isEmpty());
+                if (hasDrops) {
+                    List<BossKillStats.AggregatedDrop> preloaded = new ArrayList<>();
+                    long preloadedValue = 0;
+                    for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
+                        if (agg.getTotalQuantity() <= 0) continue;
+                        BossKillStats.AggregatedDrop pd = new BossKillStats.AggregatedDrop(
+                                agg.getItemId(), agg.getItemName(),
+                                agg.getTotalQuantity(), agg.getTotalValue(), agg.getDropCount(),
+                                agg.getGePrice(), agg.getHighAlch());
+                        pd.setPet(agg.isPet());
+                        preloaded.add(pd);
+                        preloadedValue += agg.getTotalValue();
+                    }
+                    stats.setPreloadedDrops(preloaded);
+                    if (usingPreloadedDrops) stats.setTotalLootValue(preloadedValue);
                 }
-                stats.setPreloadedDrops(preloaded);
-                if (usingPreloadedDrops) stats.setTotalLootValue(preloadedValue);
+
+                // Drop objects are shared with bd.getKills(), so the backfill pass
+                // above already mutated the persisted records in place — just
+                // bring the persisted total in line with what was recomputed.
+                bd.setTotalLootValue(stats.getTotalLootValue());
+
+                bossKillStats.put(stats.getNpcName(), stats);
             }
 
-            // Drop objects are shared with bd.getKills(), so the backfill pass
-            // above already mutated the persisted records in place — just
-            // bring the persisted total in line with what was recomputed.
-            bd.setTotalLootValue(stats.getTotalLootValue());
+            // Purge empty placeholder entries (0 kill count, no drops) directly
+            // from persisted storage so they don't keep re-appearing on every
+            // refresh or get re-uploaded on the next sync.
+            if (!emptyPlaceholderKeys.isEmpty()) {
+                for (String key : emptyPlaceholderKeys) data.getBossKills().remove(key);
+                purgedPlaceholders = true;
+            }
 
-            bossKillStats.put(stats.getNpcName(), stats);
-        }
-
-        // Purge empty placeholder entries (0 kill count, no drops) directly
-        // from persisted storage so they don't keep re-appearing on every
-        // refresh or get re-uploaded on the next sync.
-        if (!emptyPlaceholderKeys.isEmpty()) {
-            for (String key : emptyPlaceholderKeys) data.getBossKills().remove(key);
-            purgedPlaceholders = true;
+            statsSnapshot = new ArrayList<>(bossKillStats.values());
         }
 
         // Persist once, outside the loop, if any drop's value was backfilled,
@@ -1206,7 +1229,6 @@ public class LootTrackerManager {
         }
 
         if (panel != null) {
-            List<BossKillStats> statsSnapshot = new ArrayList<>(bossKillStats.values());
             SwingUtilities.invokeLater(() -> panel.reconcileBulkUpdate(statsSnapshot));
         }
     }
@@ -1346,79 +1368,80 @@ public class LootTrackerManager {
     private boolean backfillAllMissingDropValues(LootStorageData data) {
         boolean[] changed = { false };
         clientThread.invoke(() -> {
-            // Snapshots: when called off the client thread this runs a tick later,
-            // after the loader has already renamed / purged boss keys (and new
-            // kills may arrive), so the live collections can change under the scan.
-            for (LootStorageData.BossKillData bd : new ArrayList<>(data.getBossKills().values())) {
-                if (bd == null) continue;
-                for (LootStorageData.KillRecord kr : bd.getKills() != null
-                        ? new ArrayList<>(bd.getKills()) : Collections.<LootStorageData.KillRecord>emptyList()) {
-                    if (kr.getDrops() == null) continue;
+            // Synchronize on storageManager so background refreshes/merges can't
+            // concurrently mutate the boss/kill/drop collections during the scan.
+            synchronized (storageManager) {
+                for (LootStorageData.BossKillData bd : new ArrayList<>(data.getBossKills().values())) {
+                    if (bd == null) continue;
+                    for (LootStorageData.KillRecord kr : bd.getKills() != null
+                            ? new ArrayList<>(bd.getKills()) : Collections.<LootStorageData.KillRecord>emptyList()) {
+                        if (kr.getDrops() == null) continue;
 
-                    // A backfill failure (e.g. an unresolvable legacy item id)
-                    // must never block the rest of the scan.
-                    try {
-                        for (LootStorageData.DropRecord drop : new ArrayList<>(kr.getDrops())) {
-                            if (drop.getItemId() <= 0 || drop.getGePrice() > 0) continue;
+                        // A backfill failure (e.g. an unresolvable legacy item id)
+                        // must never block the rest of the scan.
+                        try {
+                            for (LootStorageData.DropRecord drop : new ArrayList<>(kr.getDrops())) {
+                                if (drop.getItemId() <= 0 || drop.getGePrice() > 0) continue;
 
-                            int gePrice = ItemValueResolver.perItemGeValue(itemManager, drop.getItemId());
+                                int gePrice = ItemValueResolver.perItemGeValue(itemManager, drop.getItemId());
+                                if (gePrice <= 0) continue;
+
+                                drop.setGePrice(gePrice);
+                                if (drop.getHighAlch() <= 0) {
+                                    ItemComposition comp = itemManager.getItemComposition(drop.getItemId());
+                                    if (comp != null) drop.setHighAlch(comp.getHaPrice());
+                                }
+                                if (drop.getItemName() == null || drop.getItemName().isEmpty()) {
+                                    ItemComposition comp = itemManager.getItemComposition(drop.getItemId());
+                                    if (comp != null) drop.setItemName(comp.getName());
+                                }
+                                drop.setTotalValue((long) gePrice * drop.getQuantity());
+                                changed[0] = true;
+
+                                // aggregatedDrops is a separate persisted snapshot
+                                // (per-item rows the panel reads via
+                                // getStorageDropsForBoss), seeded from the first
+                                // drop and not updated by later corrections. Patch
+                                // the matching aggregate entry so it matches the
+                                // corrected drop.
+                                LootStorageData.AggregatedDrop agg =
+                                        bd.getAggregatedDrops() != null
+                                                ? bd.getAggregatedDrops().get(drop.getItemId())
+                                                : null;
+                                if (agg != null) {
+                                    if (agg.getGePrice() <= 0)  agg.setGePrice(drop.getGePrice());
+                                    if (agg.getHighAlch() <= 0) agg.setHighAlch(drop.getHighAlch());
+                                }
+                            }
+                        } catch (Exception ex) {
+                            log.debug("[Loot] Backfill failed for a drop in '{}': {}", bd.getNpcName(), ex.getMessage());
+                        }
+                    }
+
+                    // Merge-only sources (e.g. RuneLite-tracker / website import)
+                    // have aggregated totals but no per-kill records, so the loop
+                    // above never touches them — resolve their price fields here
+                    // directly so they don't sit at 0gp forever.
+                    if (bd.getAggregatedDrops() == null) continue;
+                    for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
+                        if (agg.getItemId() <= 0 || agg.getGePrice() > 0) continue;
+                        try {
+                            int gePrice = ItemValueResolver.perItemGeValue(itemManager, agg.getItemId());
                             if (gePrice <= 0) continue;
 
-                            drop.setGePrice(gePrice);
-                            if (drop.getHighAlch() <= 0) {
-                                ItemComposition comp = itemManager.getItemComposition(drop.getItemId());
-                                if (comp != null) drop.setHighAlch(comp.getHaPrice());
+                            agg.setGePrice(gePrice);
+                            ItemComposition comp = itemManager.getItemComposition(agg.getItemId());
+                            if (comp != null) {
+                                if (agg.getHighAlch() <= 0) agg.setHighAlch(comp.getHaPrice());
+                                if (agg.getItemName() == null || agg.getItemName().isEmpty())
+                                    agg.setItemName(comp.getName());
                             }
-                            if (drop.getItemName() == null || drop.getItemName().isEmpty()) {
-                                ItemComposition comp = itemManager.getItemComposition(drop.getItemId());
-                                if (comp != null) drop.setItemName(comp.getName());
-                            }
-                            drop.setTotalValue((long) gePrice * drop.getQuantity());
+                            agg.setTotalValue((long) gePrice * agg.getTotalQuantity());
                             changed[0] = true;
-
-                            // aggregatedDrops is a separate persisted snapshot
-                            // (per-item rows the panel reads via
-                            // getStorageDropsForBoss), seeded from the first
-                            // drop and not updated by later corrections. Patch
-                            // the matching aggregate entry so it matches the
-                            // corrected drop.
-                            LootStorageData.AggregatedDrop agg =
-                                    bd.getAggregatedDrops() != null
-                                            ? bd.getAggregatedDrops().get(drop.getItemId())
-                                            : null;
-                            if (agg != null) {
-                                if (agg.getGePrice() <= 0)  agg.setGePrice(drop.getGePrice());
-                                if (agg.getHighAlch() <= 0) agg.setHighAlch(drop.getHighAlch());
-                            }
+                        } catch (Exception ex) {
+                            log.debug("[Loot] Backfill failed for aggregated drop in '{}': {}",
+                                    bd.getNpcName(), ex.getMessage());
                         }
-                    } catch (Exception ex) {
-                        log.debug("[Loot] Backfill failed for a drop in '{}': {}", bd.getNpcName(), ex.getMessage());
-                    }
-                }
-
-                // Merge-only sources (e.g. RuneLite-tracker / website import)
-                // have aggregated totals but no per-kill records, so the loop
-                // above never touches them — resolve their price fields here
-                // directly so they don't sit at 0gp forever.
-                if (bd.getAggregatedDrops() == null) continue;
-                for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
-                    if (agg.getItemId() <= 0 || agg.getGePrice() > 0) continue;
-                    try {
-                        int gePrice = ItemValueResolver.perItemGeValue(itemManager, agg.getItemId());
-                        if (gePrice <= 0) continue;
-
-                        agg.setGePrice(gePrice);
-                        ItemComposition comp = itemManager.getItemComposition(agg.getItemId());
-                        if (comp != null) {
-                            if (agg.getHighAlch() <= 0) agg.setHighAlch(comp.getHaPrice());
-                            if (agg.getItemName() == null || agg.getItemName().isEmpty())
-                                agg.setItemName(comp.getName());
-                        }
-                        agg.setTotalValue((long) gePrice * agg.getTotalQuantity());
-                        changed[0] = true;
-                    } catch (Exception ex) {
-                        log.debug("[Loot] Backfill failed for aggregated drop in '{}': {}",
-                                bd.getNpcName(), ex.getMessage());
                     }
                 }
             }
@@ -2213,7 +2236,7 @@ public class LootTrackerManager {
 
     /** A run the game reported as finished, with its time when it gave one. */
     void addCompletion(CompletionTracker.Completion c) {
-        if (state.getVerifiedUsername() == null) return;   // no account to keep it for
+        if (storageManager.account() == null) return;   // no character to keep it for
         c.gameMode = state.getCurrentGameMode();
         c.world = client.getWorld();
         String boss = normalizeBossName(c.source);

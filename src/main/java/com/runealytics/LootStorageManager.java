@@ -22,6 +22,8 @@ public class LootStorageManager {
     private final Gson gson;
     private final RuneAlyticsState state;
     private LootStorageData currentData;
+    /** The character {@link #currentData} belongs to; saves always go to that character's file. */
+    private String loadedFor;
 
     /**
      * Plugin data directory ({@code ~/.runelite/plugin-data/runealytics}),
@@ -134,13 +136,27 @@ public class LootStorageManager {
         }
     }
 
+    /** Whose loot is kept: the character playing, linked to the website or not. */
+    String account() {
+        String name = state.getPlayerName();
+        if (name == null) name = state.getVerifiedUsername();
+        return name == null || name.isEmpty() ? null : name;
+    }
+
+    /** Whether the loot in memory (or the loot that would be loaded now) is {@code username}'s. */
+    synchronized boolean isFor(String username) {
+        String name = CurrentPlayerIdentityService.normalizeUsername(loadedFor != null ? loadedFor : account());
+        return name != null && name.equals(CurrentPlayerIdentityService.normalizeUsername(username));
+    }
+
     /**
-     * Load loot data for current username
+     * Load loot data for the current character
      */
     public synchronized LootStorageData loadData() {
-        String username = state.getVerifiedUsername();
-        if (username == null || username.isEmpty()) {
-            log.debug("No verified username, cannot load loot data");
+        String username = account();
+        loadedFor = username;
+        if (username == null) {
+            log.debug("No character known yet, cannot load loot data");
             currentData = new LootStorageData();
             return currentData;
         }
@@ -205,9 +221,9 @@ public class LootStorageManager {
                     return;
                 }
 
-                username = state.getVerifiedUsername();
-                if (username == null || username.isEmpty()) {
-                    log.debug("No verified username, cannot save loot data");
+                username = loadedFor;
+                if (username == null) {
+                    log.debug("No character known yet, cannot save loot data");
                     return;
                 }
 
@@ -810,9 +826,7 @@ public class LootStorageManager {
 
     /**
      * Persists the current account's data to disk immediately (cancelling any
-     * pending debounced save). Call on logout, while
-     * {@link RuneAlyticsState#getVerifiedUsername()} still refers to the account
-     * whose data is in memory, so nothing is lost before {@link #dropCache()}.
+     * pending debounced save). Call before {@link #dropCache()} so nothing is lost.
      */
     public void flushNow() {
         synchronized (this) {
@@ -834,6 +848,7 @@ public class LootStorageManager {
      */
     public synchronized void dropCache() {
         currentData = null;
+        loadedFor = null;
         loadedFromLegacy = false;
     }
 
@@ -858,9 +873,10 @@ public class LootStorageManager {
      */
     public void clearData() {
         synchronized (this) {
-            String username = state.getVerifiedUsername();
-            if (username == null || username.isEmpty()) return;
+            String username = account();
+            if (username == null) return;
 
+            loadedFor = username;
             currentData = new LootStorageData();
             currentData.setUsername(username);
         }

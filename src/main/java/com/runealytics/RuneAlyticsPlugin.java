@@ -50,8 +50,8 @@ import static com.runealytics.RuneAlyticsPanel.*;
 @PluginDescriptor(
         name = "RuneAlytics",
         internalName = "runealytics",
-        description = "Advanced loot tracking and analytics",
-        tags = {"loot", "tracking", "analytics"}
+        description = "Track loot, XP, bank wealth and achievements in-game, and keep your history on RuneAlytics.com",
+        tags = {"loot", "drops", "xp", "bank", "wealth", "boss", "clan", "tracker", "stats", "analytics"}
 )
 public class RuneAlyticsPlugin extends Plugin {
     // ── Timing ────────────────────────────────────────────────────────────────
@@ -158,7 +158,9 @@ public class RuneAlyticsPlugin extends Plugin {
     @Inject         LootTrackerManager       lootManager;
     @Inject private LootStorageManager       lootStorageManager;
     @Inject private RuneAlyticsState         state;
+    /** Shared by all plugins: never wait for the website on it, use {@link #webWorker}. */
     @Inject private ScheduledExecutorService executorService;
+    @Inject private WebWorker                webWorker;
     @Inject private PluginManager pluginManager;
     @Inject private XpTrackerManager         xpTrackerManager;
     @Inject private RuneAlyticsXpSessionManager xpSessionManager;
@@ -210,6 +212,11 @@ public class RuneAlyticsPlugin extends Plugin {
     private static final long LOGIN_AUTO_SYNC_DELAY_MS   = 6_000;
     /** Repeating heartbeat task; non-null only while the player is logged in. */
     private ScheduledFuture<?> heartbeatTask;
+    /** Session generation for which {@link #onCharacterKnown} already ran. */
+    private long characterKnownGeneration = -1;
+    /** Session generation for which the delayed login loot reconcile was scheduled. */
+    private final java.util.concurrent.atomic.AtomicLong loginAutoSyncGeneration =
+            new java.util.concurrent.atomic.AtomicLong(-1);
 
     // ── Bank sync debounce ─────────────────────────────────────────────────────
     /**
@@ -389,6 +396,10 @@ public class RuneAlyticsPlugin extends Plugin {
             log.debug("Unable to resolve RuneAlytics data directory; loot history will not be saved", e);
         }
 
+        state.setRefusalListener(reason -> privacyWarnings.sendChat("RuneAlytics isn't saving your uploads: " + reason
+                + " You can verify this character in the RuneAlytics panel."));
+        xpTrackerManager.start();
+
         // Create dedicated executor for loot sync operations (separate from RuneLite's pool)
         syncExecutor = SyncExecutorFactory.createSyncExecutor();
 
@@ -447,6 +458,7 @@ public class RuneAlyticsPlugin extends Plugin {
                 // Give the panels a reference to this plugin for their buttons.
                 lootPanel.setPlugin(this);
                 xpPanel.setPlugin(this);
+                settingsPanel.setOnAccountLinked(this::onManualAccountLinked);
                 // Sync starts in a neutral "checking…" state until feature flags
                 // confirm whether it is active — never assert it's turned off
                 // before we actually know (it defaults ON for verified players).
@@ -505,10 +517,11 @@ public class RuneAlyticsPlugin extends Plugin {
         try { if (syncExecutorMonitor != null) syncExecutorMonitor.stop(); } catch (Exception e) { log.debug("Sync executor health monitor stop failed: {}", e.getMessage()); }
         try { if (sharedExecutorMonitor != null) sharedExecutorMonitor.stop(); } catch (Exception e) { log.debug("Shared executor health monitor stop failed: {}", e.getMessage()); }
 
-        // Clear all caches on shutdown.
+        state.setRefusalListener(null);
 
-        // Flush accumulated XP before the executor shuts down.
+        // Flush accumulated XP before the executor shuts down, then cancel any pending retries.
         try { xpTrackerManager.flushImmediate(); } catch (Exception e) { log.debug("XP flush on shutdown failed: {}", e.getMessage()); }
+        try { xpTrackerManager.shutdown();       } catch (Exception e) { log.debug("XP tracker shutdown failed: {}", e.getMessage()); }
         // Flush the current XP session snapshot (final XP/hr) and pause its clock.
         try { flushXpSessionOnLogout(); } catch (Exception e) { log.debug("XP session flush on shutdown failed: {}", e.getMessage()); }
         try { xpSessionManager.setLoggedIn(false); } catch (Exception e) { log.debug("XP session pause on shutdown failed: {}", e.getMessage()); }
@@ -1238,6 +1251,8 @@ public class RuneAlyticsPlugin extends Plugin {
             // double-upload. Upload-only; runs async so logout isn't delayed.
             performLogoutSyncFlush();
 
+            // Send this character's last XP while its login is still the current one.
+            xpTrackerManager.flushImmediate();
             // Best-effort flush of the current account's XP session snapshot.
             flushXpSessionOnLogout();
 
@@ -1289,14 +1304,13 @@ public class RuneAlyticsPlugin extends Plugin {
             // Idempotent; the heartbeat waits until the account is verified.
             startHeartbeat();
 
-            // Resolve the player's RSN, falling back to the stored verified
-            // username (getLocalPlayer() can briefly be null during early LOGGED_IN).
+            // Resolve the player's RSN from the live local player only. Falling back
+            // to state.getVerifiedUsername() here would use the previous character's
+            // name during early LOGGED_IN on an account switch; onPlayerSpawned handles
+            // initialization once the local player spawns.
             String username = client.getLocalPlayer() != null
                     ? client.getLocalPlayer().getName()
                     : null;
-            if ((username == null || username.isEmpty()) && state.getVerifiedUsername() != null) {
-                username = state.getVerifiedUsername();
-            }
 
             // Refresh sidebar panels that show login-state-dependent controls.
             SwingUtilities.invokeLater(() -> {
@@ -1306,32 +1320,19 @@ public class RuneAlyticsPlugin extends Plugin {
 
             if (username == null || username.isEmpty()) return;
 
-            final String rsn = username.toLowerCase();
+            final String rsn = username.trim().toLowerCase();
+            // The plugin was switched on while already in the game.
+            if (client.getLocalPlayer() != null && !rsn.equals(state.getPlayerName())) onCharacterKnown();
 
             if (!state.isVerified()) {
                 SwingUtilities.invokeLater(() -> mainPanel.showVerificationOnly());
                 return;
             }
 
-            executorService.submit(() -> {
+            webWorker.submit(() -> {
                 Map<String, Boolean> flags = apiClient.fetchFeatureFlags(rsn);
-                boolean lootSync = flags.getOrDefault(FEATURE_LOOT, false);
-                boolean xpTracker = flags.getOrDefault(FEATURE_XP_TRACKER, false);
-                state.setXpSessionSyncEnabled(flags.getOrDefault(FEATURE_XP_SESSION, false));
-                applyAchievementFlag(flags);
-                if (lootTrackerPanel != null) lootTrackerPanel.setSyncEnabled(lootSync);
-                SwingUtilities.invokeLater(() ->
-                        mainPanel.showMainFeatures(true, xpTracker));
-
-                // Auto-reconcile loot on login. Delayed so the login itself
-                // isn't slowed and the client has settled (local player + item
-                // cache ready); runs on the background executor.
-                if (lootSync && config.syncLootToServer()) {
-                    executorService.schedule(
-                            () -> performLootSync(false),
-                            LOGIN_AUTO_SYNC_DELAY_MS,
-                            java.util.concurrent.TimeUnit.MILLISECONDS);
-                }
+                applyFlags(rsn, flags);
+                scheduleLoginLootSyncIfEligible(rsn, flags);
             });
         }
     }
@@ -1363,7 +1364,24 @@ public class RuneAlyticsPlugin extends Plugin {
 
     @Subscribe
     public void onPlayerSpawned(PlayerSpawned event) {
-        if (event.getPlayer() != client.getLocalPlayer()) return;
+        if (event.getPlayer() == client.getLocalPlayer()) onCharacterKnown();
+    }
+
+    /** The character playing is known (client thread). Its trackers start here, linked to the website or not. */
+    private void onCharacterKnown() {
+        Player local = client.getLocalPlayer();
+        String name = local != null ? local.getName() : null;
+        String rsn = (name != null) ? name.trim().toLowerCase() : "";
+        if (rsn.isEmpty()) {
+            return;
+        }
+        long gen = state.getSessionGeneration();
+        if (rsn.equals(state.getPlayerName()) && characterKnownGeneration == gen) {
+            return;
+        }
+        characterKnownGeneration = gen;
+        // Also ends the previous character's link, before anything of this one can be sent with it.
+        state.playing(rsn);
 
         // Cache the account name now (client thread) so a logout flush can scope
         // the sync after the local player is gone.
@@ -1372,10 +1390,10 @@ public class RuneAlyticsPlugin extends Plugin {
         // Always check per-account token and refresh the verification UI on login
         checkVerificationStatus();
 
-        executorService.schedule(() -> {
-            // Load local loot data regardless of verification — tracking always works locally.
-            lootManager.loadFromStorage();
-        }, 2, TimeUnit.SECONDS);
+        // Tracking always works locally. state.playing() above (and resetForLogout()
+        // on LOGIN_SCREEN) already isolated this character on the client thread; load
+        // its saved file off-thread so login isn't blocked on disk I/O.
+        executorService.execute(lootManager::loadFromStorage);
 
         executorService.schedule(
                 () -> SwingUtilities.invokeLater(mainPanel::restoreLastTab),
@@ -1452,11 +1470,6 @@ public class RuneAlyticsPlugin extends Plugin {
      * + upload {@value #BANK_SYNC_DEBOUNCE_MS} ms after the last change. The
      * snapshot is built on the client thread (ItemManager reads are
      * client-thread-only) and only the HTTP call is handed to the executor.
-     *
-     * <p><strong>Phase 4 Architecture:</strong> Bank sync intentionally uses the
-     * shared {@code executorService} (not the dedicated {@code syncExecutor}) to keep
-     * bank sync independent and ensure it doesn't interfere with loot sync operations.
-     * Both executors are monitored for starvation via {@link ExecutorHealthMonitor}.</p>
      */
     private void scheduleBankSync() {
         if (!bankSyncScheduled.compareAndSet(false, true)) return;
@@ -1479,7 +1492,7 @@ public class RuneAlyticsPlugin extends Plugin {
                     bank,
                     client.getItemContainer(InventoryID.INVENTORY),
                     client.getItemContainer(InventoryID.EQUIPMENT));
-            executorService.execute(() -> bankDataManager.syncBankData(token, username, snapshot));
+            webWorker.execute(() -> bankDataManager.syncBankData(token, username, snapshot));
         }), BANK_SYNC_DEBOUNCE_MS, TimeUnit.MILLISECONDS);
     }
 
@@ -1533,7 +1546,7 @@ public class RuneAlyticsPlugin extends Plugin {
         }
 
         clientThread.invokeLater(() -> {
-            if (client.getGameState() != GameState.LOGGED_IN) return;
+            if (client.getGameState() != GameState.LOGGED_IN || !currentPlayerIdentity.canSync()) return;
 
             // Saved Online Status, or Private during a "Hide for this trip" Wilderness override.
             final PrivacySetting visibility    = privacyWarnings.effectiveVisibility();
@@ -1562,7 +1575,7 @@ public class RuneAlyticsPlugin extends Plugin {
             final JsonObject clanRoster = config.shareClanRoster()
                     ? clanRosterSync.next(client.getClanSettings(), state.getVerifiedUsername(), System.currentTimeMillis()) : null;
 
-            executorService.execute(() -> {
+            webWorker.execute(() -> {
                 Map<String, String> newsChanges = followedNews.changes();
                 // Send the standard heartbeat.
                 apiClient.sendHeartbeat(location, friends, ignores, visibility,
@@ -1625,37 +1638,24 @@ public class RuneAlyticsPlugin extends Plugin {
             xpSessionManager.recordXp(skill, current);
         }
 
-        // ── Website XP batch sync (unchanged; requires a verified account) ────
-        if (!config.enableXpTracking() || !state.isLoggedIn() || !state.isVerified()) return;
-
-        Integer prev = previousXp.get(skill);
-
-        // First observation for this skill — record a baseline and wait for a real gain
-        if (prev == null) {
-            previousXp.put(skill, current);
-            return;
-        }
+        // First observation for this skill is the baseline. Recorded before anything else
+        // is checked, so the first gain after login counts even if linking takes a moment.
+        Integer prev = previousXp.put(skill, current);
+        if (prev == null || !state.isLoggedIn()) return;
 
         int gained = current - prev;
-        previousXp.put(skill, current);
+        if (gained <= 0) return;
 
-        if (gained <= 0 || gained < config.minXpGain()) return;
-
-        // Snapshot game mode at XP-gain time (player may have world-hopped)
-        updateCurrentGameMode();
-
-        // Snapshot the player's location at XP-gain time (client thread) so the
-        // batched /xp/batch POST can report where the XP was earned.
-        // captureRespectingPrivacy keeps a private player's real coordinates out
-        // of state.currentLocation.
-        state.setCurrentLocation(
-                captureLocation());
-
-        // ── Delegate XP batching to XpTrackerManager ──────────────────────────
-        // The manager opens a 30-second window on the first call and accumulates
-        // all subsequent gains within that window.  At T+30s it drains the buffer
-        // and fires a single POST to /api/xp/batch.
-        xpTrackerManager.onXpGained(skill, gained);
+        // ── Website XP batch sync ─────────────────────────────────────────────
+        // One POST per 30-second window. When it closes, XP of a character that
+        // isn't linked is dropped: it is in the XP tab, not on the website.
+        if (config.enableXpTracking() && gained >= config.minXpGain()) {
+            // Snapshot game mode at XP-gain time (player may have world-hopped)
+            updateCurrentGameMode();
+            // Where the XP was earned; keeps a private player's real coordinates out.
+            state.setCurrentLocation(captureLocation());
+            xpTrackerManager.onXpGained(skill, gained);
+        }
 
         // ── Skilling loot snapshot ────────────────────────────────────────────
         // Skipped while the lamp/book suppression window is active.
@@ -1753,9 +1753,12 @@ public class RuneAlyticsPlugin extends Plugin {
         try {
             RuneAlyticsXpSyncPayload payload =
                     xpSessionManager.buildPayload(username, profileId, gameMode, accountType, ended);
-            apiClient.syncXpSession(payload);
             if (userInitiated && xpTrackerPanel != null)
-                xpTrackerPanel.showSyncMessage("Synced", true);
+                xpTrackerPanel.showSyncMessage("Syncing…", true);
+            apiClient.syncXpSession(payload, ok -> {
+                if (userInitiated && xpTrackerPanel != null)
+                    xpTrackerPanel.showSyncMessage(ok ? "Synced" : "Sync failed", ok);
+            });
         } catch (Exception e) {
             log.debug("[XP Session] sync failed: {}", e.getMessage());
             if (userInitiated && xpTrackerPanel != null)
@@ -1794,7 +1797,7 @@ public class RuneAlyticsPlugin extends Plugin {
         try {
             // ended = true: this is the final post of the session.
             apiClient.syncXpSession(
-                    xpSessionManager.buildPayload(username, profileId, gameMode, accountType, true));
+                    xpSessionManager.buildPayload(username, profileId, gameMode, accountType, true), ok -> { });
         } catch (Exception e) {
             log.debug("[XP Session] logout flush failed: {}", e.getMessage());
         }
@@ -1845,6 +1848,7 @@ public class RuneAlyticsPlugin extends Plugin {
      * account. Always runs off the client thread.</p>
      */
     public void performLootSync(boolean userInitiated) {
+        if (!state.isVerified()) return;
         if (!currentPlayerIdentity.canSync()) {
             if (userInitiated && lootTrackerPanel != null) {
                 String msg = currentPlayerIdentity.getMismatchMessage();
@@ -1895,6 +1899,7 @@ public class RuneAlyticsPlugin extends Plugin {
      * session is still valid. Upload-only (no pull) to keep logout snappy.</p>
      */
     private void performLogoutSyncFlush() {
+        if (!state.isVerified()) return;
         final String accountKey = currentPlayerIdentity.getLastKnownAccountKey();
         if (accountKey == null) return;
         if (!currentPlayerIdentity.isLinkedAccount(accountKey)) return;
@@ -2017,9 +2022,20 @@ public class RuneAlyticsPlugin extends Plugin {
         String rsn = state.getVerifiedUsername();
         if (rsn == null || rsn.isEmpty()) return;
 
-        Map<String, Boolean> flags = apiClient.fetchFeatureFlags(rsn);
-        boolean lootSync    = flags.getOrDefault(FEATURE_LOOT,    false);
-        boolean xpTracker   = flags.getOrDefault(FEATURE_XP_TRACKER, false);
+        webWorker.execute(() -> applyFlags(rsn, apiClient.fetchFeatureFlags(rsn)));
+    }
+
+    /**
+     * Applies what the website has switched on for {@code rsn}. No answer ({@code null})
+     * keeps the last known flags, and an answer for a character that has since
+     * logged out is ignored.
+     */
+    private void applyFlags(String rsn, Map<String, Boolean> flags) {
+        if (flags == null || !rsn.equals(state.getVerifiedUsername())) return;
+        boolean lootSync  = flags.getOrDefault(FEATURE_LOOT, false);
+        // Everything off is the answer for a character the website has no link for;
+        // the XP tracker works without one.
+        boolean xpTracker = flags.getOrDefault(FEATURE_XP_TRACKER, false) || !flags.containsValue(true);
         state.setXpSessionSyncEnabled(flags.getOrDefault(FEATURE_XP_SESSION, false));
         applyAchievementFlag(flags);
 
@@ -2031,9 +2047,8 @@ public class RuneAlyticsPlugin extends Plugin {
         // Re-apply tab visibility whenever the XP Tracker flag changes
         // (disabling the active tab moves the user to a working one).
         if (lastXpTrackerFlag == null || lastXpTrackerFlag != xpTracker) {
-            lastXpTrackerFlag    = xpTracker;
-            final boolean xp = xpTracker;
-            SwingUtilities.invokeLater(() -> mainPanel.showMainFeatures(true, xp));
+            lastXpTrackerFlag = xpTracker;
+            SwingUtilities.invokeLater(() -> mainPanel.showMainFeatures(true, xpTracker));
         }
     }
 
@@ -2202,7 +2217,7 @@ public class RuneAlyticsPlugin extends Plugin {
         }
 
         // Local token exists — confirm it is still valid on the server before trusting it
-        executorService.execute(() -> {
+        webWorker.execute(() -> {
             boolean serverConfirmed = false;
             try {
                 serverConfirmed = apiClient.verifyToken(token, rsn);
@@ -2236,16 +2251,18 @@ public class RuneAlyticsPlugin extends Plugin {
     private void applyVerificationState(boolean verified, String rsn, String token,
                                         RuneAlyticsVerificationPanel vp) {
         if (verified) {
-            state.setVerified(true);
-            state.setVerifiedUsername(rsn);
-            state.setVerificationCode(token);
+            if (!state.link(rsn, token)) return;   // another character logged in meanwhile
             // Mirror into the config field so it always reflects the active account
             config.authToken(token);
         } else {
-            state.setVerified(false);
-            state.setVerifiedUsername(null);
-            state.setVerificationCode(null);
+            if (!rsn.equals(state.getPlayerName())) return;
+            state.unlink();
             config.authToken("");
+            lastLootSyncFlag  = null;
+            lastXpTrackerFlag = null;
+            // Both trackers work without a link.
+            if (lootTrackerPanel != null) lootTrackerPanel.setSyncNotLinked();
+            SwingUtilities.invokeLater(mainPanel::showVerificationOnly);
         }
 
         // Re-bind (or unbind) progress uploads for the logged-in account. Runs on
@@ -2264,29 +2281,44 @@ public class RuneAlyticsPlugin extends Plugin {
             // Push current privacy preferences so the site mirrors the in-client setting.
             syncPrivacySettings();
 
-            executorService.submit(() -> {
-                // Now that the verified account is known, (re)load that account's
-                // own loot. No-op if the post-spawn load already loaded it; forces
-                // a reload if it had loaded a stale/previous account.
-                lootManager.loadFromStorage();
-
+            webWorker.submit(() -> {
                 Map<String, Boolean> flags = apiClient.fetchFeatureFlags(rsn);
-                boolean lootSync = flags.getOrDefault(FEATURE_LOOT, false);
-                boolean xpTracker = flags.getOrDefault(FEATURE_XP_TRACKER, false);
-                state.setXpSessionSyncEnabled(flags.getOrDefault(FEATURE_XP_SESSION, false));
-                applyAchievementFlag(flags);
-
-                // LOGGED_IN fired before verification completed, so its
-                // setSyncEnabled() call was skipped. Apply the loot flag here so
-                // the Sync button reflects reality immediately instead of staying
-                // in its "checking…" state until the next 60s feature poll.
-                lastLootSyncFlag = lootSync;
-                if (lootTrackerPanel != null) lootTrackerPanel.setSyncEnabled(lootSync);
-
-                SwingUtilities.invokeLater(() -> {
-                    mainPanel.showMainFeatures(lootSync, xpTracker);
-                });
+                applyFlags(rsn, flags);
+                scheduleLoginLootSyncIfEligible(rsn, flags);
             });
+        }
+    }
+
+    /**
+     * Schedules the delayed post-login loot reconcile at most once per login session.
+     * Both {@code onGameStateChanged(LOGGED_IN)} and {@code applyVerificationState}
+     * can reach this after fetching feature flags, so the session generation guard
+     * prevents double-scheduling.
+     */
+    private void scheduleLoginLootSyncIfEligible(String rsn, Map<String, Boolean> flags) {
+        if (flags == null || !rsn.equals(state.getVerifiedUsername())
+                || !flags.getOrDefault(FEATURE_LOOT, false)
+                || !config.syncLootToServer()) {
+            return;
+        }
+        long gen = state.getSessionGeneration();
+        if (loginAutoSyncGeneration.getAndSet(gen) == gen) {
+            return;
+        }
+        executorService.schedule(
+                () -> performLootSync(false),
+                LOGIN_AUTO_SYNC_DELAY_MS,
+                TimeUnit.MILLISECONDS);
+    }
+
+    /** Called when the player manually links this character in the Settings tab. */
+    void onManualAccountLinked() {
+        if (!state.isVerified()) return;
+        clientThread.invokeLater(progressTracker::onVerificationChanged);
+        syncPrivacySettings();
+        pollFeatureFlags();
+        if (config.syncLootToServer()) {
+            lootManager.uploadUnsyncedKills();
         }
     }
 

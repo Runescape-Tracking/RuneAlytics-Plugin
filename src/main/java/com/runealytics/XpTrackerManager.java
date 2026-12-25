@@ -1,9 +1,13 @@
 package com.runealytics;
 
+import com.runealytics.RunealyticsApiClient.XpBatch;
+import com.runealytics.RunealyticsApiClient.XpBatchResult;
 import net.runelite.api.Skill;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,9 +26,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>All subsequent gains within that window are accumulated in {@link #xpBuffer}
  *       using a simple merge (skill → total gained).</li>
  *   <li>At T+30 s {@link #flushBatch()} drains the buffer atomically and calls
- *       {@link RunealyticsApiClient#syncXpBatch}.</li>
+ *       {@link RunealyticsApiClient#sendXpBatch}.</li>
  *   <li>The window flag is reset so the <em>next</em> XP gain opens a fresh window.</li>
  * </ol>
+ *
+ * <h2>When the website doesn't answer</h2>
+ * The batch is held and sent again with the same id, so it counts once even if
+ * the first try did arrive. That needs a website that knows batch ids: until one
+ * has confirmed that, held batches wait, and an older website never gets repeats.
  *
  * <h2>Thread-safety</h2>
  * {@code ConcurrentHashMap.merge} is atomic per-key, so {@link #xpBuffer} is safe
@@ -42,7 +51,6 @@ public class XpTrackerManager {
 
     // ── Dependencies ──────────────────────────────────────────────────────────
 
-    /** @see RunealyticsApiClient#syncXpBatch */
     private final RunealyticsApiClient apiClient;
     /** Shared executor injected by RuneLite — never create a new one here */
     private final ScheduledExecutorService executor;
@@ -72,6 +80,21 @@ public class XpTrackerManager {
      * Kept so {@link #flushImmediate()} can cancel it on shutdown.
      */
     private volatile ScheduledFuture<?> flushTask;
+
+    // ── Unanswered batches ────────────────────────────────────────────────────
+
+    /** An hour of non-stop training; the oldest go first past this. */
+    static final int MAX_HELD = 120;
+    private static final long MAX_HELD_MS = TimeUnit.DAYS.toMillis(1);
+    private static final int RETRY_SECONDS = 60;
+
+    /** Batches without an answer, oldest first. Also guards the fields below. */
+    private final Deque<XpBatch> held = new ArrayDeque<>();
+    /** The website has shown that it recognises a repeated batch. */
+    private boolean repeatsAreSafe;
+    private boolean retryScheduled;
+    private ScheduledFuture<?> retryTask;
+    private boolean stopped;
 
     // ── Constructor ───────────────────────────────────────────────────────────
 
@@ -117,7 +140,7 @@ public class XpTrackerManager {
      *
      * <p>Unlike {@link #flushBatch()}, this does NOT drain {@link #xpBuffer} or
      * touch {@link #windowOpen} — the authoritative 30-second flush to
-     * {@code /xp/batch} (via {@link RunealyticsApiClient#syncXpBatch}) is
+     * {@code /xp/batch} is
      * completely unaffected by this method existing or being called. The
      * heartbeat is a read-only passenger on this data, not a second writer.</p>
      *
@@ -149,6 +172,35 @@ public class XpTrackerManager {
 
         if (!xpBuffer.isEmpty()) {
             flushBatch();
+        }
+    }
+
+    /** Re-arms retry scheduling when the plugin is enabled again. */
+    public void start() {
+        synchronized (held) {
+            stopped = false;
+        }
+    }
+
+    /**
+     * Stops background retry scheduling and discards held batches on plugin
+     * shutdown so nothing fires on RuneLite's shared executor after disable.
+     */
+    public void shutdown() {
+        ScheduledFuture<?> task = flushTask;
+        if (task != null && !task.isDone()) {
+            task.cancel(false);
+            flushTask = null;
+        }
+        windowOpen.set(false);
+        synchronized (held) {
+            stopped = true;
+            if (retryTask != null) {
+                retryTask.cancel(false);
+                retryTask = null;
+            }
+            retryScheduled = false;
+            held.clear();
         }
     }
 
@@ -185,6 +237,51 @@ public class XpTrackerManager {
 
         if (toSend.isEmpty()) return;
 
-        apiClient.syncXpBatch(toSend);
+        send(apiClient.xpBatch(toSend));
+    }
+
+    private void send(XpBatch batch) {
+        if (batch != null) apiClient.sendXpBatch(batch, result -> onAnswer(batch, result));
+    }
+
+    private void onAnswer(XpBatch batch, XpBatchResult result) {
+        XpBatch next = null;
+        synchronized (held) {
+            if (stopped) return;
+            if (result == XpBatchResult.COUNTED_ONCE) repeatsAreSafe = true;
+            if (result == XpBatchResult.COUNTED) {
+                repeatsAreSafe = false;
+                held.clear();
+            }
+            if (result == XpBatchResult.NO_ANSWER) {
+                held.addLast(batch);
+                if (held.size() > MAX_HELD) held.pollFirst();
+                if (repeatsAreSafe && !retryScheduled) {
+                    retryScheduled = true;
+                    retryTask = executor.schedule(this::retry, RETRY_SECONDS, TimeUnit.SECONDS);
+                }
+            } else {
+                next = nextHeld();
+            }
+        }
+        send(next);
+    }
+
+    private void retry() {
+        XpBatch next;
+        synchronized (held) {
+            retryScheduled = false;
+            retryTask = null;
+            if (stopped) return;
+            next = nextHeld();
+        }
+        send(next);
+    }
+
+    /** Takes the oldest batch that may be sent again, or {@code null}. Caller holds {@link #held}. */
+    private XpBatch nextHeld() {
+        if (!repeatsAreSafe) return null;
+        held.removeIf(b -> System.currentTimeMillis() - b.madeAt > MAX_HELD_MS);
+        return held.pollFirst();
     }
 }

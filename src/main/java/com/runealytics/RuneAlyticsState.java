@@ -1,5 +1,6 @@
 package com.runealytics;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -7,6 +8,7 @@ import javax.inject.Singleton;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 @Singleton
 @Getter
@@ -19,6 +21,8 @@ public class RuneAlyticsState {
     private volatile boolean verified;
     private volatile String verifiedUsername;
     private volatile String verificationCode;
+    /** The character playing now, or last played: trimmed and lowercase. Set whether or not it is linked. */
+    private volatile String playerName;
     private int prestige;
 
     // Additional state for loot tracking
@@ -78,6 +82,25 @@ public class RuneAlyticsState {
      */
     private volatile List<MapPlayer> visibleMapPlayers = Collections.emptyList();
 
+    /** Shows the player why the website refused an upload. */
+    private volatile Consumer<String> refusalListener;
+    @Getter(AccessLevel.NONE) @Setter(AccessLevel.NONE)
+    private long refusalShownFor = -1;
+
+    /** Reports an upload answered with 401 or 403, once per login. */
+    void uploadRefused(int code, String body) {
+        Consumer<String> listener = refusalListener;
+        if ((code != 401 && code != 403) || listener == null) return;
+        String reason = RuneAlyticsJson.extractMessage(body);
+        // Without a message it isn't the website's own answer (e.g. a firewall page).
+        if (reason == null || reason.isEmpty()) return;
+        synchronized (this) {
+            if (!loggedIn || refusalShownFor == sessionGeneration) return;
+            refusalShownFor = sessionGeneration;
+        }
+        listener.accept(reason);
+    }
+
     /**
      * Stores an unmodifiable snapshot so the client-thread overlay can iterate
      * {@link #visibleMapPlayers} without risk of the writing thread mutating the
@@ -90,11 +113,44 @@ public class RuneAlyticsState {
                 : Collections.unmodifiableList(new ArrayList<>(players));
     }
 
-    public void reset() {
+    /**
+     * Marks {@code rsn} as linked with {@code token}.
+     *
+     * @return {@code false}, changing nothing, when another character has logged in meanwhile
+     *         or the plugin has been reset
+     */
+    public synchronized boolean link(String rsn, String token) {
+        if (playerName == null || !playerName.equals(rsn)) return false;
+        verifiedUsername = rsn;
+        verificationCode = token;
+        verified = true;
+        return true;
+    }
+
+    /** Forgets the linked character, so nothing more is sent for it. */
+    public synchronized void unlink() {
+        verified = false;
+        verifiedUsername = null;
+        verificationCode = null;
+    }
+
+    /** Notes who is playing; a link of another character ends at once. */
+    public synchronized void playing(String rsn) {
+        playerName = rsn;
+        if (verifiedUsername != null && !verifiedUsername.equals(rsn)) {
+            unlink();
+            // What the website allows is per character: ask again for this one.
+            xpSessionSyncEnabled = false;
+            achievementSyncEnabled = false;
+        }
+    }
+
+    public synchronized void reset() {
         loggedIn = false;
         verified = false;
         verifiedUsername = null;
         verificationCode = null;
+        playerName = null;
         syncInProgress = false;
         lastSyncTime = 0;
         xpSessionSyncEnabled = false;

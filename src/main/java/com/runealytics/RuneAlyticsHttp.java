@@ -7,4 +7,9 @@ public final class RuneAlyticsHttp {
 
     private RuneAlyticsHttp() {
     }
+
+    /** The website is busy, updating or asks to wait: says nothing about whether a login is right. */
+    static boolean isTemporary(int code) {
+        return code == 408 || code == 429 || code >= 500;
+    }
 }

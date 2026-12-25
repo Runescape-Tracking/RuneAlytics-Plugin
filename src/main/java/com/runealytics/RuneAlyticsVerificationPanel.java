@@ -15,7 +15,6 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import javax.swing.*;
 import java.io.IOException;
-import java.util.concurrent.ScheduledExecutorService;
 
 @Singleton
 public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
@@ -26,7 +25,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
     private final Client                   client;
     private final RuneAlyticsState         runeAlyticsState;
     private final RunealyticsConfig        config;
-    private final ScheduledExecutorService executorService;
+    private final WebWorker                webWorker;
     private final ConfigManager            configManager;
     private static final Logger log = LoggerFactory.getLogger(RuneAlyticsVerificationPanel.class);
     private final JTextField codeField       = RuneAlyticsUi.inputField();
@@ -44,13 +43,13 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
             Client                   client,
             RuneAlyticsState         runeAlyticsState,
             RunealyticsConfig        config,
-            ScheduledExecutorService executorService,
+            WebWorker                webWorker,
             ConfigManager            configManager) {
         this.httpClient       = httpClient;
         this.client           = client;
         this.runeAlyticsState = runeAlyticsState;
         this.config           = config;
-        this.executorService  = executorService;
+        this.webWorker        = webWorker;
         this.configManager    = configManager;
 
         buildUi();
@@ -191,8 +190,9 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
         final String rsn = client.getLocalPlayer().getName() != null
                 ? client.getLocalPlayer().getName().trim().toLowerCase() : "";
 
-        executorService.submit(() -> {
+        webWorker.submit(() -> {
             boolean success      = false;
+            boolean rejected     = false;
             String  serverMessage = null;
             String  rawResponse   = null;
             String  errorMessage  = null;
@@ -220,6 +220,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
 
                     // Only HTTP status matters — 2xx = success
                     success = response.isSuccessful();
+                    rejected = !success && !RuneAlyticsHttp.isTemporary(code2);
                     if (!success)
                         errorMessage = (serverMessage != null && !serverMessage.isEmpty())
                                 ? serverMessage : "HTTP " + code2;
@@ -230,26 +231,23 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
             }
 
             final boolean finalSuccess       = success;
+            final boolean finalRejected      = rejected;
             final String  finalServerMessage = serverMessage;
             final String  finalErrorMessage  = errorMessage;
-            final String  finalRawResponse   = rawResponse != null ? rawResponse : "";
-            final String  sentPayload        = "{\"verification_code\":\"" + code + "\",\"osrs_rsn\":\"" + rsn + "\"}";
+            // Shown on screen, and screenshots get shared: the code is as good as a password.
+            final String  finalRawResponse   = rawResponse != null ? rawResponse.replace(code, "••••••") : "";
 
             SwingUtilities.invokeLater(() -> {
                 verifying = false;
 
                 String debugHeader = "POST " + config.apiUrl() + VERIFY_PATH
-                        + "\nPayload: " + sentPayload + "\n\n";
+                        + "\nCharacter: " + rsn + "\n\n";
 
                 if (finalSuccess) {
                     // Store token keyed to this RSN — completely separate from every other account
                     saveAccountToken(rsn, code);
                     // Mirror into the global config field so it always reflects the active account
-                    config.authToken(code);
-
-                    runeAlyticsState.setVerified(true);
-                    runeAlyticsState.setVerifiedUsername(rsn);
-                    runeAlyticsState.setVerificationCode(code);
+                    if (runeAlyticsState.link(rsn, code)) config.authToken(code);
 
                     String msg = (finalServerMessage != null && !finalServerMessage.isEmpty())
                             ? finalServerMessage : "Verification completed successfully.";
@@ -257,13 +255,14 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
                     apiResponseArea.setText(debugHeader + "✓ " + msg
                             + (finalRawResponse.isEmpty() ? "" : "\n\nServer response:\n" + finalRawResponse));
                 } else {
-                    // Clear any stored token for this account on failure
-                    if (!rsn.isEmpty()) clearAccountToken(rsn);
-                    config.authToken("");
-
-                    runeAlyticsState.setVerified(false);
-                    runeAlyticsState.setVerifiedUsername(null);
-                    runeAlyticsState.setVerificationCode(null);
+                    // Clear the stored token only when the website rejected the code
+                    if (finalRejected) {
+                        if (!rsn.isEmpty()) clearAccountToken(rsn);
+                        if (rsn.equals(runeAlyticsState.getPlayerName())) {
+                            config.authToken("");
+                            runeAlyticsState.unlink();
+                        }
+                    }
 
                     String msg;
                     if (finalServerMessage != null && !finalServerMessage.isEmpty())

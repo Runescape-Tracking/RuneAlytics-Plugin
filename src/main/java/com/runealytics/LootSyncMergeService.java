@@ -189,6 +189,8 @@ public class LootSyncMergeService {
             // Non-fatal: continue with RuneLite data only.
         }
 
+        if (!storageManager.isFor(accountKey)) return MergeResult.blocked("Another character logged in.");
+
         // Local cache — used as a merge input so local plugin tracking is
         // included in the max-wins merge alongside RuneLite and website.
         LootStorageData localData = storageManager.getCurrentData();

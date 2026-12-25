@@ -1,19 +1,25 @@
 package com.runealytics;
 
+import com.runealytics.RunealyticsApiClient.XpBatch;
+import com.runealytics.RunealyticsApiClient.XpBatchResult;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import net.runelite.api.Skill;
+import okhttp3.Request;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -39,7 +45,40 @@ public class XpTrackerManagerTest {
         future = mock(ScheduledFuture.class);
         when(executor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
                 .thenAnswer(inv -> future);
+        when(apiClient.xpBatch(any())).thenAnswer(inv -> batch());
         manager = new XpTrackerManager(apiClient, executor);
+    }
+
+    private static XpBatch batch() {
+        return new XpBatch(b -> new Request.Builder().url("http://localhost/").build());
+    }
+
+    /** One 30-second window: gains XP, closes the window, returns the batch it sent. */
+    private XpBatch window() {
+        manager.onXpGained(Skill.ATTACK, 10);
+        manager.flushImmediate();
+        return lastSent().batch;
+    }
+
+    private static final class Sent {
+        XpBatch batch;
+        Consumer<XpBatchResult> answer;
+    }
+
+    /** The latest upload and the callback for its answer. */
+    @SuppressWarnings("unchecked")
+    private Sent lastSent() {
+        ArgumentCaptor<XpBatch> batches = ArgumentCaptor.forClass(XpBatch.class);
+        ArgumentCaptor<Consumer<XpBatchResult>> answers = ArgumentCaptor.forClass(Consumer.class);
+        verify(apiClient, atLeastOnce()).sendXpBatch(batches.capture(), answers.capture());
+        Sent s = new Sent();
+        s.batch = batches.getValue();
+        s.answer = answers.getValue();
+        return s;
+    }
+
+    private void sentInTotal(int n) {
+        verify(apiClient, times(n)).sendXpBatch(any(), any());
     }
 
     private Runnable captureScheduledFlush() {
@@ -90,7 +129,8 @@ public class XpTrackerManagerTest {
         flush.run();
 
         ArgumentCaptor<Map<String, Integer>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(apiClient).syncXpBatch(payload.capture());
+        verify(apiClient).xpBatch(payload.capture());
+        sentInTotal(1);
         assertEquals(Integer.valueOf(10), payload.getValue().get("attack"));
         assertEquals(Integer.valueOf(20), payload.getValue().get("strength"));
 
@@ -110,13 +150,110 @@ public class XpTrackerManagerTest {
         manager.flushImmediate();
 
         verify(future).cancel(false);
-        verify(apiClient).syncXpBatch(any());
+        sentInTotal(1);
         assertTrue(manager.peekPendingGains().isEmpty());
     }
 
     @Test
     public void flushImmediate_emptyBuffer_doesNotCallApi() {
         manager.flushImmediate();
-        verify(apiClient, never()).syncXpBatch(any());
+        sentInTotal(0);
+    }
+
+    // ── batches without an answer ────────────────────────────────────────────
+
+    @Test
+    public void unansweredBatchIsSentAgainOnceTheWebsiteKnowsBatchIds() {
+        XpBatch lost = window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        sentInTotal(1);   // not yet known whether a repeat would count twice
+
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+        sentInTotal(3);
+        assertSame("the very same batch, with the same id", lost, lastSent().batch);
+
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+        sentInTotal(3);
+    }
+
+    @Test
+    public void anOlderWebsiteNeverGetsARepeat() {
+        window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED);
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+        sentInTotal(3);
+    }
+
+    @Test
+    public void retriesOnItsOwnEveryMinuteWithoutNewXp() {
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+        XpBatch lost = window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+
+        ArgumentCaptor<Runnable> retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(executor).schedule(retry.capture(), eq(60L), eq(TimeUnit.SECONDS));
+        retry.getValue().run();
+        assertSame(lost, lastSent().batch);
+
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(2)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void refusedBatchIsDroppedAndTheHeldOnesAreBounded() {
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+        window();
+        lastSent().answer.accept(XpBatchResult.REFUSED);
+        sentInTotal(2);
+
+        int extra = 5;
+        for (int i = 0; i < XpTrackerManager.MAX_HELD + extra; i++) {
+            window();
+            lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        }
+        int before = 2 + XpTrackerManager.MAX_HELD + extra;
+        window();
+        for (int i = 0; i <= XpTrackerManager.MAX_HELD; i++) lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+        sentInTotal(before + 1 + XpTrackerManager.MAX_HELD);
+    }
+
+    @Test
+    public void nothingIsSentForACharacterThatIsNotLinked() {
+        when(apiClient.xpBatch(any())).thenReturn(null);
+        manager.onXpGained(Skill.ATTACK, 7);
+        manager.flushImmediate();
+        sentInTotal(0);
+    }
+
+    @Test
+    public void shutdownCancelsRetryAndStopsLateAnswersFromRescheduling() {
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+
+        // First unanswered batch schedules a 60s retry; shutdown cancels it.
+        window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(1)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
+
+        // A flush sent right before shutdown whose answer arrives after shutdown must not reschedule.
+        window();
+        Sent shutdownFlush = lastSent();
+        manager.shutdown();
+        verify(future, atLeastOnce()).cancel(false);
+
+        shutdownFlush.answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(1)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
+
+        // Re-enabling re-arms retries cleanly.
+        manager.start();
+        window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(2)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
     }
 }

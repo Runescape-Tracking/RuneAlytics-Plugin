@@ -248,18 +248,6 @@ public interface RunealyticsConfig extends Config {
     }
 
     @ConfigItem(
-            keyName = "xpTrackActiveAccountOnly",
-            name = "Track Only Active Account",
-            description = "Only track XP for the currently logged-in RuneScape account "
-                    + "(never mixes other RuneLite profiles). Always on for account safety.",
-            section = xpTrackerSection,
-            position = 1
-    )
-    default boolean xpTrackActiveAccountOnly() {
-        return true;
-    }
-
-    @ConfigItem(
             keyName = "xpShowPerHour",
             name = "Show XP / Hour",
             description = "Show the XP/hr figure in the tracker",
@@ -366,7 +354,7 @@ public interface RunealyticsConfig extends Config {
             position = 0
     )
     default PrivacySetting bankPrivacy() {
-        return PrivacySetting.PUBLIC;
+        return PrivacySetting.PRIVATE;
     }
 
     @ConfigItem(

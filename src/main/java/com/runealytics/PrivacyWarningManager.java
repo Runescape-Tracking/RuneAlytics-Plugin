@@ -459,7 +459,7 @@ public class PrivacyWarningManager {
         for (Runnable r : listeners) r.run();
     }
 
-    private void sendChat(String text) {
+    void sendChat(String text) {
         chatMessageManager.queue(QueuedMessage.builder()
                 .type(ChatMessageType.CONSOLE)
                 .runeLiteFormattedMessage(ColorUtil.wrapWithColorTag(text, WARNING_RED))
