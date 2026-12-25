@@ -581,8 +581,7 @@ public class RunealyticsApiClient {
         clan.addProperty("last_update", now);
         JsonObject own = new JsonObject();
         own.add("clan", clan);
-        postClan("/plugin/clan", own, now);
-        return true;
+        return postClan("/plugin/clan", own, now);
     }
 
     private boolean postClan(String path, JsonObject payload, long now) {

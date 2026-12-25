@@ -309,8 +309,13 @@ public class RunealyticsApiClientTest {
         assertFalse(client.syncClanRoster(clanRoster()));
         assertEquals("the own rank waits for the roster", 1, server.getRequestCount());
 
+        server.enqueue(new MockResponse().setBody("{\"status\":\"ok\"}"));
+        server.enqueue(new MockResponse().setResponseCode(500).setBody("{\"error\":\"server_error\"}"));
+        assertFalse("failure on /plugin/clan must also trigger retry", client.syncClanRoster(clanRoster()));
+        assertEquals(3, server.getRequestCount());
+
         state.setVerificationCode(null);
         assertFalse(client.syncClanRoster(clanRoster()));
-        assertEquals("nothing is sent without a linked account", 1, server.getRequestCount());
+        assertEquals("nothing is sent without a linked account", 3, server.getRequestCount());
     }
 }
