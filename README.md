@@ -87,7 +87,8 @@ Data is only sent when:
 - You open your bank interface (bank sync)
 - You gain XP in a skill
 
-With "Friends & Clan News" on, the plugin also asks for news of players you follow and clan members, and shows it in your chat box.
+The plugin also asks for news of players you follow and clan members, and shows it in your chat box.
+The "Friends & Clan News" settings choose what you see. They are shared with your notification settings on RuneAlytics.com: change them in either place.
 The website only returns what each player shares: by default with their clan and friends who follow them.
 
 All syncs happen in a background thread and do not affect game performance.

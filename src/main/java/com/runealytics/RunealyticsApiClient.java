@@ -305,14 +305,15 @@ public class RunealyticsApiClient {
      *                      {@link XpTrackerManager#peekPendingGains()}; may be empty/null.
      *                      The authoritative totals come from {@link #syncXpBatch}; the
      *                      server must not add these values to a player's XP totals.
-     * @param followedNews  given the reply when news of followed players is wanted, else {@code null}
+     * @param newsChanges   news settings changed in the plugin, for the website to save
+     * @param followedNews  given the reply, with news of followed players and its settings
      * @param membershipDays whole days of membership left (0 = free-to-play); omitted when {@code null}
      */
     public void sendHeartbeat(PlayerLocationSnapshot location, List<String> friends,
                               List<String> ignores, PrivacySetting visibility,
                               JsonArray equipment, JsonArray inventory, PrivacySetting gearVisibility,
                               Map<String, Integer> xpPreview, Integer membershipDays,
-                              Consumer<String> followedNews) {
+                              Map<String, String> newsChanges, Consumer<String> followedNews) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
@@ -344,7 +345,8 @@ public class RunealyticsApiClient {
         payload.addProperty("timestamp",       System.currentTimeMillis() / 1000);
 
         if (membershipDays != null) payload.addProperty("membership_days", membershipDays);
-        if (followedNews != null) payload.addProperty("followed_news", true);
+        payload.addProperty("followed_news", true);
+        if (!newsChanges.isEmpty()) payload.add("news_settings", gson.toJsonTree(newsChanges));
 
         // Location is optional; omitted when unavailable.
         if (location != null) {
@@ -383,7 +385,7 @@ public class RunealyticsApiClient {
                         // Server-controlled debug logging; anything other than an
                         // explicit `"debug_logging": true` means off.
                         RuneAlyticsLogGate.setVerbose(RuneAlyticsLogGate.parseDebugLogging(gson, responseBody));
-                        if (followedNews != null) followedNews.accept(responseBody);
+                        followedNews.accept(responseBody);
                     } else {
                         log.debug("[Heartbeat] FAILED HTTP {} — {}", response.code(), responseBody);
                     }

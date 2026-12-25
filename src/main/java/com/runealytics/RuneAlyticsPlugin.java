@@ -1563,10 +1563,11 @@ public class RuneAlyticsPlugin extends Plugin {
                     ? clanRosterSync.next(client.getClanSettings(), state.getVerifiedUsername(), System.currentTimeMillis()) : null;
 
             executorService.execute(() -> {
+                Map<String, String> newsChanges = followedNews.changes();
                 // Send the standard heartbeat.
                 apiClient.sendHeartbeat(location, friends, ignores, visibility,
                         equipment, inventory, gearVisibility, xpPreview, membershipDays,
-                        followedNews.wanted() ? followedNews::onHeartbeat : null);
+                        newsChanges, reply -> followedNews.onHeartbeat(reply, newsChanges));
 
                 if (clanRoster != null && apiClient.syncClanRoster(clanRoster))
                     clanRosterSync.markSent(clanRoster, System.currentTimeMillis());

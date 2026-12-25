@@ -454,17 +454,29 @@ public interface RunealyticsConfig extends Config {
 
     @ConfigSection(
             name = "Friends & Clan News",
-            description = "Chat messages about players you follow on RuneAlytics.com and clan members, when their privacy settings allow it",
+            description = "Chat messages about players you follow on RuneAlytics.com and clan members, when their privacy settings allow it. "
+                    + "The same settings are on RuneAlytics.com: change them in either place.",
             position = 7
     )
     String followedSection = "followed";
 
     @ConfigItem(
-            keyName = "followedDrops",
-            name = "Show Their Drops",
-            description = "Show their rare drops and pets in the chat box",
+            keyName = "followedChat",
+            name = "Show in Chat Box",
+            description = "Turn this off to show no news at all",
             section = followedSection,
             position = 0
+    )
+    default boolean followedChat() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedDrops",
+            name = "Drops",
+            description = "Rare and valuable drops",
+            section = followedSection,
+            position = 1
     )
     default boolean followedDrops() {
         return true;
@@ -473,23 +485,88 @@ public interface RunealyticsConfig extends Config {
     @ConfigItem(
             keyName = "followedMinValue",
             name = "Minimum Drop Value",
-            description = "Hide their drops worth less than this. RuneAlytics.com only sends drops above the "
-                    + "minimum in your notification settings there, so this can raise it but not lower it.",
-            section = followedSection,
-            position = 1
-    )
-    default int followedMinValue() {
-        return 0;
-    }
-
-    @ConfigItem(
-            keyName = "followedAchievements",
-            name = "Show Their Achievements",
-            description = "Show quests, diaries, levels, kill counts and personal bests in the chat box",
+            description = "Leaves out drops worth less, except very rare ones (at least 1,000,000 gp)",
             section = followedSection,
             position = 2
     )
-    default boolean followedAchievements() {
+    default int followedMinValue() {
+        return 10_000_000;
+    }
+
+    @ConfigItem(
+            keyName = "followedPets",
+            name = "Pets",
+            description = "New pets",
+            section = followedSection,
+            position = 3
+    )
+    default boolean followedPets() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedLevels",
+            name = "Levels",
+            description = "Level-ups, total level and XP milestones",
+            section = followedSection,
+            position = 4
+    )
+    default boolean followedLevels() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedQuests",
+            name = "Quests",
+            description = "Completed quests",
+            section = followedSection,
+            position = 5
+    )
+    default boolean followedQuests() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedDiaries",
+            name = "Achievement Diaries",
+            description = "Completed achievement diary tiers",
+            section = followedSection,
+            position = 6
+    )
+    default boolean followedDiaries() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedKillCounts",
+            name = "Kill Counts",
+            description = "Boss and raid kill count milestones",
+            section = followedSection,
+            position = 7
+    )
+    default boolean followedKillCounts() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedBests",
+            name = "Personal Bests",
+            description = "New personal best times",
+            section = followedSection,
+            position = 8
+    )
+    default boolean followedBests() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "followedOther",
+            name = "Other News",
+            description = "Drop hunts, event wins, PvP milestones, streaks and website achievements",
+            section = followedSection,
+            position = 9
+    )
+    default boolean followedOther() {
         return true;
     }
 
@@ -498,7 +575,7 @@ public interface RunealyticsConfig extends Config {
             name = "Include Clan Members",
             description = "Also show news of clan members you don't follow",
             section = followedSection,
-            position = 3
+            position = 10
     )
     default boolean followedClan() {
         return true;

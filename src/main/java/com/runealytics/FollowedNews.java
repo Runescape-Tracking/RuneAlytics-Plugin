@@ -8,6 +8,7 @@ import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.util.ColorUtil;
 import net.runelite.client.util.Text;
 
@@ -15,6 +16,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.awt.Color;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +31,7 @@ import java.util.Set;
 public class FollowedNews {
     static final class Item {
         String id;
-        String kind;
+        String category;
         /** Set when the player is a clan mate; then {@code followed} says whether you follow them too. */
         String clan;
         boolean followed;
@@ -41,7 +43,15 @@ public class FollowedNews {
 
     private static final class Reply {
         @SerializedName("followed") List<Item> followed;
+        @SerializedName("news_settings") Settings settings;
     }
+
+    /** Config key to value; the same settings are in the notification settings on RuneAlytics.com. */
+    private static final class Settings extends HashMap<String, String> {}
+
+    private static final String GROUP = "runealytics";
+    /** Holds what the website last had, so changes made while logged out are still sent. */
+    private static final String SYNCED = "followedSynced";
 
     /** Player, news, drops under 10M, bigger drops and pets: for the see-through and the beige chat box. */
     private static final int[] ON_DARK  = {0x5CC8FF, 0x7CFC7C, 0xFFD700, 0xDC96FF};
@@ -51,6 +61,7 @@ public class FollowedNews {
     @Inject private ClientThread clientThread;
     @Inject private ChatMessageManager chat;
     @Inject private RunealyticsConfig config;
+    @Inject private ConfigManager configManager;
     @Inject private Gson gson;
 
     /** Ids already shown, oldest dropped first. */
@@ -61,13 +72,43 @@ public class FollowedNews {
         }
     });
 
-    boolean wanted() {
-        return config.followedDrops() || config.followedAchievements();
+    /** Settings changed here since the website last answered, for the next heartbeat. */
+    synchronized Map<String, String> changes() {
+        Map<String, String> changed = new HashMap<>();
+        // Empty before the first reply: the website's settings win then.
+        synced().forEach((key, value) -> {
+            String mine = configManager.getConfiguration(GROUP, key);
+            if (mine != null && !mine.equals(value)) changed.put(key, mine);
+        });
+        return changed;
     }
 
-    /** @param reply the heartbeat's JSON reply; websites without this feature send no list */
-    void onHeartbeat(String reply) {
-        List<Item> items = gson.fromJson(reply, Reply.class).followed;
+    private Map<String, String> synced() {
+        Settings saved = gson.fromJson(configManager.getConfiguration(GROUP, SYNCED), Settings.class);
+        return saved == null ? Collections.emptyMap() : saved;
+    }
+
+    /** Takes over the website's settings, except one changed here after {@code sent} left: that goes next time. */
+    private synchronized void sync(Settings site, Map<String, String> sent) {
+        Map<String, String> before = synced();
+        site.keySet().removeIf(key -> !key.startsWith("followed") || key.equals(SYNCED));
+        site.forEach((key, value) -> {
+            String mine = configManager.getConfiguration(GROUP, key);
+            String expected = sent.getOrDefault(key, before.get(key));
+            if (!value.equals(mine) && (expected == null || expected.equals(mine)))
+                configManager.setConfiguration(GROUP, key, value);
+        });
+        if (!site.equals(before)) configManager.setConfiguration(GROUP, SYNCED, gson.toJson(site));
+    }
+
+    /**
+     * @param json the heartbeat's reply; websites without this feature send no list
+     * @param sent the {@link #changes()} that went with that heartbeat
+     */
+    void onHeartbeat(String json, Map<String, String> sent) {
+        Reply reply = gson.fromJson(json, Reply.class);
+        if (reply.settings != null) sync(reply.settings, sent);
+        List<Item> items = reply.followed;
         if (items == null || items.isEmpty()) return;
         clientThread.invokeLater(() -> {
             for (Item item : items) {
@@ -79,10 +120,21 @@ public class FollowedNews {
     }
 
     private boolean allowed(Item item) {
+        if (!config.followedChat()) return false;
         if (item.clan != null && !item.followed && !config.followedClan()) return false;
-        if (!"drop".equals(item.kind)) return config.followedAchievements();
-        // A drop without a price (a pet, an untradeable) can't be judged by value.
-        return config.followedDrops() && (item.gp == null || item.gp >= config.followedMinValue());
+        switch (item.category == null ? "" : item.category) {
+            // The website leaves out drops under the minimum value, except very rare ones.
+            case "drops": return config.followedDrops();
+            case "pets": return config.followedPets();
+            case "skills":
+            case "totals": return config.followedLevels();
+            case "quests": return config.followedQuests();
+            case "diaries": return config.followedDiaries();
+            case "kc":
+            case "prestige": return config.followedKillCounts();
+            case "pb": return config.followedBests();
+            default: return config.followedOther();
+        }
     }
 
     private String format(Item item) {
@@ -94,7 +146,7 @@ public class FollowedNews {
         int at = name.isEmpty() ? -1 : text.indexOf(name);
         String news = at < 0 ? paint(text, colors[1]) : paint(text.substring(0, at), colors[1]) + paint(name, drop)
                 + paint(text.substring(at + name.length()), colors[1]);
-        String value = item.gp == null ? "" : paint(" - " + shortGp(item.gp) + " GP value", drop);
+        String value = item.gp == null ? "" : paint(" - " + shortGp(item.gp) + " GP", drop);
         String clan = item.clan == null ? "" : "[" + Text.escapeJagex(item.clan) + "] ";
         return clan + paint(Text.escapeJagex(item.player), colors[0]) + " " + news + value;
     }
