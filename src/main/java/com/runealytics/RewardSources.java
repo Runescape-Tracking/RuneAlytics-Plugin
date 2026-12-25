@@ -38,9 +38,7 @@ public final class RewardSources {
     public static final int WIDGET_WINTERTODT         = 634;
     public static final int WIDGET_CLUE               = 73;
     public static final int WIDGET_ROYAL_TITANS       = 174;
-    public static final int WIDGET_YAMA               = 810;
     public static final int WIDGET_COLOSSEUM          = 867;
-    public static final int WIDGET_HESPORI            = 897;
     public static final int WIDGET_WHISPERER          = 834;
     public static final int WIDGET_DOOM               = 919;
 
@@ -91,9 +89,7 @@ public final class RewardSources {
             .put(WIDGET_GAUNTLET,           new Source("The Gauntlet",       CONTAINER_GAUNTLET,  0))
             .put(WIDGET_ZALCANO,            new Source("Zalcano",            CONTAINER_ZALCANO,   0))
             .put(WIDGET_ROYAL_TITANS,       new Source("Royal Titans",       null, 100))
-            .put(WIDGET_YAMA,               new Source("Yama",               null, 100))
             .put(WIDGET_COLOSSEUM,          new Source("Fortis Colosseum",   null, 150))
-            .put(WIDGET_HESPORI,            new Source("Hespori",            null,  60))
             .put(WIDGET_TEMPOROSS,          new Source("Tempoross",          null,  80))
             .put(WIDGET_DOOM,               new Source("Doom of Mokhaiotl",  null, 100))
             .build();

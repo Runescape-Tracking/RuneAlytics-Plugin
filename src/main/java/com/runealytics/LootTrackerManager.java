@@ -145,7 +145,7 @@ public class LootTrackerManager {
             13751, 13752, 13753, 13754, 13755, 13756, 13757, 13758, // Royal Titans
             14000, 14001, 14002, 14003, 14013, 14014,               // Hueycoatl
             13010, 13011, 13012, 13013, 13014, 13015,               // Moons of Peril
-            12821, 12822, 12823, 13668, 13669, 13670,               // Yama / Araxxor
+            12821, 14176, 13668, 13669, 13670,                      // Sol Heredit / Yama / Araxxor
             12922, 12923, 12924, 12925, 13579, 13580,               // Scurrius / Amoxliatl
             13147, 13148, 13149,                                    // Tormented Demons
 
@@ -193,7 +193,7 @@ public class LootTrackerManager {
                     .put("Royal Titans",        13751)
                     .put("The Hueycoatl",       14000)
                     .put("Moons of Peril",      13010)
-                    .put("Yama",                12821)
+                    .put("Yama",                14176)
                     .put("Araxxor",             13668)
                     .put("Scurrius",            12922)
                     .put("Amoxliatl",           13579)
@@ -510,6 +510,13 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
+     * Bosses whose loot the server announces itself (RuneLite's ServerNpcLoot).
+     * That event is their only kill signal: their death, and the deaths of
+     * adds such as the Judge of Yama, must not count as kills.
+     */
+    static final Set<String> SERVER_LOOT_BOSSES = ImmutableSet.of("Yama", "Hespori");
+
+    /**
      * NPCs whose drops arrive via a reward chest / widget read, not via
      * {@link net.runelite.client.events.NpcLootReceived}.
      *
@@ -535,7 +542,7 @@ public class LootTrackerManager {
             .add(9415).add(9416).add(9425).add(9426)
             // Moons of Peril (lunar chest)
             .add(13010).add(13011).add(13012).add(13013).add(13014).add(13015)
-            // Yama (chest)
+            // Sol Heredit and Colosseum adds
             .add(12821).add(12822).add(12823)
             // Royal Titans (chest)
             .add(13751).add(13752).add(13753).add(13754).add(13755).add(13756).add(13757).add(13758)
@@ -644,6 +651,7 @@ public class LootTrackerManager {
         }
 
         String name = normalizeBossName(npc.getName());
+        if (SERVER_LOOT_BOSSES.contains(name)) return;
 
         if (isNonLootEncounterAdd(name.toLowerCase(), client.isInInstancedRegion())) {
             return;

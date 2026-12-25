@@ -20,6 +20,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.NpcLootReceived;
 import net.runelite.client.events.PlayerLootReceived;
+import net.runelite.client.events.ServerNpcLoot;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -259,7 +260,7 @@ public class RuneAlyticsPlugin extends Plugin {
     private ScheduledFuture<?> whispererFlushTask;
     private int whispererParsedKC = -1;
 
-    private NPC             lastKilledBoss           = null;
+    private String          lastKilledBoss           = null;
     private long            lastKillTime             = 0L;
 
     // ── Ring of Wealth coin auto-pickup detection ─────────────────────────────
@@ -269,8 +270,8 @@ public class RuneAlyticsPlugin extends Plugin {
     private static final long ROW_WINDOW_MS = 4_000;
     /** Inventory snapshot taken at NPC kill to diff against after RoW message. */
     private List<ItemStack> rowInventorySnapshot = null;
-    /** The boss NPC whose kill opened the current RoW snapshot window. */
-    private NPC             rowSnapshotBoss      = null;
+    /** Name of the boss whose kill opened the current RoW snapshot window. */
+    private String          rowSnapshotBoss      = null;
     /** Absolute expiry time (ms) for the RoW snapshot window. */
     private long            rowSnapshotExpiry    = 0L;
 
@@ -389,7 +390,7 @@ public class RuneAlyticsPlugin extends Plugin {
     //       that flushes ZERO_LOOT_FLUSH_TICKS game ticks later
     //    3. If NpcLootReceived arrives first, the pending entry is cancelled
     //
-    //  Chest-only bosses (raids, Nightmare, Yama, Royal Titans, etc.) are
+    //  Chest-only bosses (raids, Nightmare, Royal Titans, etc.) are
     //  excluded inside LootTrackerManager#processZeroLootKill.
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -686,6 +687,8 @@ public class RuneAlyticsPlugin extends Plugin {
                 && LootTrackerManager.ARAXXOR.equals(LootTrackerManager.normalizeBossName(npc.getName()))) {
             return;
         }
+        // Recorded by onServerNpcLoot; never count one kill twice.
+        if (LootTrackerManager.SERVER_LOOT_BOSSES.contains(LootTrackerManager.normalizeBossName(npc.getName()))) return;
 
         // Capture game mode at kill time so the record reflects the current world.
         updateCurrentGameMode();
@@ -694,8 +697,7 @@ public class RuneAlyticsPlugin extends Plugin {
         pendingDeaths.remove(npc.getIndex());
         damagedNpcs.remove(npc.getIndex());
 
-        lastKilledBoss = npc;
-        lastKillTime   = System.currentTimeMillis();
+        rememberKill(npc.getName());
 
         // Open a dedicated ground-loot attribution window for THIS kill, so an
         // AOE kill of several NPCs at once doesn't pool everyone's drops onto
@@ -705,19 +707,10 @@ public class RuneAlyticsPlugin extends Plugin {
             groundLootSessions.add(new GroundLootSession(npc, killLoc, System.currentTimeMillis()));
         }
 
-        // Snapshot inventory to diff against if Ring of Wealth auto-collects coins.
-        clientThread.invokeLater(() -> {
-            rowInventorySnapshot = getCurrentInventory();
-            rowSnapshotBoss      = npc;
-            rowSnapshotExpiry    = System.currentTimeMillis() + ROW_WINDOW_MS;
-        });
-
         Collection<net.runelite.client.game.ItemStack> rlItems = event.getItems();
         if (rlItems == null || rlItems.isEmpty()) return;
 
-        List<ItemStack> items = new ArrayList<>();
-        for (net.runelite.client.game.ItemStack i : rlItems)
-            items.add(new ItemStack(i.getId(), i.getQuantity()));
+        List<ItemStack> items = toItems(rlItems);
 
         // If a zero-loot kill was already flushed for this NPC index because
         // this loot event lagged past ZERO_LOOT_FLUSH_TICKS (e.g. server load
@@ -736,11 +729,48 @@ public class RuneAlyticsPlugin extends Plugin {
         }
 
         // Capture all client-thread data (NPC ref, player location become invalid after events)
-        final String npcName = npc.getName();
-        final int npcId = npc.getId();
-        final int combatLevel = npc.getCombatLevel();
+        recordNpcLoot(npc.getName(), npc.getId(), npc.getCombatLevel(), items);
+    }
+
+    /**
+     * Yama and Hespori: their loot is announced by the server and never reaches
+     * {@link #onNpcLootReceived}. Other NPCs keep their existing path.
+     */
+    @Subscribe
+    public void onServerNpcLoot(ServerNpcLoot event) {
+        if (!config.enableLootTracking()) return;
+
+        NPCComposition npc = event.getComposition();
+        String name = npc.getName() == null ? "" : HTML_TAG_PATTERN.matcher(npc.getName()).replaceAll("");
+        if (!LootTrackerManager.SERVER_LOOT_BOSSES.contains(name)) return;
+
+        updateCurrentGameMode();
+        rememberKill(name);
+        recordNpcLoot(name, npc.getId(), npc.getCombatLevel(), toItems(event.getItems()));
+    }
+
+    /** Remembers the kill for pet drops and Ring of Wealth pickups. */
+    private void rememberKill(String name) {
+        lastKilledBoss = name;
+        lastKillTime   = System.currentTimeMillis();
+
+        // Snapshot inventory to diff against if Ring of Wealth auto-collects coins.
+        clientThread.invokeLater(() -> {
+            rowInventorySnapshot = getCurrentInventory();
+            rowSnapshotBoss      = name;
+            rowSnapshotExpiry    = System.currentTimeMillis() + ROW_WINDOW_MS;
+        });
+    }
+
+    private static List<ItemStack> toItems(Collection<net.runelite.client.game.ItemStack> rlItems) {
+        List<ItemStack> items = new ArrayList<>();
+        for (net.runelite.client.game.ItemStack i : rlItems)
+            items.add(new ItemStack(i.getId(), i.getQuantity()));
+        return items;
+    }
+
+    private void recordNpcLoot(String npcName, int npcId, int combatLevel, List<ItemStack> itemsFinal) {
         final int world = client.getWorld();
-        final List<ItemStack> itemsFinal = new ArrayList<>(items);
         final PlayerLocationSnapshot location =
                 captureLocation();
 
@@ -823,11 +853,7 @@ public class RuneAlyticsPlugin extends Plugin {
                 || source.toLowerCase().contains("casket (tempoross)"))
             source = "Tempoross";
 
-        List<ItemStack> items = new ArrayList<>();
-        for (net.runelite.client.game.ItemStack i : rlItems)
-            items.add(new ItemStack(i.getId(), i.getQuantity()));
-
-        lootManager.processPlayerLoot(source, items);
+        lootManager.processPlayerLoot(source, toItems(rlItems));
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -1321,7 +1347,7 @@ public class RuneAlyticsPlugin extends Plugin {
             if (lastKilledBoss != null && lastKillTime > 0L) {
                 long elapsedSec = (System.currentTimeMillis() - lastKillTime) / 1000;
                 if (elapsedSec < BOSS_CLEAR_TIMEOUT_SECONDS) {
-                    final NPC           boss = lastKilledBoss;
+                    final String        boss = lastKilledBoss;
                     final List<ItemStack> snap = rowInventorySnapshot != null
                             ? new ArrayList<>(rowInventorySnapshot) : Collections.emptyList();
                     final boolean wentToBank = lower.contains("sneaking into your backpack");
@@ -1339,7 +1365,7 @@ public class RuneAlyticsPlugin extends Plugin {
                                 }
                             }
                         }
-                        String bossName = lootManager.normalizeBossName(boss.getName());
+                        String bossName = lootManager.normalizeBossName(boss);
                         lootManager.appendPetDrop(bossName, petItem);
                     });
                 }
@@ -1358,7 +1384,7 @@ public class RuneAlyticsPlugin extends Plugin {
                 (lower.contains("automatically picked up") || lower.contains("automatically alched"))) {
             if (rowInventorySnapshot != null && rowSnapshotBoss != null
                     && System.currentTimeMillis() < rowSnapshotExpiry) {
-                final NPC           boss = rowSnapshotBoss;
+                final String        boss = rowSnapshotBoss;
                 final List<ItemStack> snap = rowInventorySnapshot;
                 rowInventorySnapshot = null;
                 rowSnapshotBoss      = null;
@@ -1367,7 +1393,7 @@ public class RuneAlyticsPlugin extends Plugin {
                     List<ItemStack> current = getCurrentInventory();
                     List<ItemStack> gained  = diffInventory(snap, current);
                     if (!gained.isEmpty()) {
-                        String bossName = lootManager.normalizeBossName(boss.getName());
+                        String bossName = lootManager.normalizeBossName(boss);
                         lootManager.appendDropsToLastKill(bossName, gained);
                     }
                 });
