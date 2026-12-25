@@ -122,7 +122,9 @@ public class LootTrackerApiClient {
                 state.getCurrentGameMode(),
                 state.getCurrentAccountSubtype(),
                 killPayloads);
-        return postJson(LOOT_BULK_SYNC_PATH, envelope, "bulk-sync " + killPayloads.size() + " kills");
+        boolean ok = postJson(LOOT_BULK_SYNC_PATH, envelope, "bulk-sync " + killPayloads.size() + " kills");
+        if (ok) log.debug("[Loot] Website accepted {} kill(s)", killPayloads.size());
+        return ok;
     }
 
     // ═════════════════════════════════════════════════════════════════════════

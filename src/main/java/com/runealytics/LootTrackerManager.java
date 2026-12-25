@@ -844,6 +844,10 @@ public class LootTrackerManager {
         }
 
         notifyListeners(stats, killRecord);
+        log.debug("[Loot] Recorded {} #{} with {} drops{}", npcName, killNumber, drops.size(),
+                drops.isEmpty() ? " (counted here only)"
+                : !config.syncLootToServer() ? " (not sent: Sync to Server is off)"
+                : state.getVerifiedUsername() == null ? " (not sent: account not verified)" : "");
 
         // Kick off a debounced live sync so the website updates within a few
         // seconds.  Multiple kills inside the debounce window batch into one
@@ -1017,7 +1021,7 @@ public class LootTrackerManager {
                 storageManager.markKillsSynced(e.getKey(), min, max);
             }
         } else {
-            log.debug("Batch upload failed for {} bosses", byBoss.size());
+            log.debug("[Loot] Upload failed, will retry: {}", byBoss.keySet());
         }
     }
 
