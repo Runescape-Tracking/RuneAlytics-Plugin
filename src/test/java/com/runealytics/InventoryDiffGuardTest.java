@@ -11,34 +11,29 @@ import static org.junit.Assert.assertTrue;
  * Covers the bank/GE/shop/trade suppression window that keeps withdrawals and
  * trades out of the inventory-diff loot paths.
  */
-public class InventoryDiffGuardTest
-{
+public class InventoryDiffGuardTest {
     private AtomicLong clock;
     private InventoryDiffGuard guard;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         clock = new AtomicLong(1_000_000L);
         guard = new InventoryDiffGuard(clock::get);
     }
 
     @Test
-    public void noInterfaceOpen_noSuppression()
-    {
+    public void noInterfaceOpen_noSuppression() {
         assertFalse(guard.shouldSuppressInventoryDiff());
     }
 
     @Test
-    public void bankOpen_suppresses()
-    {
+    public void bankOpen_suppresses() {
         guard.onWidgetLoaded(InventoryDiffGuard.GROUP_BANK);
         assertTrue(guard.shouldSuppressInventoryDiff());
     }
 
     @Test
-    public void untrackedWidget_isIgnored()
-    {
+    public void untrackedWidget_isIgnored() {
         // 155 = Barrows reward widget group — a reward interface, not a bank.
         final int barrowsRewardGroup = 155;
         guard.onWidgetLoaded(barrowsRewardGroup);
@@ -50,8 +45,7 @@ public class InventoryDiffGuardTest
     }
 
     @Test
-    public void closeStartsCooldown_thenReleases()
-    {
+    public void closeStartsCooldown_thenReleases() {
         guard.onWidgetLoaded(InventoryDiffGuard.GROUP_BANK);
         guard.onWidgetClosed(InventoryDiffGuard.GROUP_BANK);
 
@@ -67,8 +61,7 @@ public class InventoryDiffGuardTest
     }
 
     @Test
-    public void overlappingInterfaces_suppressUntilLastCloses()
-    {
+    public void overlappingInterfaces_suppressUntilLastCloses() {
         guard.onWidgetLoaded(InventoryDiffGuard.GROUP_BANK);
         guard.onWidgetLoaded(InventoryDiffGuard.GROUP_GRAND_EXCHANGE);
 
@@ -83,8 +76,7 @@ public class InventoryDiffGuardTest
     }
 
     @Test
-    public void allTrackedInterfaceTypesSuppress()
-    {
+    public void allTrackedInterfaceTypesSuppress() {
         int[] groups = {
                 InventoryDiffGuard.GROUP_BANK,
                 InventoryDiffGuard.GROUP_BANK_PIN,
@@ -97,8 +89,7 @@ public class InventoryDiffGuardTest
                 InventoryDiffGuard.GROUP_SEED_VAULT,
                 InventoryDiffGuard.GROUP_GROUP_STORAGE,
         };
-        for (int group : groups)
-        {
+        for (int group : groups) {
             guard.reset();
             guard.onWidgetLoaded(group);
             assertTrue("group " + group + " must suppress", guard.shouldSuppressInventoryDiff());
@@ -106,8 +97,7 @@ public class InventoryDiffGuardTest
     }
 
     @Test
-    public void reset_clearsOpenStateAndCooldown()
-    {
+    public void reset_clearsOpenStateAndCooldown() {
         guard.onWidgetLoaded(InventoryDiffGuard.GROUP_BANK);
         guard.onWidgetClosed(InventoryDiffGuard.GROUP_BANK);
         guard.reset();

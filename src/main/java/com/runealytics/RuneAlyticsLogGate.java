@@ -34,8 +34,7 @@ import java.util.Locale;
  * even when RuneLite is not started with {@code --debug}; the previous level is
  * restored on {@link #uninstall()}.</p>
  */
-public final class RuneAlyticsLogGate extends TurboFilter
-{
+public final class RuneAlyticsLogGate extends TurboFilter {
     static final String PACKAGE = "com.runealytics";
 
     /**
@@ -45,35 +44,29 @@ public final class RuneAlyticsLogGate extends TurboFilter
     static final String[] CRITICAL_KEYWORDS = {
         "fail", "error", "exception", "rejected", "unable", "could not", "couldn't",
         "cannot", "timed out", "timeout", "denied", "invalid", "mismatch", "unauthorized",
-        "performance warning",
+        "performance warning", "[clan]", "[loot]",
     };
 
     private static volatile boolean verbose;
     private static RuneAlyticsLogGate installed;
     private static Level previousLevel;
 
-    RuneAlyticsLogGate()
-    {
+    RuneAlyticsLogGate() {
     }
 
     /** True when the website asked for full debug logging. */
-    public static boolean isVerbose()
-    {
+    public static boolean isVerbose() {
         return verbose;
     }
 
     /** Applies the website's {@code debug_logging} value. Logs only when it changes. */
-    public static void setVerbose(boolean enabled)
-    {
+    public static void setVerbose(boolean enabled) {
         if (verbose == enabled) return;
         // Logged before switching off / after switching on, so the line is always visible.
-        if (enabled)
-        {
+        if (enabled) {
             verbose = true;
             LoggerFactory.getLogger(RuneAlyticsLogGate.class).debug("[Logging] server enabled debug logging");
-        }
-        else
-        {
+        } else {
             LoggerFactory.getLogger(RuneAlyticsLogGate.class).debug("[Logging] server disabled debug logging");
             verbose = false;
         }
@@ -84,24 +77,19 @@ public final class RuneAlyticsLogGate extends TurboFilter
      * Returns {@code true} only for a JSON boolean {@code true}; a missing field,
      * any other type, or an unparseable body all mean {@code false} and never throw.
      */
-    public static boolean parseDebugLogging(Gson gson, String responseBody)
-    {
-        try
-        {
+    public static boolean parseDebugLogging(Gson gson, String responseBody) {
+        try {
             JsonObject json = gson.fromJson(responseBody, JsonObject.class);
             if (json == null || !json.has("debug_logging")) return false;
             JsonElement value = json.get("debug_logging");
             return value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             return false;
         }
     }
 
     /** Installs the filter (idempotent). Safe if RuneLite is not using logback. */
-    public static synchronized void install()
-    {
+    public static synchronized void install() {
         if (installed != null) return;
         ILoggerFactory factory = LoggerFactory.getILoggerFactory();
         if (!(factory instanceof LoggerContext)) return;
@@ -120,12 +108,10 @@ public final class RuneAlyticsLogGate extends TurboFilter
     }
 
     /** Removes the filter and restores the logger level. Called on plugin shutdown. */
-    public static synchronized void uninstall()
-    {
+    public static synchronized void uninstall() {
         if (installed == null) return;
         ILoggerFactory factory = LoggerFactory.getILoggerFactory();
-        if (factory instanceof LoggerContext)
-        {
+        if (factory instanceof LoggerContext) {
             LoggerContext context = (LoggerContext) factory;
             context.getTurboFilterList().remove(installed);
             context.getLogger(PACKAGE).setLevel(previousLevel);
@@ -137,8 +123,7 @@ public final class RuneAlyticsLogGate extends TurboFilter
     }
 
     @Override
-    public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t)
-    {
+    public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable t) {
         if (logger == null || !logger.getName().startsWith(PACKAGE)) return FilterReply.NEUTRAL;
         if (verbose) return FilterReply.NEUTRAL;
         if (level != null && level.isGreaterOrEqual(Level.WARN)) return FilterReply.NEUTRAL;
@@ -146,20 +131,16 @@ public final class RuneAlyticsLogGate extends TurboFilter
     }
 
     /** A message is critical when it carries an exception or its text describes a failure. */
-    static boolean isCritical(String format, Object[] params, Throwable t)
-    {
+    static boolean isCritical(String format, Object[] params, Throwable t) {
         if (t != null) return true;
-        if (params != null)
-        {
-            for (Object p : params)
-            {
+        if (params != null) {
+            for (Object p : params) {
                 if (p instanceof Throwable) return true;
             }
         }
         if (format == null) return false;
         String text = format.toLowerCase(Locale.ROOT);
-        for (String keyword : CRITICAL_KEYWORDS)
-        {
+        for (String keyword : CRITICAL_KEYWORDS) {
             if (text.contains(keyword)) return true;
         }
         return false;

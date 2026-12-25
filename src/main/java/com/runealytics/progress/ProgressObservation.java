@@ -10,8 +10,7 @@ import java.util.Map;
  * <p>A category whose coverage is not usable (see {@link ProgressCoverage}) must be
  * ignored by consumers; its record map may be empty or partial.</p>
  */
-public final class ProgressObservation
-{
+public final class ProgressObservation {
     private final long capturedAtMs;
     private final String catalogVersion;
 
@@ -28,8 +27,7 @@ public final class ProgressObservation
     public ProgressObservation(long capturedAtMs, String catalogVersion,
                                Map<Integer, QuestRecord> quests, String questCoverage, int questPoints,
                                Map<String, DiaryRecord> diaries, String diaryCoverage,
-                               CombatRecord combat, String combatCoverage)
-    {
+                               CombatRecord combat, String combatCoverage) {
         this.capturedAtMs = capturedAtMs;
         this.catalogVersion = catalogVersion;
         this.quests = Collections.unmodifiableMap(new LinkedHashMap<>(quests));
@@ -41,54 +39,44 @@ public final class ProgressObservation
         this.combatCoverage = combat == null ? ProgressCoverage.UNAVAILABLE : combatCoverage;
     }
 
-    public long getCapturedAtMs()
-    {
+    public long getCapturedAtMs() {
         return capturedAtMs;
     }
 
-    public String getCatalogVersion()
-    {
+    public String getCatalogVersion() {
         return catalogVersion;
     }
 
-    public Map<Integer, QuestRecord> getQuests()
-    {
+    public Map<Integer, QuestRecord> getQuests() {
         return quests;
     }
 
-    public String getQuestCoverage()
-    {
+    public String getQuestCoverage() {
         return questCoverage;
     }
 
-    public int getQuestPoints()
-    {
+    public int getQuestPoints() {
         return questPoints;
     }
 
-    public Map<String, DiaryRecord> getDiaries()
-    {
+    public Map<String, DiaryRecord> getDiaries() {
         return diaries;
     }
 
-    public String getDiaryCoverage()
-    {
+    public String getDiaryCoverage() {
         return diaryCoverage;
     }
 
-    public CombatRecord getCombat()
-    {
+    public CombatRecord getCombat() {
         return combat;
     }
 
-    public String getCombatCoverage()
-    {
+    public String getCombatCoverage() {
         return combatCoverage;
     }
 
     /** True when every category is usable, i.e. the scan passed all readiness checks. */
-    public boolean fullyUsable()
-    {
+    public boolean fullyUsable() {
         return ProgressCoverage.isUsable(questCoverage)
                 && ProgressCoverage.isUsable(diaryCoverage)
                 && ProgressCoverage.isUsable(combatCoverage);

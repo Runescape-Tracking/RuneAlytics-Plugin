@@ -12,24 +12,20 @@ import static org.junit.Assert.assertTrue;
  * Covers the single-flight + coalesce contract used to keep overlapping
  * loot syncs from dropping a user-initiated request.
  */
-public class SyncCoordinatorTest
-{
+public class SyncCoordinatorTest {
     private SyncCoordinator coordinator;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         coordinator = new SyncCoordinator();
     }
 
-    private static SyncRequest req(SyncRequest.Priority priority, boolean full, String reason)
-    {
+    private static SyncRequest req(SyncRequest.Priority priority, boolean full, String reason) {
         return new SyncRequest(priority, full, reason);
     }
 
     @Test
-    public void tryStartSync_firstCallerWins()
-    {
+    public void tryStartSync_firstCallerWins() {
         assertTrue(coordinator.tryStartSync(req(SyncRequest.Priority.AUTO, false, "auto")));
         assertTrue(coordinator.isSyncRunning());
         assertFalse(coordinator.tryStartSync(req(SyncRequest.Priority.LOGIN, true, "login")));
@@ -37,8 +33,7 @@ public class SyncCoordinatorTest
     }
 
     @Test
-    public void endSync_returnsCoalescedPendingAndClearsSlot()
-    {
+    public void endSync_returnsCoalescedPendingAndClearsSlot() {
         coordinator.tryStartSync(req(SyncRequest.Priority.AUTO, false, "auto"));
         coordinator.tryStartSync(req(SyncRequest.Priority.LOGIN, false, "login"));
         coordinator.tryStartSync(req(SyncRequest.Priority.MANUAL, true, "manual"));
@@ -53,16 +48,14 @@ public class SyncCoordinatorTest
     }
 
     @Test
-    public void endSync_withNoPending_returnsNull()
-    {
+    public void endSync_withNoPending_returnsNull() {
         coordinator.tryStartSync(req(SyncRequest.Priority.AUTO, false, "auto"));
         assertNull(coordinator.endSync());
         assertTrue(coordinator.tryStartSync(req(SyncRequest.Priority.AUTO, false, "next")));
     }
 
     @Test
-    public void mergeWith_takesHigherPriorityAndOrsFullReconcile()
-    {
+    public void mergeWith_takesHigherPriorityAndOrsFullReconcile() {
         SyncRequest merged = req(SyncRequest.Priority.AUTO, false, "auto")
                 .mergeWith(req(SyncRequest.Priority.LOGOUT, true, "logout"));
 
@@ -72,8 +65,7 @@ public class SyncCoordinatorTest
     }
 
     @Test
-    public void mergeWith_null_returnsThis()
-    {
+    public void mergeWith_null_returnsThis() {
         SyncRequest original = req(SyncRequest.Priority.MANUAL, true, "click");
         assertEquals(original, original.mergeWith(null));
     }

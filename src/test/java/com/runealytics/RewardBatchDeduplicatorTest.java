@@ -14,15 +14,13 @@ import static org.junit.Assert.assertTrue;
  * Covers the canonical fingerprinting and windowed batch dedupe used to stop
  * reopened chest/reward interfaces from re-recording the same reward.
  */
-public class RewardBatchDeduplicatorTest
-{
+public class RewardBatchDeduplicatorTest {
     private static final long T0 = 1_000_000L;
 
     // ── Fingerprint canonicalisation ─────────────────────────────────────────
 
     @Test
-    public void fingerprint_isOrderIndependent()
-    {
+    public void fingerprint_isOrderIndependent() {
         List<ItemStack> a = Arrays.asList(new ItemStack(995, 5000), new ItemStack(560, 120));
         List<ItemStack> b = Arrays.asList(new ItemStack(560, 120), new ItemStack(995, 5000));
         assertEquals(RewardBatchDeduplicator.fingerprint("Barrows", a),
@@ -30,8 +28,7 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void fingerprint_mergesSplitStacks()
-    {
+    public void fingerprint_mergesSplitStacks() {
         List<ItemStack> split  = Arrays.asList(new ItemStack(995, 2000), new ItemStack(995, 3000));
         List<ItemStack> merged = Collections.singletonList(new ItemStack(995, 5000));
         assertEquals(RewardBatchDeduplicator.fingerprint("Barrows", split),
@@ -39,8 +36,7 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void fingerprint_differsByQuantitySourceAndItem()
-    {
+    public void fingerprint_differsByQuantitySourceAndItem() {
         List<ItemStack> base = Collections.singletonList(new ItemStack(995, 5000));
 
         assertNotEquals(RewardBatchDeduplicator.fingerprint("Barrows", base),
@@ -54,8 +50,7 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void fingerprint_sourceCaseInsensitive()
-    {
+    public void fingerprint_sourceCaseInsensitive() {
         List<ItemStack> items = Collections.singletonList(new ItemStack(995, 100));
         assertEquals(RewardBatchDeduplicator.fingerprint("Barrows", items),
                 RewardBatchDeduplicator.fingerprint("BARROWS", items));
@@ -64,8 +59,7 @@ public class RewardBatchDeduplicatorTest
     // ── Windowed dedupe ───────────────────────────────────────────────────────
 
     @Test
-    public void isDuplicate_sameBatchInsideWindowIsSuppressed()
-    {
+    public void isDuplicate_sameBatchInsideWindowIsSuppressed() {
         RewardBatchDeduplicator dedupe = new RewardBatchDeduplicator();
         List<ItemStack> chest = Arrays.asList(new ItemStack(4740, 150), new ItemStack(995, 25_000));
 
@@ -75,8 +69,7 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void isDuplicate_differentBatchIsAccepted()
-    {
+    public void isDuplicate_differentBatchIsAccepted() {
         RewardBatchDeduplicator dedupe = new RewardBatchDeduplicator();
         assertFalse(dedupe.isDuplicate("Barrows",
                 Collections.singletonList(new ItemStack(4740, 150)), T0));
@@ -85,8 +78,7 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void isDuplicate_sameBatchAfterWindowIsAccepted()
-    {
+    public void isDuplicate_sameBatchAfterWindowIsAccepted() {
         RewardBatchDeduplicator dedupe = new RewardBatchDeduplicator(5_000L);
         List<ItemStack> batch = Collections.singletonList(new ItemStack(995, 100));
 
@@ -96,8 +88,7 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void isDuplicate_sourcesAreIndependent()
-    {
+    public void isDuplicate_sourcesAreIndependent() {
         RewardBatchDeduplicator dedupe = new RewardBatchDeduplicator();
         List<ItemStack> batch = Collections.singletonList(new ItemStack(995, 100));
 
@@ -107,16 +98,14 @@ public class RewardBatchDeduplicatorTest
     }
 
     @Test
-    public void isDuplicate_emptyOrNullNeverDedupes()
-    {
+    public void isDuplicate_emptyOrNullNeverDedupes() {
         RewardBatchDeduplicator dedupe = new RewardBatchDeduplicator();
         assertFalse(dedupe.isDuplicate("Barrows", Collections.emptyList(), T0));
         assertFalse(dedupe.isDuplicate("Barrows", null, T0));
     }
 
     @Test
-    public void clear_forgetsAcceptedBatches()
-    {
+    public void clear_forgetsAcceptedBatches() {
         RewardBatchDeduplicator dedupe = new RewardBatchDeduplicator();
         List<ItemStack> batch = Collections.singletonList(new ItemStack(995, 100));
 

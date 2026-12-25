@@ -40,8 +40,7 @@ import javax.inject.Singleton;
  */
 @Slf4j
 @Singleton
-public class CurrentPlayerIdentityService
-{
+public class CurrentPlayerIdentityService {
     private final Client           client;
     private final RuneAlyticsState state;
 
@@ -54,8 +53,7 @@ public class CurrentPlayerIdentityService
     private volatile String lastKnownAccountKey;
 
     @Inject
-    public CurrentPlayerIdentityService(Client client, RuneAlyticsState state)
-    {
+    public CurrentPlayerIdentityService(Client client, RuneAlyticsState state) {
         this.client = client;
         this.state  = state;
     }
@@ -66,8 +64,7 @@ public class CurrentPlayerIdentityService
      * Returns the normalized display name of the currently logged-in
      * RuneScape account, or {@code null} if no player is available.
      */
-    public String getCurrentNormalizedUsername()
-    {
+    public String getCurrentNormalizedUsername() {
         Player localPlayer = client.getLocalPlayer();
         if (localPlayer == null) return null;
 
@@ -83,8 +80,7 @@ public class CurrentPlayerIdentityService
      * <p>MUST be called on the client thread (reads live client state). Safe to
      * call repeatedly — it is a no-op when no player is rendered.</p>
      */
-    public void rememberCurrentPlayer()
-    {
+    public void rememberCurrentPlayer() {
         String current = getCurrentNormalizedUsername();
         if (current != null) lastKnownAccountKey = current;
     }
@@ -94,8 +90,7 @@ public class CurrentPlayerIdentityService
      * has been observed this session. Useful for a logout flush, when the live
      * player is already gone.
      */
-    public String getLastKnownAccountKey()
-    {
+    public String getLastKnownAccountKey() {
         return lastKnownAccountKey;
     }
 
@@ -104,8 +99,7 @@ public class CurrentPlayerIdentityService
      * account (or when no account is linked yet). Used to guard a logout flush
      * against pushing one account's data under another's link.
      */
-    public boolean isLinkedAccount(String accountKey)
-    {
+    public boolean isLinkedAccount(String accountKey) {
         if (accountKey == null) return false;
         String linkedName = getLinkedNormalizedUsername();
         return linkedName == null || linkedName.isEmpty() || linkedName.equals(accountKey);
@@ -118,8 +112,7 @@ public class CurrentPlayerIdentityService
      * <p>This is the normalized username of the currently logged-in player.
      * Returns {@code null} if the player is not available (not logged in).</p>
      */
-    public String getAccountKey()
-    {
+    public String getAccountKey() {
         return getCurrentNormalizedUsername();
     }
 
@@ -134,18 +127,14 @@ public class CurrentPlayerIdentityService
      *       currently logged in.</li>
      * </ul>
      */
-    public boolean canSync()
-    {
+    public boolean canSync() {
         String currentName = getCurrentNormalizedUsername();
-        if (currentName == null)
-        {
-            log.debug("[identity] canSync=false: no local player / not logged in");
+        if (currentName == null) {
             return false;
         }
 
         String linkedName = getLinkedNormalizedUsername();
-        if (linkedName != null && !linkedName.isEmpty() && !linkedName.equals(currentName))
-        {
+        if (linkedName != null && !linkedName.isEmpty() && !linkedName.equals(currentName)) {
             log.debug("[identity] canSync=false: account mismatch — linked='{}' current='{}'",
                     linkedName, currentName);
             return false;
@@ -158,17 +147,14 @@ public class CurrentPlayerIdentityService
      * Returns a human-readable explanation of why sync is blocked, or
      * {@code null} if sync is allowed.
      */
-    public String getMismatchMessage()
-    {
+    public String getMismatchMessage() {
         String currentName = getCurrentNormalizedUsername();
-        if (currentName == null)
-        {
+        if (currentName == null) {
             return "Log into a RuneScape account before syncing loot.";
         }
 
         String linkedName = getLinkedNormalizedUsername();
-        if (linkedName != null && !linkedName.isEmpty() && !linkedName.equals(currentName))
-        {
+        if (linkedName != null && !linkedName.isEmpty() && !linkedName.equals(currentName)) {
             return "RuneAlytics is linked to \u2018" + linkedName
                     + "\u2019, but RuneLite is logged in as \u2018" + currentName
                     + "\u2019. Switch accounts or re-verify the plugin to sync loot.";
@@ -193,8 +179,7 @@ public class CurrentPlayerIdentityService
      * @param  name  raw display name, may be {@code null}
      * @return normalized name, or {@code null} if the input is {@code null}/empty
      */
-    public static String normalizeUsername(String name)
-    {
+    public static String normalizeUsername(String name) {
         if (name == null) return null;
 
         // Replace non-breaking space (U+00A0) with regular space.
@@ -219,8 +204,7 @@ public class CurrentPlayerIdentityService
      * account, sourced from {@link RuneAlyticsState#getVerifiedUsername()}.
      * Returns {@code null} when no account is linked.
      */
-    private String getLinkedNormalizedUsername()
-    {
+    private String getLinkedNormalizedUsername() {
         return normalizeUsername(state.getVerifiedUsername());
     }
 }

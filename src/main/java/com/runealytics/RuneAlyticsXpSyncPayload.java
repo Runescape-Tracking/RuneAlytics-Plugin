@@ -17,8 +17,7 @@ import java.util.List;
  * {@link RunealyticsApiClient#syncXpSession} so it never ends up in a logged
  * payload body.</p>
  */
-final class RuneAlyticsXpSyncPayload
-{
+final class RuneAlyticsXpSyncPayload {
     /** Normalized RuneScape username of the account this session belongs to. */
     final String username;
     /** RuneLite rsprofile / account identifier, if resolvable ({@code null} otherwise). */
@@ -39,8 +38,7 @@ final class RuneAlyticsXpSyncPayload
 
     RuneAlyticsXpSyncPayload(String username, String profileId, String gameMode, String accountType,
                              long sessionStartSec, long durationSec, long totalXp,
-                             boolean ended, List<SkillEntry> skills)
-    {
+                             boolean ended, List<SkillEntry> skills) {
         this.username        = username;
         this.profileId       = profileId;
         this.gameMode        = gameMode;
@@ -53,16 +51,14 @@ final class RuneAlyticsXpSyncPayload
     }
 
     /** Per-skill line item in the payload. */
-    static final class SkillEntry
-    {
+    static final class SkillEntry {
         final String skill;      // lowercase skill name
         final long   xpGained;   // gained this session
         final long   xpPerHour;
         final int    level;      // current level
         final long   currentXp;  // current total XP
 
-        SkillEntry(String skill, long xpGained, long xpPerHour, int level, long currentXp)
-        {
+        SkillEntry(String skill, long xpGained, long xpPerHour, int level, long currentXp) {
             this.skill     = skill;
             this.xpGained  = xpGained;
             this.xpPerHour = xpPerHour;
@@ -90,8 +86,7 @@ final class RuneAlyticsXpSyncPayload
      * }
      * </pre>
      */
-    JsonObject toJson()
-    {
+    JsonObject toJson() {
         JsonObject root = new JsonObject();
         root.addProperty("username",     username);
         root.addProperty("session_start", sessionStartSec);
@@ -100,14 +95,12 @@ final class RuneAlyticsXpSyncPayload
         root.addProperty("ended",        ended);
         root.addProperty("game_mode",    gameMode    != null ? gameMode    : "regular");
         root.addProperty("account_type", accountType != null ? accountType : "normal");
-        if (profileId != null && !profileId.isEmpty())
-        {
+        if (profileId != null && !profileId.isEmpty()) {
             root.addProperty("profile_id", profileId);
         }
 
         JsonArray skillsArr = new JsonArray();
-        for (SkillEntry e : skills)
-        {
+        for (SkillEntry e : skills) {
             JsonObject s = new JsonObject();
             s.addProperty("skill",       e.skill);
             s.addProperty("xp_gained",   e.xpGained);

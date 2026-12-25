@@ -35,8 +35,7 @@ import java.util.function.LongSupplier;
  * <p>Pure Java (widget group ids are plain ints supplied by the plugin), so
  * the logic is fully unit-testable without a client.</p>
  */
-public class InventoryDiffGuard
-{
+public class InventoryDiffGuard {
     // ── Tracked widget group IDs (stable OSRS interface ids) ────────────────
     static final int GROUP_BANK           = 12;
     static final int GROUP_BANK_PIN       = 213;
@@ -51,8 +50,7 @@ public class InventoryDiffGuard
 
     private static final Set<Integer> TRACKED_GROUPS = buildTrackedGroups();
 
-    private static Set<Integer> buildTrackedGroups()
-    {
+    private static Set<Integer> buildTrackedGroups() {
         Set<Integer> s = new HashSet<>();
         s.add(GROUP_BANK);
         s.add(GROUP_BANK_PIN);
@@ -84,32 +82,26 @@ public class InventoryDiffGuard
     /** True while any tracked interface is open — volatile mirror of openGroups. */
     private volatile boolean anyOpen = false;
 
-    public InventoryDiffGuard()
-    {
+    public InventoryDiffGuard() {
         this(System::currentTimeMillis);
     }
 
     /** Test seam: deterministic clock. */
-    InventoryDiffGuard(LongSupplier clock)
-    {
+    InventoryDiffGuard(LongSupplier clock) {
         this.clock = clock;
     }
 
     /** Feed from {@code WidgetLoaded}: marks a tracked interface as open. */
-    public synchronized void onWidgetLoaded(int groupId)
-    {
-        if (TRACKED_GROUPS.contains(groupId))
-        {
+    public synchronized void onWidgetLoaded(int groupId) {
+        if (TRACKED_GROUPS.contains(groupId)) {
             openGroups.add(groupId);
             anyOpen = true;
         }
     }
 
     /** Feed from {@code WidgetClosed}: starts the close cooldown. */
-    public synchronized void onWidgetClosed(int groupId)
-    {
-        if (openGroups.remove(groupId))
-        {
+    public synchronized void onWidgetClosed(int groupId) {
+        if (openGroups.remove(groupId)) {
             lastCloseAt = clock.getAsLong();
             anyOpen = !openGroups.isEmpty();
         }
@@ -120,16 +112,14 @@ public class InventoryDiffGuard
      *         or within {@value #CLOSE_COOLDOWN_MS} ms of the last one closing
      *         — inventory-diff loot attribution must be skipped.
      */
-    public boolean shouldSuppressInventoryDiff()
-    {
+    public boolean shouldSuppressInventoryDiff() {
         if (anyOpen) return true;
         long closedAt = lastCloseAt;
         return closedAt != 0L && clock.getAsLong() - closedAt < CLOSE_COOLDOWN_MS;
     }
 
     /** Clears all state (logout / account switch / plugin restart). */
-    public synchronized void reset()
-    {
+    public synchronized void reset() {
         openGroups.clear();
         anyOpen = false;
         lastCloseAt = 0L;

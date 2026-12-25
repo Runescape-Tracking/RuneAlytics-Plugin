@@ -14,29 +14,24 @@ import java.awt.event.MouseEvent;
  * there; right-clicks pass through so the overlay's right-click menu still opens.
  * Nothing is consumed while the overlay draws nothing.
  */
-public class PrivacyOverlayMouseListener extends MouseAdapter
-{
+public class PrivacyOverlayMouseListener extends MouseAdapter {
     private final PrivacyStatusOverlay overlay;
     private boolean swallowing;
 
     @Inject
-    public PrivacyOverlayMouseListener(PrivacyStatusOverlay overlay)
-    {
+    public PrivacyOverlayMouseListener(PrivacyStatusOverlay overlay) {
         this.overlay = overlay;
     }
 
     @Override
-    public MouseEvent mousePressed(MouseEvent e)
-    {
+    public MouseEvent mousePressed(MouseEvent e) {
         swallowing = false;
         if (!SwingUtilities.isLeftMouseButton(e) || e.isAltDown()) return e;   // alt = RuneLite overlay drag
         Rectangle b = overlay.getBounds();
         if (b == null || b.isEmpty() || !b.contains(e.getPoint())) return e;
         Point p = new Point(e.getX() - b.x, e.getY() - b.y);
-        for (PrivacyStatusOverlay.Hit h : overlay.hits())
-        {
-            if (h.area.contains(p))
-            {
+        for (PrivacyStatusOverlay.Hit h : overlay.hits()) {
+            if (h.area.contains(p)) {
                 swallowing = true;
                 e.consume();
                 if (h.action != null) h.action.run();
@@ -47,17 +42,14 @@ public class PrivacyOverlayMouseListener extends MouseAdapter
     }
 
     @Override
-    public MouseEvent mouseReleased(MouseEvent e)
-    {
+    public MouseEvent mouseReleased(MouseEvent e) {
         if (swallowing && SwingUtilities.isLeftMouseButton(e)) e.consume();
         return e;
     }
 
     @Override
-    public MouseEvent mouseClicked(MouseEvent e)
-    {
-        if (swallowing && SwingUtilities.isLeftMouseButton(e))
-        {
+    public MouseEvent mouseClicked(MouseEvent e) {
+        if (swallowing && SwingUtilities.isLeftMouseButton(e)) {
             e.consume();
             swallowing = false;
         }

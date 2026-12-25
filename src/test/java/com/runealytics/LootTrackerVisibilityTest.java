@@ -26,22 +26,19 @@ import static org.mockito.Mockito.when;
  * {@link LootStorageManager} (null verified username short-circuits disk)
  * so persist + rehydrate paths are exercised.
  */
-public class LootTrackerVisibilityTest
-{
+public class LootTrackerVisibilityTest {
     private LootStorageManager storage;
     private LootTrackerManager manager;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         RuneAlyticsState state = mock(RuneAlyticsState.class);
         when(state.getVerifiedUsername()).thenReturn(null);
         storage = new LootStorageManager(state, new Gson());
         manager = newManager(storage);
     }
 
-    private static LootTrackerManager newManager(LootStorageManager storageManager)
-    {
+    private static LootTrackerManager newManager(LootStorageManager storageManager) {
         return new LootTrackerManager(
                 mock(Client.class),
                 mock(ClientThread.class),
@@ -52,13 +49,10 @@ public class LootTrackerVisibilityTest
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 mock(ScheduledExecutorService.class),
-                new Gson(),
-                mock(DoomEncounterTracker.class),
-                mock(GroundItemAttributor.class));
+                new Gson());
     }
 
-    private static LootStorageData.DropRecord drop(int id, String name, int qty, long total, int ge, int alch)
-    {
+    private static LootStorageData.DropRecord drop(int id, String name, int qty, long total, int ge, int alch) {
         LootStorageData.DropRecord d = new LootStorageData.DropRecord();
         d.setItemId(id);
         d.setItemName(name);
@@ -69,8 +63,7 @@ public class LootTrackerVisibilityTest
         return d;
     }
 
-    private void addZulrahKill(LootStorageData.DropRecord... drops)
-    {
+    private void addZulrahKill(LootStorageData.DropRecord... drops) {
         storage.addKill("Zulrah", 2042, 100, 1, 330, 0, Arrays.asList(drops));
         manager.refreshFromStorage();
     }
@@ -78,8 +71,7 @@ public class LootTrackerVisibilityTest
     // ── hide / unhide drops ──────────────────────────────────────────────────
 
     @Test
-    public void hideAndUnhideDrop_roundTripsThroughStorage()
-    {
+    public void hideAndUnhideDrop_roundTripsThroughStorage() {
         addZulrahKill(drop(4151, "Abyssal whip", 1, 100L, 50, 10));
 
         assertFalse(manager.isDropHidden("Zulrah", 4151));
@@ -98,8 +90,7 @@ public class LootTrackerVisibilityTest
     }
 
     @Test
-    public void hideAndUnhideBoss_roundTripsThroughStorage()
-    {
+    public void hideAndUnhideBoss_roundTripsThroughStorage() {
         addZulrahKill(drop(4151, "Abyssal whip", 1, 100L, 50, 10));
 
         assertFalse(manager.isBossHidden("Zulrah"));
@@ -119,8 +110,7 @@ public class LootTrackerVisibilityTest
     // ── delete ───────────────────────────────────────────────────────────────
 
     @Test
-    public void deleteDropForNpc_removesFromKillsAggregatesAndTracksDeletion()
-    {
+    public void deleteDropForNpc_removesFromKillsAggregatesAndTracksDeletion() {
         addZulrahKill(
                 drop(4151, "Abyssal whip", 1, 100L, 50, 10),
                 drop(995, "Coins", 50, 50L, 1, 0));
@@ -142,8 +132,7 @@ public class LootTrackerVisibilityTest
     }
 
     @Test
-    public void deleteDropForNpc_clearsHideFlagAndPreloadedCache()
-    {
+    public void deleteDropForNpc_clearsHideFlagAndPreloadedCache() {
         LootStorageData.BossKillData boss = new LootStorageData.BossKillData();
         boss.setNpcName("Zulrah");
         boss.setNpcId(2042);
@@ -182,16 +171,14 @@ public class LootTrackerVisibilityTest
     }
 
     @Test
-    public void deleteDropForNpc_unknownBoss_isNoOp()
-    {
+    public void deleteDropForNpc_unknownBoss_isNoOp() {
         manager.deleteDropForNpc("Nobody", 1);
         manager.deleteDropForNpc("Zulrah", 4151);
         assertTrue(storage.getCurrentData().getDeletedDropsByBoss().isEmpty());
     }
 
     @Test
-    public void getStorageDropsForBoss_skipsDeletedItemsLeftInAggregates()
-    {
+    public void getStorageDropsForBoss_skipsDeletedItemsLeftInAggregates() {
         addZulrahKill(
                 drop(4151, "Abyssal whip", 1, 100L, 50, 10),
                 drop(995, "Coins", 50, 50L, 1, 0));
@@ -204,8 +191,7 @@ public class LootTrackerVisibilityTest
     }
 
     @Test
-    public void refreshFromStorage_purgesDeletedItemsStillInKillHistory()
-    {
+    public void refreshFromStorage_purgesDeletedItemsStillInKillHistory() {
         addZulrahKill(
                 drop(4151, "Abyssal whip", 1, 100L, 50, 10),
                 drop(995, "Coins", 50, 50L, 1, 0));
@@ -224,16 +210,14 @@ public class LootTrackerVisibilityTest
     // ── zero-value auto-hide ─────────────────────────────────────────────────
 
     @Test
-    public void cleanupZeroValueDrops_hidesWorthlessNonPetDrops()
-    {
+    public void cleanupZeroValueDrops_hidesWorthlessNonPetDrops() {
         addZulrahKill(drop(1, "Junk", 1, 0L, 0, 0));
         manager.cleanupZeroValueDrops();
         assertTrue(manager.isDropHidden("Zulrah", 1));
     }
 
     @Test
-    public void cleanupZeroValueDrops_neverHidesPets()
-    {
+    public void cleanupZeroValueDrops_neverHidesPets() {
         LootStorageData.DropRecord pet = drop(13247, "Pet snakeling", 1, 0L, 0, 0);
         pet.setPet(true);
         addZulrahKill(pet);
@@ -242,8 +226,7 @@ public class LootTrackerVisibilityTest
     }
 
     @Test
-    public void cleanupZeroValueDrops_unhidesSkillingAndPickpocketLoot()
-    {
+    public void cleanupZeroValueDrops_unhidesSkillingAndPickpocketLoot() {
         storage.addKill("Skilling: Farming", 0, 1, 1, 330, 0,
                 Collections.singletonList(drop(1947, "Grain", 1, 0L, 0, 0)));
         storage.addKill("Pickpocket: Guard", 0, 1, 1, 330, 0,
@@ -259,15 +242,13 @@ public class LootTrackerVisibilityTest
     }
 
     @Test
-    public void getStorageDropsForBoss_unknownBoss_isEmpty()
-    {
+    public void getStorageDropsForBoss_unknownBoss_isEmpty() {
         assertTrue(manager.getStorageDropsForBoss("Nobody").isEmpty());
         assertNull(manager.getBossKillStats("Nobody"));
     }
 
     @Test
-    public void getStorageDropsForBoss_sortsPetsThenUntradeablesThenValue()
-    {
+    public void getStorageDropsForBoss_sortsPetsThenUntradeablesThenValue() {
         LootStorageData.DropRecord pet = drop(13247, "Pet", 1, 0L, 0, 0);
         pet.setPet(true);
         addZulrahKill(

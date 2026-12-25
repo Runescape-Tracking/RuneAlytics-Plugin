@@ -25,8 +25,7 @@ import static org.mockito.Mockito.when;
  * directory, and loot files from older releases are migrated out of the root
  * of {@code .runelite}.
  */
-public class LootStorageManagerFileTest
-{
+public class LootStorageManagerFileTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
@@ -35,34 +34,29 @@ public class LootStorageManagerFileTest
     private Filepath pluginPath;
 
     @Before
-    public void setUp() throws Exception
-    {
+    public void setUp() throws Exception {
         legacyDir = tmp.newFolder("dot-runelite");
         pluginDir = new File(tmp.getRoot(), "plugin-data");
         pluginDir.mkdirs();
         pluginPath = Filepath.Unchecked.getRooted(pluginDir.toPath()).joinSegment("runealytics").rooted();
     }
 
-    private LootStorageManager managerFor(String username)
-    {
+    private LootStorageManager managerFor(String username) {
         RuneAlyticsState state = mock(RuneAlyticsState.class);
         when(state.getVerifiedUsername()).thenReturn(username);
         return new LootStorageManager(state, new Gson());
     }
 
-    private static void write(File file, String content) throws Exception
-    {
+    private static void write(File file, String content) throws Exception {
         Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String read(File file) throws Exception
-    {
+    private static String read(File file) throws Exception {
         return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
     }
 
     @Test
-    public void saveAndLoad_roundTripInsidePluginDirectory()
-    {
+    public void saveAndLoad_roundTripInsidePluginDirectory() {
         LootStorageManager manager = managerFor("Some Player");
         manager.setDataDirectory(pluginPath);
         manager.loadData();
@@ -81,8 +75,7 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void noDataDirectory_skipsDiskAndKeepsDataInMemory()
-    {
+    public void noDataDirectory_skipsDiskAndKeepsDataInMemory() {
         LootStorageManager manager = managerFor("player");
         assertNull(manager.getStorageFile("player"));
 
@@ -94,8 +87,7 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void migrate_movesLegacyFilesIntoPluginDirectory() throws Exception
-    {
+    public void migrate_movesLegacyFilesIntoPluginDirectory() throws Exception {
         File legacy = new File(legacyDir, "runealytics-loot-player_one.json");
         write(legacy, "{\"username\":\"player one\"}");
 
@@ -109,8 +101,7 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void migrate_neverOverwritesExistingFile() throws Exception
-    {
+    public void migrate_neverOverwritesExistingFile() throws Exception {
         File legacy = new File(legacyDir, "runealytics-loot-player.json");
         write(legacy, "old");
         File existing = new File(pluginDir, "runealytics/loot-player.json");
@@ -124,8 +115,7 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void migrate_removesLegacyTempFilesAndIgnoresUnrelatedFiles() throws Exception
-    {
+    public void migrate_removesLegacyTempFilesAndIgnoresUnrelatedFiles() throws Exception {
         File legacyTmp = new File(legacyDir, "runealytics-loot-player.json.tmp");
         write(legacyTmp, "partial");
         File unrelated = new File(legacyDir, "settings.properties");
@@ -139,16 +129,14 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void migrate_toleratesMissingLegacyDirectory()
-    {
+    public void migrate_toleratesMissingLegacyDirectory() {
         LootStorageManager.migrateLegacyFiles(new File(tmp.getRoot(), "missing"), pluginPath);
         LootStorageManager.migrateLegacyFiles(null, pluginPath);
         assertFalse(new File(pluginDir, "runealytics").exists());
     }
 
     @Test
-    public void setDataDirectory_doesNotMigrateLegacyFiles() throws Exception
-    {
+    public void setDataDirectory_doesNotMigrateLegacyFiles() throws Exception {
         File legacy = new File(legacyDir, "runealytics-loot-player.json");
         write(legacy, "{\"username\":\"player\",\"revision\":7}");
 
@@ -160,8 +148,7 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void migrateLegacyLootFiles_movesIntoPluginDirectory() throws Exception
-    {
+    public void migrateLegacyLootFiles_movesIntoPluginDirectory() throws Exception {
         File legacy = new File(legacyDir, "runealytics-loot-player.json");
         write(legacy, "{\"username\":\"player\",\"revision\":3}");
 
@@ -174,8 +161,7 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void save_afterLoadingLegacy_movesFileAndKeepsRevision() throws Exception
-    {
+    public void save_afterLoadingLegacy_movesFileAndKeepsRevision() throws Exception {
         LootStorageManager manager = managerFor("player");
         manager.setDataDirectory(pluginPath);
         manager.migrateLegacyLootFiles(legacyDir);
@@ -196,15 +182,13 @@ public class LootStorageManagerFileTest
     }
 
     @Test
-    public void save_doesNotCreateNewFileWhileLegacyMoveFails() throws Exception
-    {
+    public void save_doesNotCreateNewFileWhileLegacyMoveFails() throws Exception {
         File legacy = new File(legacyDir, "runealytics-loot-player.json");
         write(legacy, "{\"username\":\"player\",\"revision\":42}");
         Assume.assumeTrue("legacy file must be unreadable to force the move to fail",
                 legacy.setReadable(false));
 
-        try
-        {
+        try {
             LootStorageManager manager = managerFor("player");
             manager.setDataDirectory(pluginPath);
             manager.migrateLegacyLootFiles(legacyDir);
@@ -213,10 +197,54 @@ public class LootStorageManagerFileTest
 
             assertFalse(new File(pluginDir, "runealytics/loot-player.json").exists());
             assertTrue(legacy.isFile());
-        }
-        finally
-        {
+        } finally {
             legacy.setReadable(true);
         }
+    }
+
+    @Test
+    public void save_concurrentSavesAndClearNeverCorruptOrResurrectData() throws Exception {
+        LootStorageManager manager = managerFor("player");
+        manager.setDataDirectory(pluginPath);
+        manager.loadData();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<?>> tasks = new java.util.ArrayList<>();
+        for (int t = 0; t < 3; t++) {
+            final int id = t;
+            tasks.add(pool.submit((java.util.concurrent.Callable<Void>) () -> {
+                start.await();
+                for (int i = 0; i < 20; i++) {
+                    manager.addKill("Vorkath", 8059, 732, id * 20 + i + 1, 301, 0, java.util.Collections.emptyList());
+                    manager.saveData();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (int i = 0; i < 10; i++) manager.flushNow();
+        for (java.util.concurrent.Future<?> f : tasks) f.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+        // Clear while another save is triggered; the cleared state must win on disk.
+        java.util.concurrent.Future<?> bgSave = pool.submit(manager::saveData);
+        manager.clearData();
+        bgSave.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        pool.shutdownNow();
+
+        LootStorageManager reloaded = managerFor("player");
+        reloaded.setDataDirectory(pluginPath);
+        LootStorageData data = reloaded.loadData();
+        assertEquals("player", data.getUsername());
+        assertTrue("cleared data must not be resurrected by an older save", data.getBossKills().isEmpty());
+        assertFalse(new File(pluginDir, "runealytics/loot-player.json.tmp").exists());
+    }
+
+    @Test
+    public void completionsSent_handlesNullPendingList() {
+        LootStorageManager manager = managerFor("player");
+        manager.setDataDirectory(pluginPath);
+        manager.loadData().setPendingCompletions(null);
+        manager.completionsSent(java.util.Collections.singletonList(new CompletionTracker.Completion()));
     }
 }

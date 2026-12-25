@@ -14,19 +14,16 @@ import static org.junit.Assert.assertTrue;
  * passed in explicitly (activeNow), so XP/hr, AFK-pausing and time-to-level are
  * fully controllable without any real wall-clock dependency.
  */
-public class RuneAlyticsXpSkillStateTest
-{
+public class RuneAlyticsXpSkillStateTest {
     private static final long AFK = 60_000L; // 1 min AFK timeout
     private static final boolean IGNORE_AFK = true;
 
-    private RuneAlyticsXpSkillState state(long baselineXp)
-    {
+    private RuneAlyticsXpSkillState state(long baselineXp) {
         return new RuneAlyticsXpSkillState(Skill.MINING, baselineXp);
     }
 
     @Test
-    public void constructor_setsBaselineWithNoGains()
-    {
+    public void constructor_setsBaselineWithNoGains() {
         RuneAlyticsXpSkillState s = state(1_000);
         assertEquals(1_000, s.getStartXp());
         assertEquals(1_000, s.getCurrentXp());
@@ -36,8 +33,7 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void record_firstForwardGain_startsSessionAndCountsGain()
-    {
+    public void record_firstForwardGain_startsSessionAndCountsGain() {
         RuneAlyticsXpSkillState s = state(0);
         int gained = s.record(500, 1_000L, 0L, false, AFK);
 
@@ -49,8 +45,7 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void record_nonForwardObservation_isIgnored()
-    {
+    public void record_nonForwardObservation_isIgnored() {
         RuneAlyticsXpSkillState s = state(1_000);
         assertEquals(0, s.record(1_000, 10L, 10L, false, AFK)); // equal
         assertEquals(0, s.record(900, 20L, 20L, false, AFK));   // lower
@@ -59,8 +54,7 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void record_accumulatesGainsMostRecentFirst()
-    {
+    public void record_accumulatesGainsMostRecentFirst() {
         RuneAlyticsXpSkillState s = state(0);
         s.record(100, 1L, 0L, false, AFK);
         s.record(300, 2L, 0L, false, AFK);
@@ -74,12 +68,10 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void recentDrops_cappedAtMax()
-    {
+    public void recentDrops_cappedAtMax() {
         RuneAlyticsXpSkillState s = state(0);
         long xp = 0;
-        for (int i = 0; i < RuneAlyticsXpSkillState.MAX_RECENT_DROPS + 10; i++)
-        {
+        for (int i = 0; i < RuneAlyticsXpSkillState.MAX_RECENT_DROPS + 10; i++) {
             xp += 10;
             s.record(xp, i, i, false, AFK);
         }
@@ -87,12 +79,10 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void samples_downSampledUnderCap()
-    {
+    public void samples_downSampledUnderCap() {
         RuneAlyticsXpSkillState s = state(0);
         long xp = 0;
-        for (int i = 0; i < RuneAlyticsXpSkillState.MAX_SAMPLES + 5; i++)
-        {
+        for (int i = 0; i < RuneAlyticsXpSkillState.MAX_SAMPLES + 5; i++) {
             xp += 5;
             s.record(xp, i, i, false, AFK);
         }
@@ -101,8 +91,7 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void levelProgress_zeroAtBoundaryAndFractionalMidway()
-    {
+    public void levelProgress_zeroAtBoundaryAndFractionalMidway() {
         long l50 = Experience.getXpForLevel(50);
         RuneAlyticsXpSkillState atBoundary = state(l50);
         assertEquals(0.0, atBoundary.levelProgress(), 1e-9);
@@ -114,16 +103,14 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void xpToNextLevel_matchesExperienceTable()
-    {
+    public void xpToNextLevel_matchesExperienceTable() {
         long l50 = Experience.getXpForLevel(50);
         RuneAlyticsXpSkillState s = state(l50);
         assertEquals(Experience.getXpForLevel(51) - l50, s.xpToNextLevel());
     }
 
     @Test
-    public void xpPerHour_zeroBeforeThreeSecondsThenScales()
-    {
+    public void xpPerHour_zeroBeforeThreeSecondsThenScales() {
         RuneAlyticsXpSkillState s = state(0);
         s.record(1_000, 1L, 0L, false, AFK); // first gain at active=0
 
@@ -133,8 +120,7 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void activeMillis_excludesAfkGapWhenEnabled()
-    {
+    public void activeMillis_excludesAfkGapWhenEnabled() {
         RuneAlyticsXpSkillState s = state(0);
         s.record(100, 1L, 0L, IGNORE_AFK, AFK);        // first gain, active=0
         s.record(200, 2L, 200_000L, IGNORE_AFK, AFK);  // gap 200k > 60k → 140k paused
@@ -146,15 +132,13 @@ public class RuneAlyticsXpSkillStateTest
     }
 
     @Test
-    public void timeToNextLevelMs_negativeWhenNoRate()
-    {
+    public void timeToNextLevelMs_negativeWhenNoRate() {
         RuneAlyticsXpSkillState s = state(0);
         assertEquals(-1L, s.timeToNextLevelMs(3_600_000L, false, AFK)); // no gains yet
     }
 
     @Test
-    public void resetRate_clearsTimingButKeepsGains()
-    {
+    public void resetRate_clearsTimingButKeepsGains() {
         RuneAlyticsXpSkillState s = state(0);
         s.record(1_000, 1L, 0L, false, AFK);
         s.resetRate();

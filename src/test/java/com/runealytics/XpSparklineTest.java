@@ -11,19 +11,16 @@ import static org.junit.Assert.assertEquals;
  * increment selection, round-up, and axis labels) that determines how the XP/hr
  * chart is drawn. Pure arithmetic — no Swing painting involved.
  */
-public class XpSparklineTest
-{
+public class XpSparklineTest {
     @Test
-    public void percentile_handlesEmptyNullAndClampsIndex()
-    {
+    public void percentile_handlesEmptyNullAndClampsIndex() {
         assertEquals(0L, XpSparkline.percentile(null, 0.9));
         assertEquals(0L, XpSparkline.percentile(Collections.emptyList(), 0.9));
         assertEquals(42L, XpSparkline.percentile(Collections.singletonList(42L), 0.5));
     }
 
     @Test
-    public void percentile_picksFlooredIndex()
-    {
+    public void percentile_picksFlooredIndex() {
         // (size-1)*pct, floored, clamped to [0, size-1].
         assertEquals(10L, XpSparkline.percentile(Arrays.asList(10L, 20L, 30L, 40L, 50L), 0.0));
         assertEquals(40L, XpSparkline.percentile(Arrays.asList(10L, 20L, 30L, 40L, 50L), 0.9));
@@ -31,8 +28,7 @@ public class XpSparklineTest
     }
 
     @Test
-    public void incrementFor_selectsBandByMagnitude()
-    {
+    public void incrementFor_selectsBandByMagnitude() {
         assertEquals(25_000L, XpSparkline.incrementFor(50_000));
         assertEquals(25_000L, XpSparkline.incrementFor(100_000));   // boundary: not > 100k
         assertEquals(50_000L, XpSparkline.incrementFor(100_001));
@@ -41,8 +37,7 @@ public class XpSparklineTest
     }
 
     @Test
-    public void roundUpToIncrement_reachesOrExceedsValue()
-    {
+    public void roundUpToIncrement_reachesOrExceedsValue() {
         // top starts at increment*(GRID_LINES-1) = increment*4.
         assertEquals(100_000L, XpSparkline.roundUpToIncrement(0, 25_000));
         assertEquals(100_000L, XpSparkline.roundUpToIncrement(100_000, 25_000));
@@ -51,8 +46,7 @@ public class XpSparklineTest
     }
 
     @Test
-    public void axisLabel_formatsUnitsWithTrimmedMillions()
-    {
+    public void axisLabel_formatsUnitsWithTrimmedMillions() {
         assertEquals("999", XpSparkline.axisLabel(999));
         assertEquals("1k", XpSparkline.axisLabel(1_000));
         assertEquals("25k", XpSparkline.axisLabel(25_000));

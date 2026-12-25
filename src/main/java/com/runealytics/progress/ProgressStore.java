@@ -6,8 +6,7 @@ import java.io.IOException;
  * Per-account local storage for {@link ProgressOutbox} files. Implementations are
  * called only from background threads.
  */
-public interface ProgressStore
-{
+public interface ProgressStore {
     /** @return the stored JSON, or {@code null} when there is none */
     String read(String fileName) throws IOException;
 

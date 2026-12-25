@@ -14,13 +14,11 @@ package com.runealytics;
  *   <li>{@link #timeToLevel(long)} — {@code 3h 24m}</li>
  * </ul>
  */
-final class XpFormat
-{
+final class XpFormat {
     private XpFormat() {}
 
     /** {@code 1250 -> "1,250"} */
-    static String comma(long n)
-    {
+    static String comma(long n) {
         return String.format("%,d", n);
     }
 
@@ -28,8 +26,7 @@ final class XpFormat
      * Lower-case compact form: {@code 1250 -> "1.3k"}, {@code 1_400_000 -> "1.4m"}.
      * Mirrors RuneLite's own short XP style.
      */
-    static String compact(long n)
-    {
+    static String compact(long n) {
         long a = Math.abs(n);
         if (a < 1_000)         return Long.toString(n);
         if (a < 1_000_000)     return trim(n / 1_000.0) + "k";
@@ -44,8 +41,7 @@ final class XpFormat
      * <p>Thousands render as a whole-number {@code K}; millions/billions render
      * with two decimals so large session totals stay readable.</p>
      */
-    static String compactUpper(long n)
-    {
+    static String compactUpper(long n) {
         long a = Math.abs(n);
         if (a < 1_000)         return Long.toString(n);
         if (a < 1_000_000)     return (n / 1_000) + "K";
@@ -54,18 +50,15 @@ final class XpFormat
     }
 
     /** Drops a trailing {@code .0} so {@code 42.0 -> "42"} but {@code 42.1 -> "42.1"}. */
-    private static String trim(double v)
-    {
-        if (v == Math.floor(v) && !Double.isInfinite(v))
-        {
+    private static String trim(double v) {
+        if (v == Math.floor(v) && !Double.isInfinite(v)) {
             return Long.toString((long) v);
         }
         return String.format("%.1f", v);
     }
 
     /** Milliseconds -> {@code "02:14:33"} (always HH:MM:SS, hours uncapped). */
-    static String duration(long ms)
-    {
+    static String duration(long ms) {
         if (ms < 0) ms = 0;
         long totalSec = ms / 1_000L;
         long h = totalSec / 3_600L;
@@ -78,8 +71,7 @@ final class XpFormat
      * Milliseconds -> human "time to level" string: {@code "3h 24m"}, {@code "24m 10s"},
      * {@code "45s"}. Returns {@code "—"} (em dash) for unknown / non-positive input.
      */
-    static String timeToLevel(long ms)
-    {
+    static String timeToLevel(long ms) {
         if (ms <= 0) return "—";
         long totalSec = ms / 1_000L;
         long h = totalSec / 3_600L;
@@ -96,8 +88,7 @@ final class XpFormat
      * Short "time ago" label for recent XP drops: {@code "just now"},
      * {@code "3 min ago"}, {@code "2h ago"}.
      */
-    static String ago(long elapsedMs)
-    {
+    static String ago(long elapsedMs) {
         if (elapsedMs < 0) elapsedMs = 0;
         long sec = elapsedMs / 1_000L;
         if (sec < 5)   return "just now";

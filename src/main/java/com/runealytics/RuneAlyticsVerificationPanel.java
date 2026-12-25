@@ -18,8 +18,7 @@ import java.io.IOException;
 import java.util.concurrent.ScheduledExecutorService;
 
 @Singleton
-public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
-{
+public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase {
     private static final String VERIFY_PATH  = "/verify-runelite";
     private static final String CONFIG_GROUP = "runealytics";
 
@@ -46,8 +45,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
             RuneAlyticsState         runeAlyticsState,
             RunealyticsConfig        config,
             ScheduledExecutorService executorService,
-            ConfigManager            configManager)
-    {
+            ConfigManager            configManager) {
         this.httpClient       = httpClient;
         this.client           = client;
         this.runeAlyticsState = runeAlyticsState;
@@ -64,33 +62,28 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
     // ── Per-account token storage (keyed by lowercase RSN) ──────────────────
 
     /** Saves an auth token for a specific account. */
-    public void saveAccountToken(String rsn, String token)
-    {
+    public void saveAccountToken(String rsn, String token) {
         configManager.setConfiguration(CONFIG_GROUP, accountKey(rsn), token);
     }
 
     /** Returns the stored token for a specific account, or null if none. */
-    public String loadAccountToken(String rsn)
-    {
+    public String loadAccountToken(String rsn) {
         String token = configManager.getConfiguration(CONFIG_GROUP, accountKey(rsn));
         return (token == null || token.isEmpty()) ? null : token;
     }
 
     /** Removes the stored token for a specific account. */
-    public void clearAccountToken(String rsn)
-    {
+    public void clearAccountToken(String rsn) {
         configManager.setConfiguration(CONFIG_GROUP, accountKey(rsn), "");
     }
 
-    private static String accountKey(String rsn)
-    {
+    private static String accountKey(String rsn) {
         return "token_" + rsn.toLowerCase().replace(' ', '_');
     }
 
     // ── UI ───────────────────────────────────────────────────────────────────
 
-    private void buildUi()
-    {
+    private void buildUi() {
         addSectionTitle("RuneAlytics Account Linking");
         addSubtitle("Connect your RuneLite client with your RuneAlytics account.");
 
@@ -111,34 +104,28 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
         add(Box.createVerticalGlue());
     }
 
-    private void wireEvents()
-    {
+    private void wireEvents() {
         verifyButton.addActionListener(e -> verifyAccount());
         codeField.addActionListener(e -> verifyAccount());
     }
 
-    public void refreshLoginState()
-    {
+    public void refreshLoginState() {
         SwingUtilities.invokeLater(this::updateUi);
     }
 
-    public void setVerificationStatusListener(Runnable listener)
-    {
+    public void setVerificationStatusListener(Runnable listener) {
         this.verificationStatusListener = listener;
     }
 
-    private void updateUi()
-    {
-        if (!runeAlyticsState.isLoggedIn())
-        {
+    private void updateUi() {
+        if (!runeAlyticsState.isLoggedIn()) {
             setControlsEnabled(false);
             codeField.setText("");
             statusLabel.setText("Log into RuneScape first to link your account.");
             return;
         }
 
-        if (verifying)
-        {
+        if (verifying) {
             setControlsEnabled(false);
             statusLabel.setText("Verifying with RuneAlytics...");
             return;
@@ -151,8 +138,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
         String rsn = runeAlyticsState.getVerifiedUsername();
         if (rsn == null && client.getLocalPlayer() != null)
             rsn = client.getLocalPlayer().getName().trim().toLowerCase();
-        if (rsn != null)
-        {
+        if (rsn != null) {
             String stored = loadAccountToken(rsn);
             String wanted  = stored != null ? stored : "";
             if (!wanted.equals(codeField.getText().trim()))
@@ -162,19 +148,15 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
         // Button is ALWAYS enabled when logged in — users can re-link at any time
         setControlsEnabled(true);
 
-        if (runeAlyticsState.isVerified())
-        {
+        if (runeAlyticsState.isVerified()) {
             statusLabel.setText("Linked" + (rsn != null ? " as " + rsn : "")
                     + ". Enter a new code to re-link.");
-        }
-        else
-        {
+        } else {
             statusLabel.setText("Enter the link code from RuneAlytics.com.");
         }
     }
 
-    private void setControlsEnabled(boolean enabled)
-    {
+    private void setControlsEnabled(boolean enabled) {
         codeField.setEnabled(enabled);
         verifyButton.setEnabled(enabled);
         apiResponseArea.setEnabled(true);
@@ -182,26 +164,22 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
 
     // ── Verification request ─────────────────────────────────────────────────
 
-    private void verifyAccount()
-    {
+    private void verifyAccount() {
         if (!runeAlyticsState.isLoggedIn()
                 || client.getGameState() != GameState.LOGGED_IN
-                || client.getLocalPlayer() == null)
-        {
+                || client.getLocalPlayer() == null) {
             verifying = false;
             updateUi();
             return;
         }
 
         String code = codeField.getText().trim().toUpperCase();
-        if (code.isEmpty())
-        {
+        if (code.isEmpty()) {
             statusLabel.setText("Enter the code from RuneAlytics.com.");
             apiResponseArea.setText("");
             return;
         }
-        if (code.length() != 6)
-        {
+        if (code.length() != 6) {
             statusLabel.setText("Code must be exactly 6 characters.");
             apiResponseArea.setText("");
             return;
@@ -219,16 +197,13 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
             String  rawResponse   = null;
             String  errorMessage  = null;
 
-            try
-            {
+            try {
                 JsonObject payload = new JsonObject();
                 payload.addProperty("verification_code", code);
                 payload.addProperty("osrs_rsn", rsn);
 
                 String payloadJson = payload.toString();
                 String fullUrl     = config.apiUrl() + VERIFY_PATH;
-
-                log.debug("[Verify] POST {} | payload={}", fullUrl, payloadJson);
 
                 RequestBody body    = RequestBody.create(RuneAlyticsHttp.JSON, payloadJson);
                 Request     request = new Request.Builder()
@@ -238,13 +213,10 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
                         .addHeader("Accept",       "application/json")
                         .build();
 
-                try (Response response = httpClient.newCall(request).execute())
-                {
+                try (Response response = httpClient.newCall(request).execute()) {
                     int    code2      = response.code();
                     rawResponse   = response.body() != null ? response.body().string() : "";
                     serverMessage = RuneAlyticsJson.extractMessage(rawResponse);
-
-                    log.debug("[Verify] Response HTTP {} | body={}", code2, rawResponse);
 
                     // Only HTTP status matters — 2xx = success
                     success = response.isSuccessful();
@@ -252,9 +224,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
                         errorMessage = (serverMessage != null && !serverMessage.isEmpty())
                                 ? serverMessage : "HTTP " + code2;
                 }
-            }
-            catch (IOException ex)
-            {
+            } catch (IOException ex) {
                 errorMessage = ex.getMessage();
                 log.debug("[Verify] Request failed: {}", ex.getMessage());
             }
@@ -271,8 +241,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
                 String debugHeader = "POST " + config.apiUrl() + VERIFY_PATH
                         + "\nPayload: " + sentPayload + "\n\n";
 
-                if (finalSuccess)
-                {
+                if (finalSuccess) {
                     // Store token keyed to this RSN — completely separate from every other account
                     saveAccountToken(rsn, code);
                     // Mirror into the global config field so it always reflects the active account
@@ -287,9 +256,7 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
                     statusLabel.setText(msg);
                     apiResponseArea.setText(debugHeader + "✓ " + msg
                             + (finalRawResponse.isEmpty() ? "" : "\n\nServer response:\n" + finalRawResponse));
-                }
-                else
-                {
+                } else {
                     // Clear any stored token for this account on failure
                     if (!rsn.isEmpty()) clearAccountToken(rsn);
                     config.authToken("");
@@ -317,15 +284,13 @@ public class RuneAlyticsVerificationPanel extends RuneAlyticsPanelBase
         });
     }
 
-    private void notifyVerificationStatusChange()
-    {
+    private void notifyVerificationStatusChange() {
         if (verificationStatusListener != null)
             verificationStatusListener.run();
     }
 
     @Override
-    public void onDataRefresh()
-    {
+    public void onDataRefresh() {
         SwingUtilities.invokeLater(this::updateUi);
     }
 }

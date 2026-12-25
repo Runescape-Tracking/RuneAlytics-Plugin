@@ -26,20 +26,17 @@ import static org.mockito.Mockito.when;
  * mocked to {@code null}, which short-circuits all disk I/O in save/load while
  * leaving the aggregation, dedup and merge logic fully exercised.
  */
-public class LootStorageManagerTest
-{
+public class LootStorageManagerTest {
     private LootStorageManager manager;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         RuneAlyticsState state = mock(RuneAlyticsState.class);
         when(state.getVerifiedUsername()).thenReturn(null);
         manager = new LootStorageManager(state, new Gson());
     }
 
-    private static LootStorageData.DropRecord drop(int id, int qty, long total, int ge, int alch)
-    {
+    private static LootStorageData.DropRecord drop(int id, int qty, long total, int ge, int alch) {
         LootStorageData.DropRecord d = new LootStorageData.DropRecord();
         d.setItemId(id);
         d.setItemName("item" + id);
@@ -51,8 +48,7 @@ public class LootStorageManagerTest
     }
 
     private static LootStorageData.KillRecord kill(long ts, int killNumber, boolean synced,
-                                                   LootStorageData.DropRecord... drops)
-    {
+                                                   LootStorageData.DropRecord... drops) {
         LootStorageData.KillRecord k = new LootStorageData.KillRecord();
         k.setTimestamp(ts);
         k.setKillNumber(killNumber);
@@ -62,8 +58,7 @@ public class LootStorageManagerTest
     }
 
     private static LootStorageData.BossKillData boss(String name, int killCount, int prestige,
-                                                     LootStorageData.KillRecord... kills)
-    {
+                                                     LootStorageData.KillRecord... kills) {
         LootStorageData.BossKillData b = new LootStorageData.BossKillData();
         b.setNpcName(name);
         b.setKillCount(killCount);
@@ -75,8 +70,7 @@ public class LootStorageManagerTest
     // ── addKill ────────────────────────────────────────────────────────────────
 
     @Test
-    public void addKill_aggregatesQuantitiesAndKillCount()
-    {
+    public void addKill_aggregatesQuantitiesAndKillCount() {
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0,
                 Arrays.asList(drop(4151, 2, 100L, 50, 10)));
         manager.addKill("Zulrah", 2042, 100, 2, 330, 0,
@@ -94,8 +88,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_refreshesZeroGePriceFromLaterDrop()
-    {
+    public void addKill_refreshesZeroGePriceFromLaterDrop() {
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0,
                 Arrays.asList(drop(4151, 1, 0L, 0, 0)));
         manager.addKill("Zulrah", 2042, 100, 2, 330, 0,
@@ -108,8 +101,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_copiesDropsListDefensively()
-    {
+    public void addKill_copiesDropsListDefensively() {
         List<LootStorageData.DropRecord> drops = new ArrayList<>();
         drops.add(drop(4151, 1, 100L, 50, 10));
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0, drops);
@@ -121,8 +113,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_nullDrops_recordsEmptyKill()
-    {
+    public void addKill_nullDrops_recordsEmptyKill() {
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0, null);
 
         LootStorageData.BossKillData b = manager.getCurrentData().getBossKills().get("Zulrah");
@@ -132,8 +123,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_marksPetOnAggregateAndIncrementsRevision()
-    {
+    public void addKill_marksPetOnAggregateAndIncrementsRevision() {
         long before = manager.getCurrentData().getRevision();
         LootStorageData.DropRecord pet = drop(12646, 1, 0L, 0, 0);
         pet.setPet(true);
@@ -147,8 +137,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_sameItemTwiceInOneKill_sumsAggregate()
-    {
+    public void addKill_sameItemTwiceInOneKill_sumsAggregate() {
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0, Arrays.asList(
                 drop(995, 50, 50L, 1, 0),
                 drop(995, 25, 25L, 1, 0)));
@@ -161,8 +150,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_storesLocationOnKillRecord()
-    {
+    public void addKill_storesLocationOnKillRecord() {
         PlayerLocationSnapshot loc = new PlayerLocationSnapshot(
                 0, 3200, 3200, 12850, 10, 20, 400, 400,
                 "Misthalin", "Lumbridge", false, 330, 1_700_000_000L);
@@ -178,28 +166,21 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void addKill_concurrentSameBoss_keepsEveryKill() throws Exception
-    {
+    public void addKill_concurrentSameBoss_keepsEveryKill() throws Exception {
         int n = 40;
         ExecutorService pool = Executors.newFixedThreadPool(8);
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(n);
-        for (int i = 0; i < n; i++)
-        {
+        for (int i = 0; i < n; i++) {
             final int killNumber = i + 1;
             pool.execute(() -> {
-                try
-                {
+                try {
                     start.await();
                     manager.addKill("Zulrah", 2042, 100, killNumber, 330, 0,
                             Collections.singletonList(drop(4151, 1, 10L, 10, 1)));
-                }
-                catch (InterruptedException ignore)
-                {
+                } catch (InterruptedException ignore) {
                     // CountDownLatch.wait was cancelled; still count this worker done.
-                }
-                finally
-                {
+                } finally {
                     done.countDown();
                 }
             });
@@ -219,8 +200,7 @@ public class LootStorageManagerTest
     // ── appendDropsToLastKill ────────────────────────────────────────────────
 
     @Test
-    public void appendDropsToLastKill_mergesIntoLastKillAndMarksUnsynced()
-    {
+    public void appendDropsToLastKill_mergesIntoLastKillAndMarksUnsynced() {
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0,
                 Arrays.asList(drop(4151, 1, 100L, 50, 10)));
         // mark synced so we can assert the append flips it back
@@ -236,8 +216,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void appendDropsToLastKill_noOpForNullEmptyOrMissingBoss()
-    {
+    public void appendDropsToLastKill_noOpForNullEmptyOrMissingBoss() {
         // No currentData yet, nothing loaded — must not throw.
         manager.appendDropsToLastKill("Zulrah", Arrays.asList(drop(1, 1, 1L, 1, 1)));
 
@@ -252,8 +231,7 @@ public class LootStorageManagerTest
     // ── sync queries ─────────────────────────────────────────────────────────
 
     @Test
-    public void unsyncedKills_reflectSyncState()
-    {
+    public void unsyncedKills_reflectSyncState() {
         manager.addKill("Zulrah", 2042, 100, 1, 330, 0, Arrays.asList(drop(1, 1, 1L, 1, 1)));
         assertEquals(1, manager.getUnsyncedKills("Zulrah").size());
         assertTrue(manager.getAllUnsyncedKills().containsKey("Zulrah"));
@@ -264,8 +242,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void markKillsSynced_onlyWithinRange()
-    {
+    public void markKillsSynced_onlyWithinRange() {
         LootStorageData data = manager.getCurrentData();
         data.getBossKills().put("Zulrah", boss("Zulrah", 2, 0,
                 kill(1000L, 1, false, drop(1, 1, 1L, 1, 1)),
@@ -279,16 +256,14 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void unsyncedKills_unknownBoss_isEmpty()
-    {
+    public void unsyncedKills_unknownBoss_isEmpty() {
         assertTrue(manager.getUnsyncedKills("Nobody").isEmpty());
     }
 
     // ── mergeServerData ──────────────────────────────────────────────────────
 
     @Test
-    public void mergeServerData_skipsWhenClientHasEqualOrMoreKills()
-    {
+    public void mergeServerData_skipsWhenClientHasEqualOrMoreKills() {
         LootStorageData data = manager.getCurrentData();
         data.getBossKills().put("Zulrah", boss("Zulrah", 5, 0));
 
@@ -301,8 +276,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_addsNewBossWithRealData()
-    {
+    public void mergeServerData_addsNewBossWithRealData() {
         Map<String, LootStorageData.BossKillData> server = new HashMap<>();
         server.put("Vorkath", boss("Vorkath", 2, 1,
                 kill(1000L, 1, false, drop(4151, 1, 100L, 50, 10))));
@@ -317,8 +291,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_skipsEmptyPlaceholderBoss()
-    {
+    public void mergeServerData_skipsEmptyPlaceholderBoss() {
         Map<String, LootStorageData.BossKillData> server = new HashMap<>();
         server.put("Ghost", boss("Ghost", 0, 0)); // no kills, no drops, 0 KC
         manager.mergeServerData(server);
@@ -327,8 +300,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_dedupsByTimestampWithinOneSecond()
-    {
+    public void mergeServerData_dedupsByTimestampWithinOneSecond() {
         LootStorageData data = manager.getCurrentData();
         data.getBossKills().put("Zulrah", boss("Zulrah", 1, 0,
                 kill(10_000L, 1, true, drop(1, 1, 1L, 1, 1))));
@@ -345,8 +317,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_dedupsByPositiveKillNumber()
-    {
+    public void mergeServerData_dedupsByPositiveKillNumber() {
         LootStorageData data = manager.getCurrentData();
         data.getBossKills().put("Zulrah", boss("Zulrah", 1, 0,
                 kill(1000L, 7, true, drop(1, 1, 1L, 1, 1))));
@@ -361,8 +332,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_killCountOnlyUpdateTakesPrestigeMaxAndRecalcsValue()
-    {
+    public void mergeServerData_killCountOnlyUpdateTakesPrestigeMaxAndRecalcsValue() {
         LootStorageData data = manager.getCurrentData();
         data.getBossKills().put("Zulrah", boss("Zulrah", 1, 3,
                 kill(500L, 1, true, drop(4151, 1, 100L, 50, 10))));
@@ -380,8 +350,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_stripsDeletedDropsFromIncomingKills()
-    {
+    public void mergeServerData_stripsDeletedDropsFromIncomingKills() {
         manager.getCurrentData().getDeletedDropsByBoss()
                 .computeIfAbsent("Zulrah", k -> new java.util.HashSet<>()).add(4151);
 
@@ -402,8 +371,7 @@ public class LootStorageManagerTest
     }
 
     @Test
-    public void mergeServerData_keepsKillWhenEveryDropWasDeleted()
-    {
+    public void mergeServerData_keepsKillWhenEveryDropWasDeleted() {
         manager.getCurrentData().getDeletedDropsByBoss()
                 .computeIfAbsent("Zulrah", k -> new java.util.HashSet<>()).add(4151);
 

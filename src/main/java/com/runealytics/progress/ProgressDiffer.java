@@ -26,18 +26,15 @@ import java.util.function.Supplier;
  *       event; the website decides whether to accept them.</li>
  * </ul>
  */
-public final class ProgressDiffer
-{
+public final class ProgressDiffer {
     /** Upper bound on transitions from a single scan (protects the outbox and payload size). */
     static final int MAX_TRANSITIONS_PER_DIFF = 500;
 
-    private ProgressDiffer()
-    {
+    private ProgressDiffer() {
     }
 
     /** Result of one diff. Immutable. */
-    public static final class Result
-    {
+    public static final class Result {
         private final ProgressBaseline baseline;
         private final Set<Integer> changedQuests;
         private final Set<String> changedDiaries;
@@ -46,8 +43,7 @@ public final class ProgressDiffer
         private final int droppedTransitions;
 
         Result(ProgressBaseline baseline, Set<Integer> changedQuests, Set<String> changedDiaries,
-               boolean combatChanged, List<ProgressTransition> transitions, int droppedTransitions)
-        {
+               boolean combatChanged, List<ProgressTransition> transitions, int droppedTransitions) {
             this.baseline = baseline;
             this.changedQuests = Collections.unmodifiableSet(changedQuests);
             this.changedDiaries = Collections.unmodifiableSet(changedDiaries);
@@ -57,38 +53,31 @@ public final class ProgressDiffer
         }
 
         /** The updated baseline to keep for the next diff. */
-        public ProgressBaseline getBaseline()
-        {
+        public ProgressBaseline getBaseline() {
             return baseline;
         }
 
-        public Set<Integer> getChangedQuests()
-        {
+        public Set<Integer> getChangedQuests() {
             return changedQuests;
         }
 
-        public Set<String> getChangedDiaries()
-        {
+        public Set<String> getChangedDiaries() {
             return changedDiaries;
         }
 
-        public boolean isCombatChanged()
-        {
+        public boolean isCombatChanged() {
             return combatChanged;
         }
 
-        public List<ProgressTransition> getTransitions()
-        {
+        public List<ProgressTransition> getTransitions() {
             return transitions;
         }
 
-        public int getDroppedTransitions()
-        {
+        public int getDroppedTransitions() {
             return droppedTransitions;
         }
 
-        public boolean hasChanges()
-        {
+        public boolean hasChanges() {
             return !changedQuests.isEmpty() || !changedDiaries.isEmpty() || combatChanged || !transitions.isEmpty();
         }
     }
@@ -100,8 +89,7 @@ public final class ProgressDiffer
      * @param idFactory transition id generator (UUIDs in production; deterministic in tests)
      */
     public static Result diff(ProgressBaseline old, ProgressObservation obs, boolean catchUp,
-                              Supplier<String> idFactory)
-    {
+                              Supplier<String> idFactory) {
         if (old == null) old = ProgressBaseline.empty();
         final String detection = catchUp ? ProgressTransition.DETECTION_CATCH_UP : ProgressTransition.DETECTION_LIVE;
         final long now = obs.getCapturedAtMs();
@@ -114,17 +102,14 @@ public final class ProgressDiffer
         // ── Quests ───────────────────────────────────────────────────────────
         Map<Integer, QuestRecord> quests = old.getQuests();
         Long questsAt = old.getQuestsObservedAtMs();
-        if (ProgressCoverage.COMPLETE.equals(obs.getQuestCoverage()))
-        {
+        if (ProgressCoverage.COMPLETE.equals(obs.getQuestCoverage())) {
             Map<Integer, QuestRecord> prev = old.getQuests();
-            for (QuestRecord q : obs.getQuests().values())
-            {
+            for (QuestRecord q : obs.getQuests().values()) {
                 QuestRecord before = prev == null ? null : prev.get(q.getId());
                 if (before != null && before.equals(q)) continue;
                 changedQuests.add(q.getId());
                 if (before == null) continue; // historical import or quest new to the catalog
-                if (isQuestTransition(before.getStatus(), q.getStatus()))
-                {
+                if (isQuestTransition(before.getStatus(), q.getStatus())) {
                     transitions.add(new ProgressTransition(idFactory.get(), ProgressTransition.CATEGORY_QUEST,
                             String.valueOf(q.getId()), q.getName(), "state",
                             before.getStatus().name(), q.getStatus().name(), now, detection, questsAt));
@@ -137,28 +122,23 @@ public final class ProgressDiffer
         // ── Diaries ──────────────────────────────────────────────────────────
         Map<String, DiaryRecord> diaries = old.getDiaries();
         Long diariesAt = old.getDiariesObservedAtMs();
-        if (ProgressCoverage.COMPLETE.equals(obs.getDiaryCoverage()))
-        {
+        if (ProgressCoverage.COMPLETE.equals(obs.getDiaryCoverage())) {
             Map<String, DiaryRecord> prev = old.getDiaries();
-            for (DiaryRecord d : obs.getDiaries().values())
-            {
+            for (DiaryRecord d : obs.getDiaries().values()) {
                 DiaryRecord before = prev == null ? null : prev.get(d.key());
                 if (before != null && before.equals(d)) continue;
                 changedDiaries.add(d.key());
                 if (before == null) continue;
                 String name = d.getRegion() + " " + d.getTier();
-                if (before.getCompleteVar() == 0 && d.getCompleteVar() != 0)
-                {
+                if (before.getCompleteVar() == 0 && d.getCompleteVar() != 0) {
                     transitions.add(diaryTransition(idFactory, d, name, "complete",
                             before.getCompleteVar(), d.getCompleteVar(), now, detection, diariesAt));
                 }
-                if (before.getRewardVar() == 0 && d.getRewardVar() != 0)
-                {
+                if (before.getRewardVar() == 0 && d.getRewardVar() != 0) {
                     transitions.add(diaryTransition(idFactory, d, name, "reward",
                             before.getRewardVar(), d.getRewardVar(), now, detection, diariesAt));
                 }
-                if (d.getTaskCount() > before.getTaskCount())
-                {
+                if (d.getTaskCount() > before.getTaskCount()) {
                     transitions.add(diaryTransition(idFactory, d, name, "task_count",
                             before.getTaskCount(), d.getTaskCount(), now, detection, diariesAt));
                 }
@@ -171,16 +151,13 @@ public final class ProgressDiffer
         CombatRecord combat = old.getCombat();
         String combatCoverage = old.getCombatCoverage();
         Long combatAt = old.getCombatObservedAtMs();
-        if (ProgressCoverage.isUsable(obs.getCombatCoverage()) && obs.getCombat() != null)
-        {
+        if (ProgressCoverage.isUsable(obs.getCombatCoverage()) && obs.getCombat() != null) {
             CombatRecord before = old.getCombat();
             CombatRecord now2 = obs.getCombat();
-            if (before == null || !before.equals(now2) || !Objects.equals(combatCoverage, obs.getCombatCoverage()))
-            {
+            if (before == null || !before.equals(now2) || !Objects.equals(combatCoverage, obs.getCombatCoverage())) {
                 combatChanged = true;
             }
-            if (before != null)
-            {
+            if (before != null) {
                 addCombatTransitions(transitions, idFactory, before, now2, now, detection, combatAt);
             }
             combat = now2;
@@ -189,8 +166,7 @@ public final class ProgressDiffer
         }
 
         int dropped = 0;
-        if (transitions.size() > MAX_TRANSITIONS_PER_DIFF)
-        {
+        if (transitions.size() > MAX_TRANSITIONS_PER_DIFF) {
             dropped = transitions.size() - MAX_TRANSITIONS_PER_DIFF;
             transitions = new ArrayList<>(transitions.subList(0, MAX_TRANSITIONS_PER_DIFF));
         }
@@ -202,17 +178,14 @@ public final class ProgressDiffer
     }
 
     /** Forward movement only: NOT_STARTED→IN_PROGRESS, NOT_STARTED→COMPLETED, IN_PROGRESS→COMPLETED. */
-    static boolean isQuestTransition(QuestStatus from, QuestStatus to)
-    {
+    static boolean isQuestTransition(QuestStatus from, QuestStatus to) {
         if (from == null || to == null || from == to) return false;
         if (from == QuestStatus.UNKNOWN || to == QuestStatus.UNKNOWN) return false;
         return rank(to) > rank(from);
     }
 
-    private static int rank(QuestStatus s)
-    {
-        switch (s)
-        {
+    private static int rank(QuestStatus s) {
+        switch (s) {
             case NOT_STARTED: return 0;
             case IN_PROGRESS: return 1;
             case COMPLETED:   return 2;
@@ -221,27 +194,22 @@ public final class ProgressDiffer
     }
 
     private static ProgressTransition diaryTransition(Supplier<String> ids, DiaryRecord d, String name, String field,
-                                                      int from, int to, long now, String detection, Long prevAt)
-    {
+                                                      int from, int to, long now, String detection, Long prevAt) {
         return new ProgressTransition(ids.get(), ProgressTransition.CATEGORY_DIARY, d.key(), name, field,
                 String.valueOf(from), String.valueOf(to), now, detection, prevAt);
     }
 
     private static void addCombatTransitions(List<ProgressTransition> out, Supplier<String> ids,
                                              CombatRecord before, CombatRecord after,
-                                             long now, String detection, Long prevAt)
-    {
+                                             long now, String detection, Long prevAt) {
         // Newly set task bits. Key = "<varpId>:<bit>"; the website maps it to a task.
-        for (Map.Entry<Integer, Long> e : after.getTaskWords().entrySet())
-        {
+        for (Map.Entry<Integer, Long> e : after.getTaskWords().entrySet()) {
             long newWord = e.getValue() == null ? 0L : e.getValue();
             Long oldBoxed = before.getTaskWords().get(e.getKey());
             if (oldBoxed == null) continue; // varp new to the catalog: no previous value seen
             long gained = newWord & ~oldBoxed & 0xFFFF_FFFFL;
-            for (int bit = 0; bit < 32 && gained != 0; bit++)
-            {
-                if (CombatRecord.isBitSet(gained, bit))
-                {
+            for (int bit = 0; bit < 32 && gained != 0; bit++) {
+                if (CombatRecord.isBitSet(gained, bit)) {
                     out.add(new ProgressTransition(ids.get(), ProgressTransition.CATEGORY_CA_TASK,
                             e.getKey() + ":" + bit, null, "completed", "0", "1", now, detection, prevAt));
                 }
@@ -249,20 +217,16 @@ public final class ProgressDiffer
         }
 
         Map<String, Integer> status = new LinkedHashMap<>(after.getTierStatus());
-        for (Map.Entry<String, Integer> e : status.entrySet())
-        {
+        for (Map.Entry<String, Integer> e : status.entrySet()) {
             Integer prev = before.getTierStatus().get(e.getKey());
-            if (prev != null && !prev.equals(e.getValue()))
-            {
+            if (prev != null && !prev.equals(e.getValue())) {
                 out.add(new ProgressTransition(ids.get(), ProgressTransition.CATEGORY_CA_TIER, e.getKey(),
                         e.getKey(), "status", String.valueOf(prev), String.valueOf(e.getValue()), now, detection, prevAt));
             }
         }
-        for (Map.Entry<String, Integer> e : after.getLampClaimed().entrySet())
-        {
+        for (Map.Entry<String, Integer> e : after.getLampClaimed().entrySet()) {
             Integer prev = before.getLampClaimed().get(e.getKey());
-            if (prev != null && prev == 0 && e.getValue() != null && e.getValue() != 0)
-            {
+            if (prev != null && prev == 0 && e.getValue() != null && e.getValue() != 0) {
                 out.add(new ProgressTransition(ids.get(), ProgressTransition.CATEGORY_CA_TIER, e.getKey(),
                         e.getKey(), "lamp_claimed", "0", String.valueOf(e.getValue()), now, detection, prevAt));
             }

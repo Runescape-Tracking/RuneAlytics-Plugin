@@ -39,8 +39,7 @@ import static com.runealytics.RuneAlyticsXpTrackerPanel.XP_GREEN;
  * causes no structural relayout. Left-clicking the row opens that skill's detail
  * view; right-clicking opens a menu to reset the skill's XP/hr or session XP.</p>
  */
-class RuneAlyticsXpSkillRow extends JPanel
-{
+class RuneAlyticsXpSkillRow extends JPanel {
     private static final Font NAME_FONT  = new Font("Calibri", Font.BOLD, 13);
     private static final Font LVL_FONT    = new Font("Calibri", Font.PLAIN, 11);
     private static final Font VALUE_FONT  = new Font("Calibri", Font.BOLD, 12);
@@ -79,8 +78,7 @@ class RuneAlyticsXpSkillRow extends JPanel
     RuneAlyticsXpSkillRow(Skill skill, SkillIconManager iconManager, RunealyticsConfig config,
                           Consumer<Skill> onClick, Consumer<Skill> onResetRate,
                           Consumer<Skill> onResetSession, Consumer<Skill> onToggleHide,
-                          Consumer<Skill> onToggleFavorite)
-    {
+                          Consumer<Skill> onToggleFavorite) {
         this.skill      = skill;
         this.config     = config;
         this.skillColor = SkillColors.of(skill);
@@ -102,12 +100,9 @@ class RuneAlyticsXpSkillRow extends JPanel
 
         // Skill sprite on a circular MEDIUM_GRAY backing so it stays legible.
         XpSkillIcon iconLabel = new XpSkillIcon(24);
-        try
-        {
+        try {
             iconLabel.setImage(iconManager.getSkillImage(skill, true));
-        }
-        catch (Exception ignored)
-        {
+        } catch (Exception ignored) {
             // Fall back to an empty circle if icons are unavailable.
         }
 
@@ -201,50 +196,40 @@ class RuneAlyticsXpSkillRow extends JPanel
         installMouse(this, onClick, menu);
     }
 
-    private void installMouse(Component c, Consumer<Skill> onClick, JPopupMenu menu)
-    {
-        MouseAdapter ma = new MouseAdapter()
-        {
+    private void installMouse(Component c, Consumer<Skill> onClick, JPopupMenu menu) {
+        MouseAdapter ma = new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e)  { maybePopup(e, menu); }
             @Override public void mouseReleased(MouseEvent e) { maybePopup(e, menu); }
 
-            @Override public void mouseClicked(MouseEvent e)
-            {
-                if (SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger() && onClick != null)
-                {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger() && onClick != null) {
                     onClick.accept(skill);
                 }
             }
 
             @Override public void mouseEntered(MouseEvent e) { setBackground(HOVER_BG); repaint(); }
 
-            @Override public void mouseExited(MouseEvent e)
-            {
+            @Override public void mouseExited(MouseEvent e) {
                 Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(),
                         RuneAlyticsXpSkillRow.this);
                 if (!contains(p)) { setBackground(CARD_BG); repaint(); }
             }
         };
         c.addMouseListener(ma);
-        if (c instanceof java.awt.Container)
-        {
-            for (Component child : ((java.awt.Container) c).getComponents())
-            {
+        if (c instanceof java.awt.Container) {
+            for (Component child : ((java.awt.Container) c).getComponents()) {
                 installMouse(child, onClick, menu);
             }
         }
     }
 
-    private void maybePopup(MouseEvent e, JPopupMenu menu)
-    {
-        if (e.isPopupTrigger())
-        {
+    private void maybePopup(MouseEvent e, JPopupMenu menu) {
+        if (e.isPopupTrigger()) {
             menu.show(e.getComponent(), e.getX(), e.getY());
         }
     }
 
-    Skill getSkill()
-    {
+    Skill getSkill() {
         return skill;
     }
 
@@ -254,8 +239,7 @@ class RuneAlyticsXpSkillRow extends JPanel
      * @param activeNow active-session-clock ms (pauses when logged out) used for
      *                  all rate/time calculations
      */
-    void update(RuneAlyticsXpSkillState st, long activeNow, boolean hidden, boolean favorite)
-    {
+    void update(RuneAlyticsXpSkillState st, long activeNow, boolean hidden, boolean favorite) {
         boolean ignoreAfk = config.xpIgnoreAfk();
         long afk = Math.max(1, config.xpAfkTimeout()) * 60_000L;
 
@@ -276,20 +260,16 @@ class RuneAlyticsXpSkillRow extends JPanel
         // True XP-gained value (e.g. 1,441,027), never abbreviated.
         gainedLabel.setText(XpFormat.comma(st.getTotalGained()));
 
-        if (config.xpShowPerHour())
-        {
+        if (config.xpShowPerHour()) {
             rateLabel.setText(XpFormat.compactUpper(st.xpPerHour(activeNow, ignoreAfk, afk)) + "/hr");
             rateLabel.setVisible(true);
-        }
-        else
-        {
+        } else {
             rateLabel.setVisible(false);
         }
 
         boolean showBottom = !config.xpCompactMode();
         bottomRow.setVisible(showBottom);
-        if (showBottom)
-        {
+        if (showBottom) {
             bar.setFraction(st.levelProgress());
             infoLabel.setText(buildInfo(st, activeNow, ignoreAfk, afk));
             infoLabel.setVisible(true);
@@ -300,8 +280,7 @@ class RuneAlyticsXpSkillRow extends JPanel
      * Animation tick (driven by the panel) that fades the LIVE indicator without
      * needing a full data refresh — cheap: it no-ops unless the alpha changed.
      */
-    void tickLiveFade(long nowMs)
-    {
+    void tickLiveFade(long nowMs) {
         applyLiveFade(nowMs);
     }
 
@@ -310,27 +289,18 @@ class RuneAlyticsXpSkillRow extends JPanel
      * the last gain, then fading to nothing over {@link #LIVE_FADE_MS}. Hidden rows
      * never show LIVE.
      */
-    private void applyLiveFade(long nowMs)
-    {
+    private void applyLiveFade(long nowMs) {
         int alpha;
-        if (hiddenNow || lastGainWallMs <= 0L)
-        {
+        if (hiddenNow || lastGainWallMs <= 0L) {
             alpha = 0;
-        }
-        else
-        {
+        } else {
             long since = nowMs - lastGainWallMs;
-            if (since < LIVE_WINDOW_MS)
-            {
+            if (since < LIVE_WINDOW_MS) {
                 alpha = 255;
-            }
-            else if (since < LIVE_WINDOW_MS + LIVE_FADE_MS)
-            {
+            } else if (since < LIVE_WINDOW_MS + LIVE_FADE_MS) {
                 double t = (since - LIVE_WINDOW_MS) / (double) LIVE_FADE_MS;
                 alpha = (int) Math.round(255.0 * (1.0 - t));
-            }
-            else
-            {
+            } else {
                 alpha = 0;
             }
         }
@@ -338,12 +308,9 @@ class RuneAlyticsXpSkillRow extends JPanel
         if (alpha == lastLiveAlpha) return; // nothing changed — skip the repaint
         lastLiveAlpha = alpha;
 
-        if (alpha <= 0)
-        {
+        if (alpha <= 0) {
             if (liveLabel.isVisible()) liveLabel.setVisible(false);
-        }
-        else
-        {
+        } else {
             liveLabel.setForeground(new Color(
                     XP_GREEN.getRed(), XP_GREEN.getGreen(), XP_GREEN.getBlue(), alpha));
             if (!liveLabel.isVisible()) liveLabel.setVisible(true);
@@ -352,8 +319,7 @@ class RuneAlyticsXpSkillRow extends JPanel
     }
 
     /** Builds the "time-to-level · xp-to-next" info string for the bottom row. */
-    private String buildInfo(RuneAlyticsXpSkillState st, long activeNow, boolean ignoreAfk, long afk)
-    {
+    private String buildInfo(RuneAlyticsXpSkillState st, long activeNow, boolean ignoreAfk, long afk) {
         long toNext = st.xpToNextLevel();
         if (toNext <= 0) return "maxed";
 
@@ -368,8 +334,7 @@ class RuneAlyticsXpSkillRow extends JPanel
         return toNextStr;
     }
 
-    static String prettyName(Skill skill)
-    {
+    static String prettyName(Skill skill) {
         String n = skill.getName();
         if (n.isEmpty()) return n;
         return Character.toUpperCase(n.charAt(0)) + n.substring(1).toLowerCase();

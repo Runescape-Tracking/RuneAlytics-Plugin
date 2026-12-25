@@ -16,13 +16,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class ProgressDifferTest
-{
+public class ProgressDifferTest {
     private static final String COMPLETE = ProgressCoverage.COMPLETE;
 
     @Test
-    public void historicalImportUploadsEverythingButCreatesNoEvents()
-    {
+    public void historicalImportUploadsEverythingButCreatesNoEvents() {
         ProgressObservation first = obs(1_000, quests(1, QuestStatus.COMPLETED, 2, QuestStatus.IN_PROGRESS,
                 3, QuestStatus.NOT_STARTED), COMPLETE, diaries(diary("VARROCK", "EASY", 1, 1, 10)), combat(5, 3116, 0b101));
 
@@ -36,8 +34,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void questNotStartedToInProgressToCompletedIsDetectedLive()
-    {
+    public void questNotStartedToInProgressToCompletedIsDetectedLive() {
         ProgressBaseline b = ProgressDiffer.diff(null,
                 obs(1_000, quests(7, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true, ids()).getBaseline();
 
@@ -59,8 +56,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void completionWhilePluginWasOffIsLabelledCatchUp()
-    {
+    public void completionWhilePluginWasOffIsLabelledCatchUp() {
         ProgressBaseline b = ProgressDiffer.diff(null,
                 obs(1_000, quests(7, QuestStatus.IN_PROGRESS), COMPLETE, diaries(), null), true, ids()).getBaseline();
         ProgressDiffer.Result r = ProgressDiffer.diff(b,
@@ -71,8 +67,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void unavailableCategoryNeverOverwritesKnownProgress()
-    {
+    public void unavailableCategoryNeverOverwritesKnownProgress() {
         ProgressBaseline b = ProgressDiffer.diff(null,
                 obs(1_000, quests(1, QuestStatus.COMPLETED), COMPLETE, diaries(), null), true, ids()).getBaseline();
 
@@ -87,8 +82,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void unavailableOnFirstObservationLeavesCategoryUnobserved()
-    {
+    public void unavailableOnFirstObservationLeavesCategoryUnobserved() {
         ProgressDiffer.Result r = ProgressDiffer.diff(null,
                 obs(1_000, quests(1, QuestStatus.NOT_STARTED), ProgressCoverage.UNAVAILABLE, diaries(), null), true, ids());
         assertNull(r.getBaseline().getQuests());
@@ -96,8 +90,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void questRegressionIsUploadedWithoutAnEvent()
-    {
+    public void questRegressionIsUploadedWithoutAnEvent() {
         ProgressBaseline b = ProgressDiffer.diff(null,
                 obs(1_000, quests(1, QuestStatus.COMPLETED), COMPLETE, diaries(), null), true, ids()).getBaseline();
         ProgressDiffer.Result r = ProgressDiffer.diff(b,
@@ -107,8 +100,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void questNewToTheCatalogHasNoEvent()
-    {
+    public void questNewToTheCatalogHasNoEvent() {
         ProgressBaseline b = ProgressDiffer.diff(null,
                 obs(1_000, quests(1, QuestStatus.COMPLETED), COMPLETE, diaries(), null), true, ids()).getBaseline();
         ProgressDiffer.Result r = ProgressDiffer.diff(b,
@@ -120,8 +112,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void unchangedObservationReportsNoChanges()
-    {
+    public void unchangedObservationReportsNoChanges() {
         ProgressObservation o = obs(1_000, quests(1, QuestStatus.COMPLETED), COMPLETE,
                 diaries(diary("FALADOR", "HARD", 0, 0, 3)), combat(0, 3116, 1));
         ProgressBaseline b = ProgressDiffer.diff(null, o, true, ids()).getBaseline();
@@ -133,8 +124,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void diaryTasksCompleteAndRewardClaimedAreSeparateEvents()
-    {
+    public void diaryTasksCompleteAndRewardClaimedAreSeparateEvents() {
         ProgressBaseline b = ProgressDiffer.diff(null, obs(1_000, quests(), COMPLETE,
                 diaries(diary("ARDOUGNE", "EASY", 0, 0, 9)), null), true, ids()).getBaseline();
 
@@ -155,8 +145,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void combatTaskBitsIncludingBit31AreDetected()
-    {
+    public void combatTaskBitsIncludingBit31AreDetected() {
         ProgressBaseline b = ProgressDiffer.diff(null, obs(1_000, quests(), COMPLETE, diaries(),
                 combat(0, 3116, 0, 3117, 0)), true, ids()).getBaseline();
 
@@ -172,8 +161,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void clearedCombatBitsDoNotCreateEvents()
-    {
+    public void clearedCombatBitsDoNotCreateEvents() {
         ProgressBaseline b = ProgressDiffer.diff(null, obs(1_000, quests(), COMPLETE, diaries(),
                 combat(0, 3116, 0b11)), true, ids()).getBaseline();
         ProgressDiffer.Result r = ProgressDiffer.diff(b, obs(2_000, quests(), COMPLETE, diaries(),
@@ -183,12 +171,10 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void transitionsAreCappedPerDiff()
-    {
+    public void transitionsAreCappedPerDiff() {
         int[] before = new int[40];
         int[] after = new int[40];
-        for (int i = 0; i < 20; i++)
-        {
+        for (int i = 0; i < 20; i++) {
             before[2 * i] = 5000 + i;
             after[2 * i] = 5000 + i;
             after[2 * i + 1] = -1; // all 32 bits newly set → 640 transitions
@@ -202,8 +188,7 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void questTransitionRules()
-    {
+    public void questTransitionRules() {
         assertTrue(ProgressDiffer.isQuestTransition(QuestStatus.NOT_STARTED, QuestStatus.COMPLETED));
         assertTrue(ProgressDiffer.isQuestTransition(QuestStatus.IN_PROGRESS, QuestStatus.COMPLETED));
         assertFalse(ProgressDiffer.isQuestTransition(QuestStatus.COMPLETED, QuestStatus.IN_PROGRESS));
@@ -212,17 +197,13 @@ public class ProgressDifferTest
     }
 
     @Test
-    public void baselineMapsAreImmutable()
-    {
+    public void baselineMapsAreImmutable() {
         Map<Integer, QuestRecord> q = ProgressDiffer.diff(null,
                 obs(1, quests(1, QuestStatus.COMPLETED), COMPLETE, diaries(), null), true, ids()).getBaseline().getQuests();
-        try
-        {
+        try {
             q.clear();
             throw new AssertionError("expected immutable map");
-        }
-        catch (UnsupportedOperationException expected)
-        {
+        } catch (UnsupportedOperationException expected) {
             // ok
         }
     }

@@ -12,16 +12,14 @@ import javax.inject.Singleton;
 import java.time.Instant;
 
 @Singleton
-public class BankDataManager
-{
+public class BankDataManager {
     private static final Logger log = LoggerFactory.getLogger(BankDataManager.class);
 
     private final RunealyticsApiClient apiClient;
     private final ItemManager itemManager;
 
     @Inject
-    public BankDataManager(RunealyticsApiClient apiClient, ItemManager itemManager)
-    {
+    public BankDataManager(RunealyticsApiClient apiClient, ItemManager itemManager) {
         this.apiClient   = apiClient;
         this.itemManager = itemManager;
     }
@@ -48,8 +46,7 @@ public class BankDataManager
             int world,
             ItemContainer bankContainer,
             ItemContainer inventoryContainer,
-            ItemContainer equipmentContainer)
-    {
+            ItemContainer equipmentContainer) {
         JsonObject data = new JsonObject();
         data.addProperty("username",  username);
         data.addProperty("timestamp", Instant.now().getEpochSecond());
@@ -75,12 +72,6 @@ public class BankDataManager
         data.addProperty("equipment_value", equipValue);
         data.addProperty("total_wealth",    total);
 
-        log.debug("Wealth snapshot built: bank={} ({}gp) inv={} ({}gp) equip={} ({}gp) total={}gp",
-                bankItems.size(),      bankValue,
-                inventoryItems.size(), invValue,
-                equipmentItems.size(), equipValue,
-                total);
-
         return data;
     }
 
@@ -89,42 +80,26 @@ public class BankDataManager
      * background thread — all client API reads were already done by
      * {@link #buildBankSnapshot}.
      */
-    public void syncBankData(String token, String username, JsonObject snapshot)
-    {
-        if (token == null || token.isEmpty())
-        {
-            log.debug("No auth token available, skipping bank sync");
+    public void syncBankData(String token, String username, JsonObject snapshot) {
+        if (token == null || token.isEmpty()) {
             return;
         }
 
-        if (username == null || username.isEmpty())
-        {
-            log.debug("Username is null/empty, skipping bank sync");
+        if (username == null || username.isEmpty()) {
             return;
         }
 
-        if (snapshot == null)
-        {
-            log.debug("Bank snapshot is null, skipping bank sync");
+        if (snapshot == null) {
             return;
         }
 
-        try
-        {
+        try {
             boolean success = apiClient.syncBankData(token, snapshot);
-            if (success)
-            {
-                log.debug("Wealth snapshot synced successfully for {}", username);
-            }
-            else
-            {
+            if (!success) {
                 log.debug("Failed to sync wealth snapshot for {}", username);
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Error syncing wealth snapshot for {}: {}", username, e.getMessage(), e);
         }
     }
-
 }

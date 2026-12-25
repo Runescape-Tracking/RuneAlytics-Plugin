@@ -30,8 +30,7 @@ import java.util.List;
  * {@code showMapPlayers} config toggle.</p>
  */
 @Singleton
-public class LiveMapMinimapOverlay extends Overlay
-{
+public class LiveMapMinimapOverlay extends Overlay {
     private static final int   DOT_SIZE    = 5;
     private static final int   SCENE_TEXT_Z = 60;
     private static final Color DOT_COLOR   = new Color(0, 200, 255);   // cyan
@@ -45,8 +44,7 @@ public class LiveMapMinimapOverlay extends Overlay
     private final RunealyticsConfig config;
 
     @Inject
-    public LiveMapMinimapOverlay(Client client, RuneAlyticsState state, RunealyticsConfig config)
-    {
+    public LiveMapMinimapOverlay(Client client, RuneAlyticsState state, RunealyticsConfig config) {
         this.client = client;
         this.state  = state;
         this.config = config;
@@ -56,22 +54,18 @@ public class LiveMapMinimapOverlay extends Overlay
     }
 
     @Override
-    public Dimension render(Graphics2D graphics)
-    {
-        if (!config.showMapPlayers())
-        {
+    public Dimension render(Graphics2D graphics) {
+        if (!config.showMapPlayers()) {
             return null;
         }
 
         List<MapPlayer> players = state.getVisibleMapPlayers();
-        if (players == null || players.isEmpty())
-        {
+        if (players == null || players.isEmpty()) {
             return null;
         }
 
         Player local = client.getLocalPlayer();
-        if (local == null)
-        {
+        if (local == null) {
             return null;
         }
 
@@ -79,8 +73,7 @@ public class LiveMapMinimapOverlay extends Overlay
         final int localPlane = client.getPlane();
         final String localName = normalizeRsn(local.getName());
 
-        for (MapPlayer p : players)
-        {
+        for (MapPlayer p : players) {
             if (p == null) continue;
 
             // Don't draw on ourselves, and only show same-world/plane peers.
@@ -102,14 +95,12 @@ public class LiveMapMinimapOverlay extends Overlay
         return null;
     }
 
-    private static String normalizeRsn(String name)
-    {
+    private static String normalizeRsn(String name) {
         if (name == null) return null;
         return name.replace('\u00A0', ' ').replace('_', ' ').trim();
     }
 
-    private void drawMinimapDot(Graphics2D graphics, LocalPoint lp)
-    {
+    private void drawMinimapDot(Graphics2D graphics, LocalPoint lp) {
         net.runelite.api.Point mm = Perspective.localToMinimap(client, lp);
         if (mm == null) return;
 
@@ -120,23 +111,19 @@ public class LiveMapMinimapOverlay extends Overlay
         graphics.drawOval(mm.getX() - half, mm.getY() - half, DOT_SIZE, DOT_SIZE);
     }
 
-    private void drawSceneMarker(Graphics2D graphics, LocalPoint lp, String name)
-    {
+    private void drawSceneMarker(Graphics2D graphics, LocalPoint lp, String name) {
         Polygon poly = Perspective.getCanvasTilePoly(client, lp);
-        if (poly != null)
-        {
+        if (poly != null) {
             graphics.setColor(TILE_COLOR);
             graphics.draw(poly);
             graphics.setColor(TILE_FILL);
             graphics.fill(poly);
         }
 
-        if (name != null && !name.isEmpty())
-        {
+        if (name != null && !name.isEmpty()) {
             net.runelite.api.Point textLoc =
                     Perspective.getCanvasTextLocation(client, graphics, lp, name, SCENE_TEXT_Z);
-            if (textLoc != null)
-            {
+            if (textLoc != null) {
                 graphics.setColor(NAME_COLOR);
                 graphics.drawString(name, textLoc.getX(), textLoc.getY());
             }

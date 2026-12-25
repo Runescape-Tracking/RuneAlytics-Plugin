@@ -9,8 +9,7 @@ import java.util.List;
  * Builds the {@code drop} / {@code kill} JSON objects POSTed to the RuneAlytics
  * server. Central schema shared by all loot upload paths.
  */
-public final class LootKillJsonBuilder
-{
+public final class LootKillJsonBuilder {
     private LootKillJsonBuilder() {}
 
     /**
@@ -18,8 +17,7 @@ public final class LootKillJsonBuilder
      * {@code /loot/*} API schema. Items with no resolvable name are included
      * with a synthetic {@code "Item #<id>"} label.
      */
-    public static JsonObject buildDrop(LootStorageData.DropRecord drop)
-    {
+    public static JsonObject buildDrop(LootStorageData.DropRecord drop) {
         JsonObject d = new JsonObject();
         d.addProperty("item_id",     drop.getItemId());
         d.addProperty("item_name",   safeName(drop));
@@ -32,8 +30,7 @@ public final class LootKillJsonBuilder
         return d;
     }
 
-    private static String safeName(LootStorageData.DropRecord drop)
-    {
+    private static String safeName(LootStorageData.DropRecord drop) {
         String name = drop.getItemName();
         if (name != null && !name.isEmpty()) return name;
         return "Item #" + drop.getItemId();
@@ -50,14 +47,15 @@ public final class LootKillJsonBuilder
             LootStorageData.KillRecord kill,
             String npcName,
             int npcId,
-            int prestige)
-    {
+            int prestige) {
         JsonObject payload = new JsonObject();
         payload.addProperty("npc_name",     npcName);
         payload.addProperty("npc_id",       npcId);
         payload.addProperty("combat_level", kill.getCombatLevel());
         payload.addProperty("kill_count",   kill.getKillNumber());
         payload.addProperty("world",        kill.getWorld());
+        if (kill.getEventId() != null) payload.addProperty("event_id", kill.getEventId());
+        if (kill.getKcMode() != null) payload.addProperty("kc_mode", kill.getKcMode());
         payload.addProperty("timestamp",    kill.getTimestamp());
         payload.addProperty("prestige",     prestige);
         payload.addProperty("game_mode",    kill.getGameMode()    != null ? kill.getGameMode()    : "regular");
@@ -68,10 +66,8 @@ public final class LootKillJsonBuilder
         int  dropCount  = 0;
 
         List<LootStorageData.DropRecord> drops = kill.getDrops();
-        if (drops != null)
-        {
-            for (LootStorageData.DropRecord d : drops)
-            {
+        if (drops != null) {
+            for (LootStorageData.DropRecord d : drops) {
                 dropsArr.add(buildDrop(d));
                 totalValue += d.getTotalValue();
                 dropCount++;
@@ -85,8 +81,7 @@ public final class LootKillJsonBuilder
         // Optional per-kill location object. Omitted when the kill has no
         // captured location.
         PlayerLocationSnapshot location = kill.getLocation();
-        if (location != null)
-        {
+        if (location != null) {
             payload.add("location", location.toJson());
         }
 
@@ -110,8 +105,7 @@ public final class LootKillJsonBuilder
             String username,
             String gameMode,
             String accountSubtype,
-            List<JsonObject> kills)
-    {
+            List<JsonObject> kills) {
         JsonObject envelope = new JsonObject();
         envelope.addProperty("username",     username);
         envelope.addProperty("game_mode",    gameMode      != null ? gameMode      : "regular");

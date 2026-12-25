@@ -1,11 +1,9 @@
 package com.runealytics;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
 import com.google.gson.Gson;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
-import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.game.ItemManager;
@@ -15,6 +13,8 @@ import javax.swing.*;
 import java.io.IOException;
 import java.util.*;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -23,43 +23,27 @@ import java.util.concurrent.ScheduledExecutorService;
  *
  * <h2>Loot paths supported</h2>
  * <ol>
- *   <li><b>NpcLootReceived</b> – ground-drop NPCs (monsters, bosses, wilderness)</li>
- *   <li><b>PlayerLootReceived</b> – chest/raid sources after widget detection</li>
- *   <li><b>WidgetLoaded</b> → container read – CoX, ToB, ToA, Barrows, Gauntlet,
- *       Nightmare, Zalcano, Colosseum, Yama, Royal Titans, Wintertodt, Tempoross,
- *       Clue caskets, <b>The Whisperer (834)</b></li>
- *   <li><b>ItemContainerChanged</b> (inventory diff) – Tempoross / Wintertodt fallback</li>
- *   <li><b>ItemSpawned</b> (ground item window) – supplemental fallback for new content</li>
- *   <li><b>Chat messages</b> – completion / KC detection</li>
+ *   <li><b>ServerNpcLoot</b> – every NPC and boss, as reported by the game</li>
+ *   <li><b>LootReceived</b> – chests, raids and other rewards RuneLite recognises</li>
+ *   <li><b>Chat messages</b> – the game's own kill counts</li>
  *   <li><b>MenuOptionClicked → ItemContainerChanged diff</b> – Pickpocket / Thieving</li>
  * </ol>
  *
  * <h2>Deduplication</h2>
  * <ul>
- *   <li>NPC loot: no dedup (RuneLite fires once per kill; rapid kills of the same
- *       NPC type must all be counted separately).</li>
- *   <li>Player / chest loot: 2-second window per source name to prevent double-counting
- *       when both the widget-read path <em>and</em> PlayerLootReceived fire.</li>
+ *   <li>NPC loot and rewards: one event is one kill or reward, never merged.</li>
+ *   <li>Reward containers read by this plugin: 2-second window per source name.</li>
  *   <li>Pickpocket loot: inventory-diff driven; each diff represents one successful
  *       pickpocket action.</li>
  * </ul>
  */
 @Slf4j
 @Singleton
-public class LootTrackerManager
-{
+public class LootTrackerManager {
     // ── Deduplication window (player / chest loot only) ───────────────────────
     private static final long PLAYER_LOOT_DEDUP_MS = 2_000;
 
     // ── Ground-item attribution window after a kill ───────────────────────────
-    private static final long GROUND_ITEM_WINDOW_MS = 3_000;
-
-    /**
-     * How deep {@link #collectWidgetItemsDeep} will recurse into a widget tree.
-     * The Whisperer (and some other newer bosses) nest their reward items 3–4
-     * layers below the top-level child, so 4 is a safe ceiling.
-     */
-    private static final int WIDGET_ITEM_SEARCH_DEPTH = 4;
 
     // ─────────────────────────────────────────────────────────────────────────
     //  PICKPOCKET / THIEVING  SUPPORT
@@ -139,118 +123,6 @@ public class LootTrackerManager
                     .build();
 
     // ═════════════════════════════════════════════════════════════════════════
-    //  BOSS NPC-ID WHITELIST
-    //  Add new bosses here when they are released.
-    // ═════════════════════════════════════════════════════════════════════════
-    private static final Set<Integer> TRACKED_BOSS_IDS = ImmutableSet.of(
-            // ── Varlamore / 2024-2026 ────────────────────────────────────────
-            13751, 13752, 13753, 13754, 13755, 13756, 13757, 13758, // Royal Titans
-            14000, 14001, 14002, 14003, 14013, 14014,               // Hueycoatl
-            13010, 13011, 13012, 13013, 13014, 13015,               // Moons of Peril
-            12821, 12822, 12823, 13668, 13669, 13670,               // Yama / Araxxor
-            12922, 12923, 12924, 12925, 13579, 13580,               // Scurrius / Amoxliatl
-            13147, 13148, 13149,                                    // Tormented Demons
-
-            // ── Raids ─────────────────────────────────────────────────────────
-            7554, 7555, 7556,                                       // CoX (Great Olm)
-            10674, 10698, 10702, 10704, 10707, 10847,               // ToB
-            11750, 11751, 11752, 11753, 11754, 11770, 11771,        // ToA
-
-            // ── God Wars Dungeon ─────────────────────────────────────────────
-            2215, 2216, 2217, 2218, 2205, 2206, 2207,               // Zilyana / Graardor
-            6260, 6261, 6262, 6263, 6203, 6204, 6205, 6206,         // Kree / K'ril
-            11278, 11279, 11280, 11281, 11282,                      // Nex
-
-            // ── Wilderness ───────────────────────────────────────────────────
-            11872, 11867, 11868, 11962, 11963, 11946, 11947,        // Callisto / Artio / Vet'ion
-            11993, 11994, 11973, 11974,                             // Spindel / Venenatis
-            2054, 6611, 6612, 6618, 6619, 6615, 319,                // Corp / Fanatic / Scorpia
-
-            // ── Slayer & World Bosses ────────────────────────────────────────
-            2042, 2043, 2044, 8059, 8060, 50,                       // Zulrah / Vorkath / KBD
-            5862, 5886, 1999, 7855, 494, 496, 7605, 8609,           // Cerb / Sire / Hydra
-            7544, 7796, 9415, 9416, 9425, 9426,                     // Grotesque / Nightmare
-            6230, 6231, 6232, 6233, 6234,                           // Skotizo
-            2265, 2266, 2267, 963, 965, 4303,                       // Dagannoth Kings / KQ
-
-            // ── Desert Treasure 2 ────────────────────────────────────────────
-            12166, 12167, 12193, 12214,                             // Duke / Leviathan / Vardorvis
-            12205, 12223, 12224, 12225, 12226, 12227,               // The Whisperer (all phases)
-
-            // ── Minigames / Skilling ─────────────────────────────────────────
-            2025, 2026, 2027, 2028, 2029, 2030,                     // Barrows brothers
-            10565, 7559, 9050, 10814                                 // Tempoross / Wintertodt / Zalcano
-    );
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  BOSS NAME → PRIMARY NPC-ID MAP
-    // ═════════════════════════════════════════════════════════════════════════
-    private static final Map<String, Integer> BOSS_NAME_TO_ID =
-            ImmutableMap.<String, Integer>builder()
-                    .put("Commander Zilyana",   2215)
-                    .put("General Graardor",    2260)
-                    .put("Kree'arra",           6260)
-                    .put("K'ril Tsutsaroth",    6203)
-                    .put("Nex",                 11278)
-                    .put("Royal Titans",        13751)
-                    .put("The Hueycoatl",       14000)
-                    .put("Moons of Peril",      13010)
-                    .put("Yama",                12821)
-                    .put("Araxxor",             13668)
-                    .put("Scurrius",            12922)
-                    .put("Amoxliatl",           13579)
-                    .put("Tormented Demon",     13147)
-                    .put("Duke Sucellus",       12166)
-                    .put("The Leviathan",       12193)
-                    .put("Vardorvis",           12205)
-                    .put("The Whisperer",       12225)
-                    .put("Artio",               11962)
-                    .put("Callisto",            11963)
-                    .put("Calvar'ion",          11946)
-                    .put("Vet'ion",             11947)
-                    .put("Spindel",             11993)
-                    .put("Venenatis",           11973)
-                    .put("Corporeal Beast",     319)
-                    .put("Chambers of Xeric",   7554)
-                    .put("Theatre of Blood",    10674)
-                    .put("Tombs of Amascut",    11750)
-                    .put("Kalphite Queen",      963)
-                    .put("Dagannoth Prime",     2265)
-                    .put("Dagannoth Rex",       2266)
-                    .put("Dagannoth Supreme",   2267)
-                    .put("Vorkath",             8059)
-                    .put("Zulrah",              2042)
-                    .put("Alchemical Hydra",    8609)
-                    .put("Cerberus",            5862)
-                    .put("Abyssal Sire",        5886)
-                    .put("Kraken",              494)
-                    .put("Skotizo",             6230)
-                    .put("The Nightmare",       9415)
-                    .put("Phosani's Nightmare", 9416)
-                    .put("Barrows",             2025)
-                    .put("Corrupted Gauntlet",  9036)
-                    .put("The Gauntlet",        9035)
-                    .put("Zalcano",             9050)
-                    .put("Wintertodt",          7559)
-                    .put("Tempoross",           10565)
-                    .put("Fortis Colosseum",    0)
-                    .put("Beginner Clue",       0)
-                    .put("Easy Clue",           0)
-                    .put("Medium Clue",         0)
-                    .put("Hard Clue",           0)
-                    .put("Elite Clue",          0)
-                    .put("Master Clue",         0)
-                    .build();
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  WIDGET / CONTAINER IDs
-    //  Single source of truth lives in {@link RewardSources}. The
-    //  WIDGET_WHISPERER alias is exposed here because RuneAlyticsPlugin
-    //  references it via {@code LootTrackerManager.WIDGET_WHISPERER}.
-    // ═════════════════════════════════════════════════════════════════════════
-    static final int WIDGET_WHISPERER = RewardSources.WIDGET_WHISPERER;
-
-    // ═════════════════════════════════════════════════════════════════════════
     //  INJECTED DEPENDENCIES
     // ═════════════════════════════════════════════════════════════════════════
 
@@ -264,8 +136,6 @@ public class LootTrackerManager
     private final ConfigManager            configManager;
     private final ScheduledExecutorService executorService;
     private final Gson                     gson;
-    private final DoomEncounterTracker     doomEncounterTracker;
-    private final GroundItemAttributor     groundItemAttributor;
 
     // ═════════════════════════════════════════════════════════════════════════
     //  MUTABLE STATE
@@ -281,12 +151,6 @@ public class LootTrackerManager
      * rather than leaving the previous account's loot on screen.
      */
     private String loadedAccount = null;
-
-    /**
-     * Gate: server sync is only permitted during a manual sync operation.
-     * Prevents background auto-sync on login/startup.
-     */
-    private boolean allowSync = false;
 
     /** In-memory boss stats, keyed by normalised NPC name. */
     private final Map<String, BossKillStats> bossKillStats = new ConcurrentHashMap<>();
@@ -353,6 +217,11 @@ public class LootTrackerManager
      */
     private static final long LATE_KC_APPLY_WINDOW_MS = 2_000L;
 
+    /** RuneLite's name for a reward container that belongs to a boss: "container (boss)". */
+    private static final Pattern CLAIM_LABEL = Pattern.compile("[^(]+\\((.+)\\)");
+    /** How long a finished raid's chest may stay unopened and still be that raid's loot. */
+    private static final long CHEST_WINDOW_MS = 30 * 60_000L;
+
     // ─────────────────────────────────────────────────────────────────────────
     //  LIVE-SYNC DEBOUNCE
     //
@@ -376,13 +245,11 @@ public class LootTrackerManager
     private volatile java.util.function.Supplier<PlayerLocationSnapshot> locationSource;
 
     /** Uses {@code source} to capture kill locations (client thread). */
-    public void setLocationSource(java.util.function.Supplier<PlayerLocationSnapshot> source)
-    {
+    public void setLocationSource(java.util.function.Supplier<PlayerLocationSnapshot> source) {
         this.locationSource = source;
     }
 
-    private PlayerLocationSnapshot captureLocation()
-    {
+    private PlayerLocationSnapshot captureLocation() {
         java.util.function.Supplier<PlayerLocationSnapshot> src = locationSource;
         return src != null
                 ? src.get()
@@ -400,11 +267,8 @@ public class LootTrackerManager
             LootTrackerApiClient     apiClient,
             ConfigManager            configManager,
             ScheduledExecutorService executorService,
-            Gson                     gson,
-            DoomEncounterTracker     doomEncounterTracker,
-            GroundItemAttributor     groundItemAttributor
-    )
-    {
+            Gson                     gson
+    ) {
         this.client                  = client;
         this.clientThread            = clientThread;
         this.itemManager             = itemManager;
@@ -415,8 +279,6 @@ public class LootTrackerManager
         this.configManager           = configManager;
         this.executorService         = executorService;
         this.gson                    = gson.newBuilder().setPrettyPrinting().create();
-        this.doomEncounterTracker    = doomEncounterTracker;
-        this.groundItemAttributor    = groundItemAttributor;
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -424,15 +286,12 @@ public class LootTrackerManager
     // ═════════════════════════════════════════════════════════════════════════
 
     /** Called during plugin shutDown(). Persists in-memory data and stops the save executor. */
-    public void shutdown()
-    {
-        log.debug("LootTrackerManager: saving on shutdown");
+    public void shutdown() {
         storageManager.shutdown();
     }
 
     /** Attaches the UI panel that this manager drives. */
-    public void setPanel(LootTrackerPanel panel)
-    {
+    public void setPanel(LootTrackerPanel panel) {
         this.panel = panel;
     }
 
@@ -441,112 +300,37 @@ public class LootTrackerManager
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Processes loot from a standard NPC ground-drop kill.
-     *
-     * <p>Called from RuneAlyticsPlugin.onNpcLootReceived(). No deduplication is
-     * applied because RuneLite guarantees this event fires exactly once per kill.</p>
-     *
-     * @param npc   the NPC that was killed
-     * @param items the dropped items in our internal {@link ItemStack} format
-     */
-    public void processNpcLoot(NPC npc, List<ItemStack> items)
-    {
-        if (!config.enableLootTracking() || npc == null || npc.getName() == null)
-            return;
-
-        log.debug("NPC loot: '{}' id={} cb={} items={}",
-                npc.getName(), npc.getId(), npc.getCombatLevel(), items.size());
-
-        String name = normalizeBossName(npc.getName());
-        boolean isBoss = isBoss(npc.getId(), name);
-
-        if (!isBoss && !config.trackAllNpcs())
-        {
-            log.debug("Filtered NPC (not a tracked boss): '{}' id={} "
-                            + "→ enable 'Track All NPCs' or add id to TRACKED_BOSS_IDS",
-                    name, npc.getId());
-            return;
-        }
-
-        // Record the kill even if every drop was filtered out by
-        // minimumLootValue, so the kill counter stays accurate. Zero-drop kills
-        // stay local-only; the bulk-sync path skips them from server upload.
-        List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        recordKill(name, npc.getId(), npc.getCombatLevel(), client.getWorld(), drops);
-    }
-
-    /**
-     * Deferred version of processNpcLoot that accepts primitive NPC data instead
-     * of an NPC reference. Safe to call from background executors where NPC refs
-     * may be stale. Does the same loot processing as processNpcLoot.
+     * Records a kill of any NPC with its loot. Takes plain values rather than an
+     * NPC, so it is safe to call from a background executor.
      */
     public void processNpcLootDeferred(String npcName, int npcId, int combatLevel,
-                                       int world, List<ItemStack> items)
-    {
+                                       int world, List<ItemStack> items) {
         processNpcLootDeferred(npcName, npcId, combatLevel, world, items, null);
     }
 
     public void processNpcLootDeferred(String npcName, int npcId, int combatLevel,
-                                       int world, List<ItemStack> items, PlayerLocationSnapshot location)
-    {
+                                       int world, List<ItemStack> items, PlayerLocationSnapshot location) {
         if (!config.enableLootTracking() || npcName == null || npcName.isEmpty())
             return;
 
         final List<ItemStack> itemList = items == null ? Collections.emptyList() : items;
 
-        log.debug("NPC loot (deferred): '{}' id={} cb={} items={}",
-                npcName, npcId, combatLevel, itemList.size());
-
         String name = normalizeBossName(npcName);
-        boolean isBoss = isBoss(npcId, name);
-
-        if (!isBoss && !config.trackAllNpcs())
-        {
-            log.debug("Filtered NPC (not a tracked boss): '{}' id={} "
-                            + "→ enable 'Track All NPCs' or add id to TRACKED_BOSS_IDS",
-                    name, npcId);
-            return;
-        }
+        if (!isTracked(name)) return;
 
         // ItemManager lookups must run on the client thread. ClientThread.invoke
         // is async when called off-thread, so convert AND persist must both live
         // inside the callback — reading an AtomicReference immediately after
         // invoke() races and records a null drop list.
-        clientThread.invoke(() ->
-        {
+        clientThread.invoke(() -> {
             List<LootStorageData.DropRecord> drops = convertToDropRecords(itemList);
             executorService.execute(() ->
-                    recordKillWithLocation(name, npcId, combatLevel, world, drops, location));
+                    recordKill(name, npcId, combatLevel, world, drops, location,
+                            KillCountResolver.CONSUME_WINDOW_MS, false, false));
         });
     }
 
-    /**
-     * Attaches a late-arriving {@code NpcLootReceived} to a kill that was
-     * already counted as zero-loot, instead of recording a new kill.
-     *
-     * <p>Under load (e.g. an AOE kill that drops several NPCs at once),
-     * {@code NpcLootReceived} can lag past the zero-loot grace window, so
-     * {@code RuneAlyticsPlugin} flushes the zero-loot kill first. If the real
-     * loot event then arrives, calling {@link #processNpcLoot} would record a
-     * second kill for the same death — doubling the kill count. The caller
-     * only invokes this when its own NPC-index-keyed bookkeeping confirms a
-     * zero-loot kill was just flushed for this exact NPC.</p>
-     *
-     * @return {@code true} if the drops were attached to the existing kill;
-     *         {@code false} if there was nothing eligible to upgrade, in
-     *         which case the caller should fall back to {@link #processNpcLoot}
-     */
-    public boolean upgradeRecentZeroLootKill(NPC npc, List<ItemStack> items)
-    {
-        if (!config.enableLootTracking() || npc == null || npc.getName() == null) return false;
-        if (items == null || items.isEmpty()) return false;
-
-        String name = normalizeBossName(npc.getName());
-        return upgradeRecentZeroLootKillDeferred(name, items);
-    }
-
-    public boolean upgradeRecentZeroLootKillDeferred(String normalizedName, List<ItemStack> items)
-    {
+    public boolean upgradeRecentZeroLootKillDeferred(String normalizedName, List<ItemStack> items) {
         if (!config.enableLootTracking() || normalizedName == null) return false;
         if (items == null || items.isEmpty()) return false;
 
@@ -560,183 +344,38 @@ public class LootTrackerManager
         if (!lastKill.getDrops().isEmpty()) return false; // last kill wasn't zero-loot
 
         appendDropsToLastKill(name, items);
-        log.debug("Upgraded zero-loot kill for '{}' with {} late drop(s) from a delayed NpcLootReceived",
-                name, items.size());
+        log.debug("[Loot] Loot arrived for {} #{}: {} drops", name, lastKill.getKillNumber(), items.size());
         return true;
     }
 
     // ═════════════════════════════════════════════════════════════════════════
     //  LOOT PATH 1b – ZERO-LOOT NPC KILLS
     //
-    //  RuneLite's NpcLootReceived event only fires when the kill produced at
-    //  least one item. Many NPCs (low-level mobs, some bosses on a dry kill)
-    //  die without dropping anything. RuneAlyticsPlugin watches ActorDeath +
-    //  HitsplatApplied to detect a loot-independent kill and routes those kills
-    //  here so the per-NPC kill count stays accurate.
+    //  The game only reports loot, so RuneAlyticsPlugin watches deaths and sends
+    //  kills whose loot never came here, to keep the kill count accurate.
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * NPCs whose drops arrive via a reward chest / widget read, not via
-     * {@link net.runelite.client.events.NpcLootReceived}.
+     * Records an NPC kill that produced no loot, if this NPC is known to drop loot:
+     * one of its earlier kills has some. That leaves out raid rooms, wave monsters, boss
+     * helpers and bosses paid out by a chest (chest rewards have combat level 0) without
+     * having to list any of them.
      *
-     * <p>These bosses must <b>NOT</b> be tracked by the zero-loot path because
-     * the chest-read path ({@code processPlayerLoot}) is the canonical kill
-     * recorder for them.  Allowing the ActorDeath path to also count would
-     * double-count every raid clear.</p>
+     * @return whether a kill was recorded
      */
-    private static final Set<Integer> CHEST_LOOT_NPC_IDS = ImmutableSet.<Integer>builder()
-            // CoX (Great Olm head / hands)
-            .add(7554).add(7555).add(7556)
-            // ToB
-            .add(10674).add(10698).add(10702).add(10704).add(10707).add(10847)
-            // ToA
-            .add(11750).add(11751).add(11752).add(11753).add(11754).add(11770).add(11771)
-            // Barrows brothers (chest at end)
-            .add(2025).add(2026).add(2027).add(2028).add(2029).add(2030)
-            // Gauntlet / Corrupted Gauntlet (Hunllef)
-            .add(9035).add(9036)
-            // Zalcano (chest)
-            .add(9050)
-            // The Nightmare / Phosani's Nightmare (chest)
-            .add(9415).add(9416).add(9425).add(9426)
-            // Moons of Peril (lunar chest)
-            .add(13010).add(13011).add(13012).add(13013).add(13014).add(13015)
-            // Yama (chest)
-            .add(12821).add(12822).add(12823)
-            // Royal Titans (chest)
-            .add(13751).add(13752).add(13753).add(13754).add(13755).add(13756).add(13757).add(13758)
-            // The Hueycoatl (chest)
-            .add(14000).add(14001).add(14002).add(14003).add(14013).add(14014)
-            // The Whisperer (special ground-item flow, already counted there)
-            .add(12205).add(12223).add(12224).add(12225).add(12226).add(12227)
-            // Fortis Colosseum (widget read)
-            .add(12816).add(12817).add(12818)
-            // Doom of Mokhaiotl (container-based reward UI)
-            .add(14707).add(14708).add(14709).add(14710)
-            .build();
+    public boolean processZeroLootKill(String npcName, int npcId, int combatLevel) {
+        if (!config.enableLootTracking() || npcName == null) return false;
 
-    /**
-     * Wave/add NPCs that appear during multi-stage boss encounters but never
-     * carry a loot table of their own (Mokhaiotl Delves, TzHaar Fight Cave,
-     * the Inferno, Fortis Colosseum, raids, Corrupted Gauntlet). Recording their
-     * deaths only produces empty "No drops recorded yet" containers, so they
-     * never get one, regardless of {@code trackAllNpcs}.
-     *
-     * <p>These names exist only inside those encounters, so a substring match is
-     * safe anywhere (including when purging old saved data).</p>
-     */
-    private static final Set<String> NON_LOOT_ENCOUNTER_ADDS = ImmutableSet.of(
-            // Mokhaiotl Delves adds
-            "volatile mokhaiotl", "demonic melee", "demonic range", "demonic magic",
-            // TzHaar Fight Cave waves (Fire Cape)
-            "tz-kih", "tz-kek", "tok-xil", "yt-mejkot", "ket-zek",
-            // Fortis Colosseum waves (Sol Heredit's loot comes via widget read)
-            "serpent shaman", "jaguar warrior", "javelin colossus",
-            "manticore", "shockwave colossus", "fremennik seer",
-            // Chambers of Xeric adds (loot comes from chest, not individual mobs)
-            "muttadile", "tekton", "ice demon",
-            // Theatre of Blood adds (loot comes from chest, not individual mobs)
-            "nylocas", "pestilent",
-            // Tombs of Amascut adds (loot comes from chest, not individual mobs)
-            "scabarite",
-            // Corrupted Gauntlet adds (loot comes from chest, not individual mobs)
-            "corrupted wolf", "corrupted spider", "corrupted scorpion",
-            "corrupted ogre", "corrupted unicorn", "corrupted bat"
-    );
+        String name = normalizeBossName(npcName);
+        // "Judge of X" or "X's tail" filed under X is not a kill of X.
+        if (!name.equalsIgnoreCase(stripColorTags(npcName).trim()) || !isTracked(name)) return false;
 
-    /**
-     * Encounter adds whose names are ordinary words also used by normal monsters
-     * that do drop loot (Kalphite Soldier, Minotaur, Lizardman shaman, Earth
-     * guardian, Scarab mage, …). They only count as no-drop adds when the kill
-     * happened inside an instance (the raids, the Colosseum), and they are never
-     * purged from saved data.
-     */
-    private static final Set<String> INSTANCE_ONLY_ENCOUNTER_ADDS = ImmutableSet.of(
-            // Chambers of Xeric
-            "guardian", "lizardman shaman", "scout", "soldier",
-            // Fortis Colosseum
-            "minotaur",
-            // Theatre of Blood
-            "bloat",
-            // Tombs of Amascut
-            "cursed", "scarab", "soul"
-    );
+        BossKillStats stats = bossKillStats.get(name);
+        if (stats == null || stats.getKillHistory().stream()
+                .noneMatch(k -> k.getCombatLevel() > 0 && !k.getDrops().isEmpty())) return false;
 
-    /**
-     * @param lowerName  already-lowercased, already-normalised NPC name
-     * @param inInstance whether the kill happened inside an instance; {@code false}
-     *                   when unknown (e.g. purging saved data on load)
-     * @return true if this is a known no-drop encounter add (Inferno waves
-     *         are matched by their shared {@code "jal-"} prefix rather than
-     *         an exhaustive name list).
-     */
-    static boolean isNonLootEncounterAdd(String lowerName, boolean inInstance)
-    {
-        if (lowerName.startsWith("jal-") || lowerName.startsWith("jaltok")) return true;
-        for (String s : NON_LOOT_ENCOUNTER_ADDS)
-        {
-            if (lowerName.contains(s)) return true;
-        }
-        if (inInstance)
-        {
-            for (String s : INSTANCE_ONLY_ENCOUNTER_ADDS)
-            {
-                if (lowerName.contains(s)) return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Records an NPC kill that produced no loot.
-     *
-     * <p>Respects the same filters as {@link #processNpcLoot}:</p>
-     * <ul>
-     *   <li>Loot-tracking config must be enabled</li>
-     *   <li>NPC must be a tracked boss <em>or</em> {@code trackAllNpcs} must be on</li>
-     *   <li>NPC must not be in {@link #CHEST_LOOT_NPC_IDS}</li>
-     *   <li>NPC must not be a known no-drop encounter add, see {@link #NON_LOOT_ENCOUNTER_ADDS}</li>
-     * </ul>
-     *
-     * <p>Called from {@code RuneAlyticsPlugin} after {@code ActorDeath} on an
-     * NPC the local player damaged, when no {@code NpcLootReceived} arrived
-     * within the grace window.</p>
-     *
-     * @param npc the dying NPC
-     */
-    public void processZeroLootKill(NPC npc)
-    {
-        if (!config.enableLootTracking()) return;
-        if (npc == null || npc.getName() == null) return;
-
-        int npcId = npc.getId();
-        if (CHEST_LOOT_NPC_IDS.contains(npcId))
-        {
-            log.debug("Zero-loot kill suppressed for chest-based NPC '{}' (id={})",
-                    npc.getName(), npcId);
-            return;
-        }
-
-        String name = normalizeBossName(npc.getName());
-
-        if (isNonLootEncounterAdd(name.toLowerCase(), client.isInInstancedRegion()))
-        {
-            log.debug("Zero-loot kill suppressed for known no-drop encounter add '{}' (id={})",
-                    name, npcId);
-            return;
-        }
-
-        boolean isBoss = isBoss(npcId, name);
-
-        if (!isBoss && !config.trackAllNpcs())
-        {
-            log.debug("Zero-loot kill filtered (not a tracked boss): '{}' id={}", name, npcId);
-            return;
-        }
-
-        log.debug("Zero-loot kill: '{}' id={} cb={}", name, npcId, npc.getCombatLevel());
-        recordKill(name, npcId, npc.getCombatLevel(),
-                client.getWorld(), new ArrayList<>());
+        recordKill(name, npcId, combatLevel, client.getWorld(), new ArrayList<>());
+        return true;
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -744,34 +383,11 @@ public class LootTrackerManager
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Processes loot from a non-NPC source (chests, raids, activities, clues).
-     *
-     * <p>A 2-second deduplication window is applied per source name to prevent
-     * double-counting when both the widget container-read path
-     * <em>and</em> the PlayerLootReceived event fire for the same chest.</p>
-     *
-     * @param source display name of the loot source (e.g. "Barrows", "The Whisperer")
-     * @param items  item list in our internal {@link ItemStack} format
+     * Loot read from a reward container by this plugin. The same reward can be read
+     * twice (interface reopened, container event repeated), so repeats are dropped.
      */
-    public void processPlayerLoot(String source, List<ItemStack> items)
-    {
-        processPlayerLootInternal(source, items, true);
-    }
-
-    /**
-     * @param batchDedupe when {@code true}, the reward batch is additionally
-     *                    checked against {@link RewardBatchDeduplicator} —
-     *                    used for chest/widget sources where the same reward
-     *                    can be re-read (interface reopened, container event
-     *                    repeated). Inventory-diff callers pass {@code false}
-     *                    because identical consecutive batches are legitimate
-     *                    for them.
-     */
-    private void processPlayerLootInternal(String source, List<ItemStack> items, boolean batchDedupe)
-    {
-        if (items == null || items.isEmpty())
-        {
-            log.debug("processPlayerLoot: empty items – source='{}'", source);
+    public void processPlayerLoot(String source, List<ItemStack> items) {
+        if (items == null || items.isEmpty()) {
             return;
         }
 
@@ -779,48 +395,32 @@ public class LootTrackerManager
         long   now  = System.currentTimeMillis();
         Long   last = lastPlayerLootTime.get(name);
 
-        if (last != null && (now - last) < PLAYER_LOOT_DEDUP_MS)
-        {
-            log.debug("processPlayerLoot: dedup suppressed '{}' ({}ms ago)",
-                    name, now - last);
+        if (last != null && (now - last) < PLAYER_LOOT_DEDUP_MS) {
             return;
         }
 
-        if (batchDedupe && rewardBatchDeduplicator.isDuplicate(name, items, now))
-        {
-            log.debug("processPlayerLoot: identical reward batch for '{}' already "
-                    + "recorded recently (interface re-read) — suppressed", name);
+        if (rewardBatchDeduplicator.isDuplicate(name, items, now)) {
             return;
         }
 
         lastPlayerLootTime.put(name, now);
+        processEventLoot(source, items);
+    }
 
-        int npcId = BOSS_NAME_TO_ID.getOrDefault(name, 0);
-        if (name.contains("Doom"))
-        {
-            log.debug("[Doom] processPlayerLoot: '{}' (id={}) items={}", name, npcId, items.size());
-            for (ItemStack item : items)
-            {
-                log.debug("[Doom]   {} x{}", item.getId(), item.getQuantity());
-            }
-        }
-        else
-        {
-            log.debug("Player loot: '{}' (id={}) items={}", name, npcId, items.size());
-        }
-
+    /** One reward from any source, by name. Every call is one reward: nothing is merged. */
+    public void processEventLoot(String source, List<ItemStack> items) {
         List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        if (name.contains("Doom"))
-        {
-            log.debug("[Doom] convertToDropRecords returned {} drops", drops.size());
-        }
         if (drops.isEmpty()) return;
 
-        if (name.contains("Doom"))
-        {
-            log.debug("[Doom] Calling recordKill for '{}'", name);
-        }
-        recordKill(name, npcId, 0, client.getWorld(), drops);
+        String name = normalizeBossName(source);
+        BossKillStats stats = bossKillStats.get(name);
+        // "Reward cart (Wintertodt)" pays out for rounds the game counted when they were
+        // won. Any other chest is the kill the game last counted, or, when the game counts
+        // this source but nothing is waiting for loot, a reward for an earlier one.
+        Matcher label = CLAIM_LABEL.matcher(source);
+        boolean claim = label.matches() && name.equals(normalizeBossName(label.group(1)));
+        recordKill(name, stats == null ? 0 : stats.getNpcId(), 0,
+                client.getWorld(), drops, null, CHEST_WINDOW_MS, claim, true);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -842,8 +442,7 @@ public class LootTrackerManager
      * @param rawNpcName raw NPC / stall name from the menu target (HTML tags stripped)
      * @param items      items gained from this single pickpocket action
      */
-    public void processPickpocketLoot(String rawNpcName, List<ItemStack> items)
-    {
+    public void processPickpocketLoot(String rawNpcName, List<ItemStack> items) {
         if (!config.enableLootTracking() || !config.enablePickpocketTracking())
             return;
 
@@ -855,8 +454,6 @@ public class LootTrackerManager
 
         List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
         if (drops.isEmpty()) return;
-
-        log.debug("Pickpocket: '{}' → '{}' ({} items)", rawNpcName, storedKey, drops.size());
 
         // npcId = 0 (stalls/pickpocket targets don't have a meaningful combat NPC ID)
         recordKill(storedKey, 0, 0, client.getWorld(), drops);
@@ -871,8 +468,7 @@ public class LootTrackerManager
      * @param npcName stored boss / source name (from {@link BossKillStats#getNpcName()})
      * @return true if this entry represents a thieving / pickpocket source
      */
-    public boolean isPickpocketSource(String npcName)
-    {
+    public boolean isPickpocketSource(String npcName) {
         return npcName != null && npcName.startsWith(PICKPOCKET_PREFIX);
     }
 
@@ -885,8 +481,7 @@ public class LootTrackerManager
      * @param storedName stored source name (may or may not have the prefix)
      * @return display-friendly name without the prefix
      */
-    public String stripPickpocketPrefix(String storedName)
-    {
+    public String stripPickpocketPrefix(String storedName) {
         if (storedName == null) return "Unknown";
         if (storedName.startsWith(PICKPOCKET_PREFIX))
             return storedName.substring(PICKPOCKET_PREFIX.length());
@@ -895,8 +490,7 @@ public class LootTrackerManager
 
     public static final String SKILLING_PREFIX = "Skilling: ";
 
-    public void processSkillLoot(String skill, List<ItemStack> items)
-    {
+    public void processSkillLoot(String skill, List<ItemStack> items) {
         if (!config.enableLootTracking()) return;
         if (items == null || items.isEmpty()) return;
 
@@ -907,13 +501,11 @@ public class LootTrackerManager
         recordKill(storedKey, 0, 0, client.getWorld(), drops);
     }
 
-    public boolean isSkillingSource(String npcName)
-    {
+    public boolean isSkillingSource(String npcName) {
         return npcName != null && npcName.startsWith(SKILLING_PREFIX);
     }
 
-    public String stripSkillingPrefix(String npcName)
-    {
+    public String stripSkillingPrefix(String npcName) {
         return (npcName != null && npcName.startsWith(SKILLING_PREFIX))
                 ? npcName.substring(SKILLING_PREFIX.length())
                 : npcName;
@@ -959,8 +551,7 @@ public class LootTrackerManager
      * @param jarItemName the raw item name of the jar that was looted
      * @param items       items gained after the loot-jar action
      */
-    public void processImplingLoot(String jarItemName, List<ItemStack> items)
-    {
+    public void processImplingLoot(String jarItemName, List<ItemStack> items) {
         if (!config.enableLootTracking()) return;
         if (items == null || items.isEmpty()) return;
 
@@ -969,40 +560,10 @@ public class LootTrackerManager
 
         String tier = canonicaliseImplingJar(jarItemName);
         String storedKey = IMPLING_PREFIX + tier;
-        log.debug("Impling jar loot: '{}' tier='{}' ({} items)", jarItemName, tier, drops.size());
         recordKill(storedKey, 0, 0, client.getWorld(), drops);
     }
 
-    /** Stored name of Araxxor kills (see {@link BossNames#normalize}). */
-    static final String ARAXXOR = "Araxxor";
-    private static final int ARAXXOR_NPC_ID = 13668;
-    private static final int ARAXXOR_COMBAT_LEVEL = 890;
-
-    /**
-     * Loot from harvesting Araxxor's corpse. Araxxor drops nothing when it dies (its
-     * death is recorded as a zero-drop kill); the reward only appears when the player
-     * harvests the corpse, straight into the inventory (overflow on the floor). The
-     * items are attached to that zero-drop kill; if the death wasn't seen, a kill is
-     * recorded instead. Destroying the corpse leaves the kill at zero drops.
-     * Client thread (item prices).
-     */
-    public void processAraxxorHarvest(List<ItemStack> items)
-    {
-        if (!config.enableLootTracking()) return;
-        if (items == null || items.isEmpty()) return;
-        if (upgradeRecentZeroLootKillDeferred(ARAXXOR, items))
-        {
-            log.debug("Araxxor harvest: {} item(s) added to the last kill", items.size());
-            return;
-        }
-        List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        if (drops.isEmpty()) return;
-        log.debug("Araxxor harvest: no zero-drop kill to attach to, recording a kill ({} items)", drops.size());
-        recordKill(ARAXXOR, ARAXXOR_NPC_ID, ARAXXOR_COMBAT_LEVEL, client.getWorld(), drops);
-    }
-
-    private static String canonicaliseImplingJar(String raw)
-    {
+    private static String canonicaliseImplingJar(String raw) {
         if (raw == null || raw.isEmpty()) return "Unknown";
         String lower = raw.trim().toLowerCase();
         String mapped = IMPLING_JAR_NAMES.get(lower);
@@ -1011,18 +572,6 @@ public class LootTrackerManager
         int idx = lower.indexOf(" impling jar");
         if (idx > 0) return Character.toUpperCase(lower.charAt(0)) + lower.substring(1, idx);
         return raw.trim();
-    }
-
-    public boolean isImplingSource(String npcName)
-    {
-        return npcName != null && npcName.startsWith(IMPLING_PREFIX);
-    }
-
-    public String stripImplingPrefix(String storedName)
-    {
-        return (storedName != null && storedName.startsWith(IMPLING_PREFIX))
-                ? storedName.substring(IMPLING_PREFIX.length())
-                : storedName;
     }
 
     /**
@@ -1035,14 +584,11 @@ public class LootTrackerManager
      * @param npcName normalised boss name (already through {@link #normalizeBossName})
      * @param items   items to append — typically just coins from the RoW pickup
      */
-    public void appendDropsToLastKill(String npcName, List<ItemStack> items)
-    {
+    public void appendDropsToLastKill(String npcName, List<ItemStack> items) {
         if (items == null || items.isEmpty()) return;
 
         BossKillStats stats = bossKillStats.get(npcName);
-        if (stats == null || stats.getKillHistory().isEmpty())
-        {
-            log.debug("appendDropsToLastKill: no existing kill for '{}' – skipping", npcName);
+        if (stats == null || stats.getKillHistory().isEmpty()) {
             return;
         }
 
@@ -1056,17 +602,14 @@ public class LootTrackerManager
         final long addedValue;
         {
             long sum = 0;
-            for (LootStorageData.DropRecord dr : newDrops)
-            {
+            for (LootStorageData.DropRecord dr : newDrops) {
                 sum += dr.getTotalValue();
             }
             addedValue = sum;
         }
 
-        executorService.execute(() ->
-        {
-            synchronized (bossKillStats)
-            {
+        executorService.execute(() -> {
+            synchronized (bossKillStats) {
                 BossKillStats currentStats = bossKillStats.get(npcName);
                 if (currentStats == null || currentStats.getKillHistory().isEmpty()) return;
 
@@ -1078,8 +621,7 @@ public class LootTrackerManager
                 lastKill.setSyncedToServer(false);
 
                 // Update aggregated stats quickly
-                for (LootStorageData.DropRecord dr : newDrops)
-                {
+                for (LootStorageData.DropRecord dr : newDrops) {
                     if (dr.getTotalValue() > currentStats.getHighestDrop())
                         currentStats.setHighestDrop(dr.getTotalValue());
                 }
@@ -1088,13 +630,12 @@ public class LootTrackerManager
 
             // Persist to storage (off-thread, scheduled for later)
             storageManager.appendDropsToLastKill(npcName, newDrops);
+            scheduleLiveSync();
 
             // Schedule debounced listener notification (after stats and storage updated)
-            synchronized (bossKillStats)
-            {
+            synchronized (bossKillStats) {
                 BossKillStats stats2 = bossKillStats.get(npcName);
-                if (stats2 != null && !stats2.getKillHistory().isEmpty())
-                {
+                if (stats2 != null && !stats2.getKillHistory().isEmpty()) {
                     LootStorageData.KillRecord lastKill =
                             stats2.getKillHistory().get(stats2.getKillHistory().size() - 1);
                     scheduleListenerUpdate(npcName, stats2, lastKill);
@@ -1113,18 +654,18 @@ public class LootTrackerManager
      * @param npcName  normalised NPC name (storage key)
      * @param petItem  the pet item found via inventory diff, or {@code null} if unknown
      */
-    public void appendPetDrop(String npcName, ItemStack petItem)
-    {
+    public void appendPetDrop(String npcName, ItemStack petItem) {
         BossKillStats stats = bossKillStats.get(npcName);
-        if (stats == null || stats.getKillHistory().isEmpty())
-        {
-            log.debug("[Pet] No existing kill record for '{}' – pet drop not recorded", npcName);
+        if (stats == null || stats.getKillHistory().isEmpty()) {
             return;
         }
 
+        // The kill's own loot may already list the pet.
+        if (petItem != null && stats.getKillHistory().get(stats.getKillHistory().size() - 1).getDrops()
+                .stream().anyMatch(d -> d.getItemId() == petItem.getId())) return;
+
         LootStorageData.DropRecord drop = new LootStorageData.DropRecord();
-        if (petItem != null)
-        {
+        if (petItem != null) {
             ItemComposition comp = itemManager.getItemComposition(petItem.getId());
             drop.setItemId   (petItem.getId());
             drop.setItemName (comp.getName());
@@ -1132,9 +673,7 @@ public class LootTrackerManager
             drop.setGePrice  (ItemValueResolver.clampPrice(itemManager.getItemPrice(petItem.getId())));
             drop.setHighAlch (comp.getHaPrice());
             drop.setTotalValue(drop.getGePrice());
-        }
-        else
-        {
+        } else {
             drop.setItemId   (PET_ITEM_ID_UNKNOWN);
             drop.setItemName ("Pet");
             drop.setQuantity (1);
@@ -1151,8 +690,6 @@ public class LootTrackerManager
 
         storageManager.appendDropsToLastKill(npcName, Collections.singletonList(drop));
         notifyListeners(stats, lastKill);
-
-        log.debug("[Pet] Recorded '{}' pet drop for '{}'", drop.getItemName(), npcName);
     }
 
     /** Sentinel item-ID used when the pet item cannot be determined from inventory diff. */
@@ -1168,8 +705,7 @@ public class LootTrackerManager
      * @param raw raw NPC name string (HTML tags already stripped by the plugin)
      * @return canonical display name for this thieving target
      */
-    public String normalizePickpocketNpc(String raw)
-    {
+    public String normalizePickpocketNpc(String raw) {
         if (raw == null || raw.isEmpty()) return "Unknown";
 
         String lower = raw.trim().toLowerCase();
@@ -1177,18 +713,15 @@ public class LootTrackerManager
         if (mapped != null) return mapped;
 
         // Partial-match fallbacks for names with extra suffixes (e.g. "Guard (level-19)")
-        for (Map.Entry<String, String> entry : PICKPOCKET_NAME_MAP.entrySet())
-        {
+        for (Map.Entry<String, String> entry : PICKPOCKET_NAME_MAP.entrySet()) {
             if (lower.startsWith(entry.getKey())) return entry.getValue();
         }
 
         // Unknown thieving target: title-case and return as-is so it still gets recorded
         String[] words = raw.trim().split("\\s+");
         StringBuilder sb = new StringBuilder();
-        for (String w : words)
-        {
-            if (!w.isEmpty())
-            {
+        for (String w : words) {
+            if (!w.isEmpty()) {
                 sb.append(Character.toUpperCase(w.charAt(0)));
                 if (w.length() > 1) sb.append(w.substring(1).toLowerCase());
                 sb.append(' ');
@@ -1202,351 +735,67 @@ public class LootTrackerManager
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Reads loot from a numeric InventoryID container (Barrows, CoX, ToB, ToA,
-     * Gauntlet, Nightmare, Zalcano, Wintertodt).
+     * Reads loot from a reward container.
      *
      * @param sourceName  display name for the loot source
      * @param containerId integer container ID
      */
-    public void readRewardContainer(String sourceName, int containerId)
-    {
-        executorService.schedule(() -> clientThread.invokeLater(() ->
-        {
+    public void readRewardContainer(String sourceName, int containerId) {
+        executorService.schedule(() -> clientThread.invokeLater(() -> {
             ItemContainer container = client.getItemContainer(containerId);
-            if (container == null)
-            {
-                log.debug("readRewardContainer: container {} not found for '{}'",
-                        containerId, sourceName);
+            if (container == null) {
                 return;
             }
 
             List<ItemStack> items = new ArrayList<>();
-            for (Item item : container.getItems())
-            {
+            for (Item item : container.getItems()) {
                 if (item.getId() > 0 && item.getQuantity() > 0)
                     items.add(new ItemStack(item.getId(), item.getQuantity()));
             }
 
-            if (items.isEmpty())
-            {
-                log.debug("readRewardContainer: no items in container {} for '{}'",
-                        containerId, sourceName);
+            if (items.isEmpty()) {
                 return;
             }
 
-            log.debug("Container read '{}': {} items from container {}",
-                    sourceName, items.size(), containerId);
             processPlayerLoot(sourceName, items);
-
         }), 300, java.util.concurrent.TimeUnit.MILLISECONDS);
-    }
-
-    /**
-     * Reads loot from a widget tree by walking all children of the given widget group ID.
-     *
-     * @param sourceName  display name for the loot source
-     * @param groupId     widget group ID (from onWidgetLoaded event)
-     * @param maxChildren how many top-level child indices to search
-     */
-    public void readWidgetLoot(String sourceName, int groupId, int maxChildren)
-    {
-        long delayMs = (groupId == WIDGET_WHISPERER) ? 600L : 300L;
-
-        executorService.schedule(() -> clientThread.invokeLater(() ->
-        {
-            List<ItemStack> items = new ArrayList<>();
-
-            for (int i = 0; i < maxChildren; i++)
-            {
-                Widget w = client.getWidget(groupId, i);
-                if (w == null) continue;
-                collectWidgetItemsDeep(w, items, WIDGET_ITEM_SEARCH_DEPTH);
-            }
-
-            if (items.isEmpty())
-            {
-                log.debug("readWidgetLoot: no items found for '{}' (group {})",
-                        sourceName, groupId);
-                return;
-            }
-
-            log.debug("Widget loot '{}' (group {}): {} items", sourceName, groupId, items.size());
-            processPlayerLoot(sourceName, items);
-
-        }), delayMs, java.util.concurrent.TimeUnit.MILLISECONDS);
-    }
-
-    /**
-     * Reads loot from the Clue scroll reward casket widget (group 73, child 10).
-     *
-     * @param sourceName clue tier label e.g. "Elite Clue"
-     */
-    public void readClueReward(String sourceName)
-    {
-        executorService.schedule(() -> clientThread.invokeLater(() ->
-        {
-            Widget parent = client.getWidget(RewardSources.WIDGET_CLUE, 10);
-            if (parent == null)
-            {
-                log.debug("Clue reward widget (73,10) not found for '{}'", sourceName);
-                return;
-            }
-
-            List<ItemStack> items = new ArrayList<>();
-            collectWidgetItemsDeep(parent, items, WIDGET_ITEM_SEARCH_DEPTH);
-
-            if (items.isEmpty())
-            {
-                log.debug("readClueReward: no items for '{}'", sourceName);
-                return;
-            }
-
-            log.debug("Clue reward '{}': {} items", sourceName, items.size());
-            processPlayerLoot(sourceName, items);
-
-        }), 300, java.util.concurrent.TimeUnit.MILLISECONDS);
-    }
-
-    // ── Widget item collection helpers ────────────────────────────────────────
-
-    private void collectWidgetItemsDeep(Widget w, List<ItemStack> items, int depth)
-    {
-        if (w == null || depth < 0) return;
-
-        if (w.getItemId() > 0 && w.getItemQuantity() > 0)
-            items.add(new ItemStack(w.getItemId(), w.getItemQuantity()));
-
-        if (depth == 0) return;
-
-        Widget[] children = w.getChildren();
-        if (children != null)
-            for (Widget child : children)
-                collectWidgetItemsDeep(child, items, depth - 1);
-
-        Widget[] dynamic = w.getDynamicChildren();
-        if (dynamic != null)
-            for (Widget child : dynamic)
-                collectWidgetItemsDeep(child, items, depth - 1);
-    }
-
-    /**
-     * Reads loot from a configured {@link RewardSources.Source} entry.
-     * Uses the container path when the source has a {@code containerId},
-     * otherwise walks the widget tree.
-     */
-    public void readReward(RewardSources.Source src, int widgetGroupId)
-    {
-        if (src == null) return;
-        if (src.containerId != null)
-        {
-            readRewardContainer(src.displayName, src.containerId);
-        }
-        else
-        {
-            readWidgetLoot(src.displayName, widgetGroupId, src.widgetMaxChildren);
-        }
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 4 – INVENTORY DIFF  (Tempoross / Wintertodt fallback)
-    // ═════════════════════════════════════════════════════════════════════════
-
-    public void processInventoryDiff(String sourceName, List<ItemStack> newItems)
-    {
-        if (newItems == null || newItems.isEmpty()) return;
-        log.debug("Inventory diff '{}': {} new items", sourceName, newItems.size());
-        // batchDedupe=false: two consecutive crate openings can legitimately
-        // yield identical batches, so only the 2s name window applies here.
-        processPlayerLootInternal(sourceName, newItems, false);
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    //  LOOT PATH 5 – GROUND ITEM SPAWN  (ItemSpawned fallback / supplement)
-    //
-    //  This path serves two purposes:
-    //    1. SUPPLEMENT: NpcLootReceived already fired for this NPC with the
-    //       same drops. No second kill is recorded; the items are deduped
-    //       against the last kill's drops and only the extra items are appended
-    //       (e.g. coins added by RoW that bypassed the primary event).
-    //    2. FALLBACK: NpcLootReceived did not fire (new content RuneLite hasn't
-    //       catalogued yet). The ground items are recorded as a fresh kill.
-    // ═════════════════════════════════════════════════════════════════════════
-
-    public void processGroundItemBatch(NPC npc, List<ItemStack> items)
-    {
-        if (npc == null || items == null || items.isEmpty()) return;
-
-        String name = normalizeBossName(npc.getName());
-        BossKillStats stats = bossKillStats.get(name);
-
-        // No prior kill for this NPC → genuine FALLBACK path
-        if (stats == null || stats.getKillHistory().isEmpty())
-        {
-            log.debug("Ground items from '{}' (id={}): {} items — no prior kill, treating as fresh",
-                    npc.getName(), npc.getId(), items.size());
-            processNpcLoot(npc, items);
-            return;
-        }
-
-        // Prior kill exists → SUPPLEMENT path.  Subtract items already on the
-        // last kill record so we don't double-count anything reported by
-        // NpcLootReceived.
-        LootStorageData.KillRecord lastKill =
-                stats.getKillHistory().get(stats.getKillHistory().size() - 1);
-
-        // Only dedupe against kills that happened in the last few seconds —
-        // anything older is a separate kill and the ground items belong to
-        // the new one as a fallback.
-        long ageMs = System.currentTimeMillis() - lastKill.getTimestamp();
-        if (ageMs > 10_000L)
-        {
-            log.debug("Ground items from '{}': last kill {}ms ago — treating as fresh",
-                    npc.getName(), ageMs);
-            processNpcLoot(npc, items);
-            return;
-        }
-
-        Map<Integer, Integer> recorded = new HashMap<>();
-        for (LootStorageData.DropRecord dr : lastKill.getDrops())
-            recorded.merge(dr.getItemId(), dr.getQuantity(), Integer::sum);
-
-        List<ItemStack> extras = new ArrayList<>();
-        for (ItemStack item : items)
-        {
-            int alreadyRecorded = recorded.getOrDefault(item.getId(), 0);
-            int delta = item.getQuantity() - alreadyRecorded;
-            if (delta > 0) extras.add(new ItemStack(item.getId(), delta));
-        }
-
-        if (extras.isEmpty())
-        {
-            log.debug("Ground items for '{}': all already recorded by NpcLootReceived — skipping",
-                    npc.getName());
-            return;
-        }
-
-        log.debug("Ground items for '{}': appending {} extra item type(s) to last kill",
-                npc.getName(), extras.size());
-        appendDropsToLastKill(name, extras);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
     //  CORE KILL RECORDING
     // ═════════════════════════════════════════════════════════════════════════
 
-    /**
-     * Variant of {@link #processPlayerLoot} that also supplies the authoritative
-     * in-game kill count. Used for bosses (e.g. The Whisperer) where the game KC
-     * is parsed from a chat message and should override the plugin's local counter.
-     */
-    public void processPlayerLootWithGameKC(String source, List<ItemStack> items, int gameKC)
-    {
-        if (items == null || items.isEmpty())
-        {
-            log.debug("processPlayerLootWithGameKC: empty items – source='{}'", source);
-            return;
-        }
-
-        String name = normalizeBossName(source);
-        long now = System.currentTimeMillis();
-        Long last = lastPlayerLootTime.get(name);
-
-        if (last != null && (now - last) < PLAYER_LOOT_DEDUP_MS)
-        {
-            log.debug("processPlayerLootWithGameKC: dedup suppressed '{}' ({}ms ago)", name, now - last);
-            return;
-        }
-
-        if (rewardBatchDeduplicator.isDuplicate(name, items, now))
-        {
-            log.debug("processPlayerLootWithGameKC: identical reward batch for '{}' already "
-                    + "recorded recently — suppressed", name);
-            return;
-        }
-
-        lastPlayerLootTime.put(name, now);
-
-        int npcId = BOSS_NAME_TO_ID.getOrDefault(name, 0);
-        log.debug("Player loot (gameKC={}): '{}' (id={}) items={}", gameKC, name, npcId, items.size());
-
-        List<LootStorageData.DropRecord> drops = convertToDropRecords(items);
-        recordKill(name, npcId, 0, client.getWorld(), drops, gameKC);
-    }
-
     // ── recordKill overloads ──────────────────────────────────────────────────
 
     private void recordKill(
             String npcName, int npcId, int combatLevel, int world,
-            List<LootStorageData.DropRecord> drops)
-    {
-        recordKill(npcName, npcId, combatLevel, world, drops, -1);
-    }
-
-    private void recordKillWithLocation(
-            String npcName, int npcId, int combatLevel, int world,
-            List<LootStorageData.DropRecord> drops, PlayerLocationSnapshot location)
-    {
-        recordKill(npcName, npcId, combatLevel, world, drops, -1, location);
+            List<LootStorageData.DropRecord> drops) {
+        recordKill(npcName, npcId, combatLevel, world, drops, null,
+                KillCountResolver.CONSUME_WINDOW_MS, false, false);
     }
 
     /**
-     * The single write path for all loot sources. When {@code gameKC} is
-     * positive, the local {@link BossKillStats} counter is synced to
-     * {@code gameKC - 1} before the kill is added. Does not sync to the server;
+     * The single write path for all loot sources. Does not sync to the server;
      * unsynced kills are uploaded in batches by {@link #uploadUnsyncedKills()}.
+     *
+     * @param kcWindowMs  how old a pending game KC observation may be and still match this kill
+     * @param claim       a reward for kills counted earlier, so no kill at all
+     * @param chestReward true for event/chest rewards whose count may arrive shortly after the loot
      */
-    private void recordKill(
+    private LootStorageData.KillRecord recordKill(
             String npcName, int npcId, int combatLevel, int world,
-            List<LootStorageData.DropRecord> drops, int gameKC)
-    {
-        recordKill(npcName, npcId, combatLevel, world, drops, gameKC, null);
-    }
-
-    private void recordKill(
-            String npcName, int npcId, int combatLevel, int world,
-            List<LootStorageData.DropRecord> drops, int gameKC, PlayerLocationSnapshot capturedLocation)
-    {
-        // 0. Correlate with the authoritative game KC parsed from chat. The
-        //    KC message and the loot event fire within ticks of each other in
-        //    either order; when the message came first, claim it here so this
-        //    kill is numbered by the game's own counter instead of the local
-        //    one. An observation is consumed exactly once, so a second kill
-        //    can never reuse it. When the caller already supplies a gameKC
-        //    (e.g. the Whisperer flow), the pending observation is discarded
-        //    so it cannot leak onto a later kill.
-        long nowMs = System.currentTimeMillis();
-        if (gameKC <= 0)
-        {
-            Integer chatKC = killCountResolver.consume(npcName, nowMs);
-            if (chatKC != null)
-            {
-                gameKC = chatKC;
-                log.debug("Game KC {} from chat applied to '{}' kill", gameKC, npcName);
-            }
-        }
-        else
-        {
-            killCountResolver.consume(npcName, nowMs);
-        }
-
+            List<LootStorageData.DropRecord> drops, PlayerLocationSnapshot capturedLocation,
+            long kcWindowMs, boolean claim, boolean chestReward) {
         // 1. Get or create the UI statistics container
         BossKillStats stats = bossKillStats.computeIfAbsent(
                 npcName, k -> new BossKillStats(npcName, npcId));
 
-        // 2. Determine the kill number
-        int killNumber = (gameKC > 0)
-                ? gameKC
-                : stats.getKillCount() + 1;
-
-        // 3. Use pre-captured location if available; otherwise capture on current thread.
         PlayerLocationSnapshot location = capturedLocation != null
                 ? capturedLocation
                 : captureLocation();
 
-        // 4. Create the storage-compatible record
         LootStorageData.KillRecord killRecord = new LootStorageData.KillRecord();
         killRecord.setTimestamp(System.currentTimeMillis());
-        killRecord.setKillNumber(killNumber);
         killRecord.setWorld(world);
         killRecord.setCombatLevel(combatLevel);
         killRecord.setDrops(drops);
@@ -1555,60 +804,35 @@ public class LootTrackerManager
         killRecord.setAccountType(state.getCurrentAccountSubtype());
         killRecord.setLocation(location);
 
-        // 5. Update the in-memory UI stats and persistent storage. When a kill
-        //    carries an authoritative game kill count (e.g. the Whisperer KC
-        //    chat message), seed the in-memory counter to gameKC - 1 so
-        //    addKill() lands it exactly on gameKC. Only raise the counter so a
-        //    stale/low gameKC can't regress it.
-        if (gameKC > 0 && gameKC > stats.getKillCount())
-        {
-            stats.setKillCount(gameKC - 1);
-        }
-        stats.addKill(killRecord);
-        storageManager.addKill(
-                npcName, npcId, combatLevel, killNumber,
-                world, state.getPrestige(), drops, location);
-
-        // Persist the authoritative game KC (raise-only) so the last known
-        // real KC per boss survives restarts and can be audited against the
-        // local counter.
-        if (gameKC > 0)
-        {
-            storageManager.recordLastGameKc(npcName, gameKC);
+        // 2. Consume any pending game KC and update the in-memory UI stats and persistent
+        //    storage atomically so a kill count message on the client thread cannot race in between.
+        int killNumber;
+        boolean effectiveClaim;
+        synchronized (killCountResolver) {
+            Integer gameKC = claim ? null : killCountResolver.consume(npcName, System.currentTimeMillis(), kcWindowMs);
+            boolean unlinked = chestReward && !claim && gameKC == null && isGameCounted(npcName);
+            effectiveClaim = claim || unlinked;
+            killRecord.setKcMode(effectiveClaim ? LootStorageData.KC_CLAIM : gameKC != null ? LootStorageData.KC_GAME : null);
+            killRecord.setUnlinked(unlinked);
+            killNumber = effectiveClaim ? stats.getKillCount() : gameKC != null ? gameKC : stats.getKillCount() + 1;
+            killRecord.setKillNumber(killNumber);
+            stats.addKill(killRecord);
+            storageManager.addKill(
+                    npcName, npcId, combatLevel, killNumber,
+                    world, state.getPrestige(), drops, location, killRecord.getKcMode());
         }
 
-        log.debug("recordKill: notifying {} listener(s) for '{}' kill #{} with {} drops",
-                listeners.size(), npcName, killNumber, drops.size());
         notifyListeners(stats, killRecord);
+        log.debug("[Loot] {} {} #{} with {} drops{}", effectiveClaim ? "Reward claimed:" : "Recorded", npcName, killNumber, drops.size(),
+                drops.isEmpty() ? " (counted here only)"
+                : !config.syncLootToServer() ? " (not sent: Sync to Server is off)"
+                : state.getVerifiedUsername() == null ? " (not sent: account not verified)" : "");
 
         // Kick off a debounced live sync so the website updates within a few
         // seconds.  Multiple kills inside the debounce window batch into one
         // HTTP call (see LIVE_SYNC_DEBOUNCE_MS).
         scheduleLiveSync();
-
-        // Guarded: the stream sum below is real work per kill, so it should
-        // never run when debug logging is off (the default), not just have its
-        // formatted message discarded.
-        if (npcName.startsWith("Skilling: Farming") || npcName.contains("Doom"))
-        {
-            log.debug("[{}] Kill recorded: '{}' #{} (gameKC={}) – {} drops",
-                    npcName.contains("Doom") ? "Doom" : "Farming",
-                    npcName, killNumber, gameKC > 0 ? gameKC : "n/a",
-                    drops.size());
-            for (LootStorageData.DropRecord drop : drops)
-            {
-                log.debug("[{}]   {} x{} = {} gp",
-                        npcName.contains("Doom") ? "Doom" : "Farming",
-                        drop.getItemName(), drop.getQuantity(), drop.getTotalValue());
-            }
-        }
-        if (log.isDebugEnabled())
-        {
-            log.debug("Kill recorded: '{}' #{} (gameKC={}) – {} drops, {} gp",
-                    npcName, killNumber, gameKC > 0 ? gameKC : "n/a",
-                    drops.size(),
-                    drops.stream().mapToLong(LootStorageData.DropRecord::getTotalValue).sum());
-        }
+        return killRecord;
     }
 
     /**
@@ -1616,41 +840,21 @@ public class LootTrackerManager
      * future. If a sync is already scheduled, this is a no-op — the in-flight
      * sync will pick up any kills recorded in the meantime.
      */
-    private void scheduleLiveSync()
-    {
+    private void scheduleLiveSync() {
         if (!config.syncLootToServer()) return;
         if (state.getVerifiedUsername() == null) return;
 
-        if (liveSyncPending.compareAndSet(false, true))
-        {
-            executorService.schedule(() ->
-            {
-                try
-                {
+        if (liveSyncPending.compareAndSet(false, true)) {
+            executorService.schedule(() -> {
+                try {
                     if (state.canSync()) uploadUnsyncedKills();
-                }
-                catch (Exception e)
-                {
+                } catch (Exception e) {
                     log.debug("Live sync failed: {}", e.getMessage());
-                }
-                finally
-                {
+                } finally {
                     liveSyncPending.set(false);
                 }
             }, LIVE_SYNC_DEBOUNCE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
         }
-    }
-
-    public void downloadKillHistoryFromServer()
-    {
-        if (!allowSync) { log.debug("downloadKillHistoryFromServer: blocked – use manual sync"); return; }
-
-        String username = state.getVerifiedUsername();
-        if (username == null) return;
-        if (!state.tryStartSync()) return;
-
-        try            { downloadHistoryBlocking(username); }
-        finally        { state.endSync(); }
     }
 
     /**
@@ -1659,8 +863,7 @@ public class LootTrackerManager
      * (so this never races a concurrent upload) and for scoping
      * {@code username} to the currently logged-in account.
      */
-    void downloadHistoryBlocking(String username)
-    {
+    void downloadHistoryBlocking(String username) {
         downloadHistoryBlocking(username, true);
     }
 
@@ -1672,27 +875,20 @@ public class LootTrackerManager
      *
      * @param userInitiated when {@code true}, verbose response logs are shown
      */
-    void downloadHistoryBlocking(String username, boolean userInitiated)
-    {
+    void downloadHistoryBlocking(String username, boolean userInitiated) {
         if (username == null || username.isEmpty()) return;
-        try
-        {
+        try {
             Map<String, LootStorageData.BossKillData> serverData =
                     apiClient.fetchKillHistoryFromServer(username, userInitiated);
 
-            if (serverData != null && !serverData.isEmpty())
-            {
+            if (serverData != null && !serverData.isEmpty()) {
                 storageManager.mergeServerData(serverData, userInitiated);
                 refreshLootDisplay(userInitiated);
-                if (userInitiated)
-                    log.debug("Merged {} bosses from server for {}", serverData.size(), username);
             }
-        }
-        catch (Exception e) { log.debug("Failed to download kill history", e); }
+        } catch (Exception e) { log.debug("Failed to download kill history", e); }
     }
 
-    public void uploadUnsyncedKills()
-    {
+    public void uploadUnsyncedKills() {
         String username = state.getVerifiedUsername();
         if (username == null) return;
 
@@ -1714,39 +910,32 @@ public class LootTrackerManager
      * {@link RuneAlyticsState#tryStartSync()}) so this never double-uploads
      * alongside a live sync. Runs inline on the calling (background) thread.
      */
-    void uploadUnsyncedKillsBlocking(String username)
-    {
+    void uploadUnsyncedKillsBlocking(String username) {
         if (username == null || username.isEmpty()) return;
-        try
-        {
+        try {
+            uploadCompletions();
             Map<String, List<LootStorageData.KillRecord>> unsynced =
                     storageManager.getAllUnsyncedKills();
 
             if (unsynced.isEmpty()) return;
-
-            int total = unsynced.values().stream().mapToInt(List::size).sum();
-            log.debug("Uploading {} unsynced kills across {} bosses", total, unsynced.size());
 
             final int BATCH_SIZE = 50;
             List<LootStorageData.KillRecord> batchBuffer = new ArrayList<>();
             Map<String, List<LootStorageData.KillRecord>> currentBatchMap = new HashMap<>();
 
             // Iterate by boss directly to avoid building large temporary maps
-            for (Map.Entry<String, List<LootStorageData.KillRecord>> entry : unsynced.entrySet())
-            {
+            for (Map.Entry<String, List<LootStorageData.KillRecord>> entry : unsynced.entrySet()) {
                 String bossName = entry.getKey();
                 List<LootStorageData.KillRecord> kills = new ArrayList<>(entry.getValue());
 
-                for (LootStorageData.KillRecord kill : kills)
-                {
+                for (LootStorageData.KillRecord kill : kills) {
                     currentBatchMap.computeIfAbsent(bossName, k -> new ArrayList<>()).add(kill);
                     batchBuffer.add(kill);
 
                     // When batch reaches limit, sync it. Each batch is a
                     // blocking HTTP round-trip, so the requests are naturally
                     // spaced out without an explicit inter-batch delay.
-                    if (batchBuffer.size() >= BATCH_SIZE)
-                    {
+                    if (batchBuffer.size() >= BATCH_SIZE) {
                         processBatch(username, currentBatchMap);
                         batchBuffer.clear();
                         currentBatchMap.clear();
@@ -1755,20 +944,14 @@ public class LootTrackerManager
             }
 
             // Sync any remaining kills in the final partial batch
-            if (!batchBuffer.isEmpty())
-            {
+            if (!batchBuffer.isEmpty()) {
                 processBatch(username, currentBatchMap);
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Upload unsynced kills failed", e);
-        }
-        finally
-        {
+        } finally {
             // Trigger a UI refresh if the panel is open
-            if (panel != null)
-            {
+            if (panel != null) {
                 SwingUtilities.invokeLater(() -> panel.refreshDisplay());
             }
         }
@@ -1789,12 +972,10 @@ public class LootTrackerManager
      * @param userInitiated when {@code true}, verbose response logs are shown;
      *                      when {@code false}, only essential debug info is logged
      */
-    public void syncLegacyBlocking(String username, boolean pull, boolean userInitiated)
-    {
+    public void syncLegacyBlocking(String username, boolean pull, boolean userInitiated) {
         if (username == null || username.isEmpty()) return;
 
-        if (pull)
-        {
+        if (pull) {
             downloadHistoryBlocking(username, userInitiated);
             cleanupZeroValueDrops();
         }
@@ -1808,84 +989,37 @@ public class LootTrackerManager
      * client can populate {@code npc_id} / {@code prestige} on every kill —
      * those fields live on the boss record, not on individual kills.</p>
      */
-    private void processBatch(String username, Map<String, List<LootStorageData.KillRecord>> byBoss) throws IOException
-    {
+    private long completionRetryAt;
+    private int completionFailures;
+
+    /** Kept apart from kills, so a website that can't take these yet doesn't hold loot up. */
+    private void uploadCompletions() {
+        if (System.currentTimeMillis() < completionRetryAt) return;
+        List<CompletionTracker.Completion> batch;
+        while (!(batch = storageManager.pendingCompletions(100)).isEmpty()) {
+            if (!apiClient.sendCompletions(batch)) {
+                completionRetryAt = System.currentTimeMillis() + (30_000L << Math.min(6, completionFailures++));
+                return;
+            }
+            completionFailures = 0;
+            storageManager.completionsSent(batch);
+        }
+    }
+
+    private void processBatch(String username, Map<String, List<LootStorageData.KillRecord>> byBoss) throws IOException {
         LootStorageData data = storageManager.getCurrentData();
         Map<String, LootStorageData.BossKillData> bossLookup =
                 data != null ? data.getBossKills() : Collections.emptyMap();
 
         boolean ok = apiClient.bulkSyncKills(username, byBoss, bossLookup);
-        if (ok)
-        {
-            for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet())
-            {
+        if (ok) {
+            for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet()) {
                 long min = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).min().orElse(0);
                 long max = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).max().orElse(Long.MAX_VALUE);
                 storageManager.markKillsSynced(e.getKey(), min, max);
             }
-        }
-        else
-        {
-            log.debug("Batch upload failed for {} bosses", byBoss.size());
-        }
-    }
-
-    public void performManualSync(String username)
-    {
-        if (username == null || username.isEmpty()) return;
-
-        executorService.submit(() -> {
-            try
-            {
-                allowSync = true;
-                // Pull the website's data down first so it's the baseline
-                // the RuneLite-import delta diff compares against — otherwise
-                // the diff sees an incomplete local state and either misses
-                // the website's contribution or double-counts once the
-                // website data is merged in afterwards.
-                downloadKillHistoryFromServer();
-                importFromRuneLiteLootTrackerSilently(username);
-                cleanupZeroValueDrops();
-                uploadUnsyncedKills();
-                SwingUtilities.invokeLater(() -> {
-                    if (panel != null) panel.showSyncCompleted();
-                    else log.debug("performManualSync: panel is null, cannot show sync completed");
-                });
-            }
-            catch (Exception e)
-            {
-                log.debug("Manual sync failed", e);
-                SwingUtilities.invokeLater(() -> { if (panel != null) panel.showSyncFailed(e.getMessage()); });
-            }
-            finally { allowSync = false; }
-        });
-    }
-
-    /**
-     * Best-effort pull from RuneLite's own Loot Tracker plugin as part of
-     * Sync, so the player doesn't have to separately remember to hit the
-     * "Import from RuneLite Loot Tracker" button. Silent and non-fatal: if no
-     * file is found (or it can't be resolved automatically) this just skips —
-     * the user can still use the manual import button, which prompts to pick
-     * a file.
-     */
-    private void importFromRuneLiteLootTrackerSilently(String username)
-    {
-        try
-        {
-            java.io.File dataFile = findRuneLiteLootFile(username);
-            if (dataFile == null)
-            {
-                log.debug("Sync: no RuneLite Loot Tracker file found for {} — skipping", username);
-                return;
-            }
-
-            String result = importFromRuneLiteLootTracker(username, dataFile);
-            log.debug("Sync: RuneLite Loot Tracker import result — {}", result);
-        }
-        catch (Exception e)
-        {
-            log.debug("Sync: RuneLite Loot Tracker import failed", e);
+        } else {
+            log.debug("[Loot] Upload failed, will retry: {}", byBoss.keySet());
         }
     }
 
@@ -1893,23 +1027,19 @@ public class LootTrackerManager
     //  DATA MANAGEMENT
     // ═════════════════════════════════════════════════════════════════════════
 
-    public void loadFromStorage()
-    {
+    public void loadFromStorage() {
         String username = state.getVerifiedUsername();
         String norm = (username == null || username.isEmpty()) ? null : username.toLowerCase();
 
         // Already showing this exact account's data — nothing to do (guards the
         // repeated local-player spawns within one session).
-        if (norm != null && norm.equals(loadedAccount))
-        {
-            log.debug("Loot data already loaded for '{}'", norm);
+        if (norm != null && norm.equals(loadedAccount)) {
             return;
         }
 
         // First load this session, or a different account just logged in: drop
         // any cached copy belonging to the previous account before reloading so
         // we never display or sync one account's loot under another.
-        log.debug("Loading local loot data for '{}' (was '{}')", norm, loadedAccount);
         storageManager.dropCache();
         refreshLootDisplay(false);
         loadedAccount = norm;
@@ -1923,8 +1053,7 @@ public class LootTrackerManager
      * username still points at it), then the cache is dropped. Safe to call from
      * the client thread.</p>
      */
-    public void resetForLogout()
-    {
+    public void resetForLogout() {
         storageManager.flushNow();   // persist the account we're leaving
         storageManager.dropCache();  // next login reloads the correct file
 
@@ -1940,11 +1069,7 @@ public class LootTrackerManager
         rewardBatchDeduplicator.clear();
         lastPlayerLootTime.clear();
 
-        // Clear pending state from new handlers
-        doomEncounterTracker.reset();
-
         if (panel != null) SwingUtilities.invokeLater(() -> panel.refreshDisplay());
-        log.debug("Loot tracker reset for logout");
     }
 
     /**
@@ -1958,26 +1083,22 @@ public class LootTrackerManager
      * otherwise the panel keeps rendering a stale snapshot until the next
      * login.</p>
      */
-    public void refreshFromStorage()
-    {
+    public void refreshFromStorage() {
         refreshLootDisplay(false);
     }
 
-    public void refreshFromStorage(boolean manualSync)
-    {
+    public void refreshFromStorage(boolean manualSync) {
         refreshLootDisplay(manualSync);
     }
 
-    private void refreshLootDisplay(boolean manualSync)
-    {
+    private void refreshLootDisplay(boolean manualSync) {
         LootStorageData data = storageManager.getCurrentData();
 
         // Always restore the persisted RuneAlytics-specific ignore list.
         rehydrateHiddenDrops();
         rehydrateHiddenBosses();
 
-        if (data == null || data.getBossKills().isEmpty())
-        {
+        if (data == null || data.getBossKills().isEmpty()) {
             bossKillStats.clear();
             if (panel != null) SwingUtilities.invokeLater(() -> panel.refreshDisplay());
             return;
@@ -1987,10 +1108,9 @@ public class LootTrackerManager
         // slow against a large history.
         boolean backfilled = backfillAllMissingDropValues(data);
 
-        // Re-canonicalise storage keys and purge known no-drop encounter adds.
+        // Re-canonicalise storage keys.
         // Handles data written before normalizeBossName() stripped <col=...>
-        // markup or gained the Mokhaiotl branch, and before the encounter-add
-        // blacklist existed, so old duplicate/junk containers disappear too.
+        // markup or gained the Mokhaiotl branch.
         boolean migrated = migrateBossKillKeys(data);
 
         // Clean up deleted items from storage - removes any dropped items that
@@ -2003,8 +1123,7 @@ public class LootTrackerManager
         List<String> emptyPlaceholderKeys = new ArrayList<>();
         boolean purgedPlaceholders = false;
 
-        for (Map.Entry<String, LootStorageData.BossKillData> entry : data.getBossKills().entrySet())
-        {
+        for (Map.Entry<String, LootStorageData.BossKillData> entry : data.getBossKills().entrySet()) {
             LootStorageData.BossKillData bd = entry.getValue();
 
             // Skip placeholder entries: 0 kill count and no recorded drops.
@@ -2018,40 +1137,24 @@ public class LootTrackerManager
                             .anyMatch(d -> d.getTotalQuantity() > 0);
             int effectiveKillCount = Math.max(bd.getKillCount(),
                     bd.getKills() != null ? bd.getKills().size() : 0);
-            if (effectiveKillCount <= 0 && !hasDrops)
-            {
+            if (effectiveKillCount <= 0 && !hasDrops) {
                 emptyPlaceholderKeys.add(entry.getKey());
                 continue;
-            }
-
-            if (effectiveKillCount > 0 && !hasDrops)
-            {
-                log.debug("[Loot] '{}' has {} kill(s) but no recorded drops — "
-                                + "kills.size={}, aggregatedDrops.size={} (underlying data has no items "
-                                + "for this source; nothing to display)",
-                        entry.getKey(), effectiveKillCount,
-                        bd.getKills() != null ? bd.getKills().size() : 0,
-                        bd.getAggregatedDrops() != null ? bd.getAggregatedDrops().size() : 0);
             }
 
             BossKillStats stats = new BossKillStats(bd.getNpcName(), bd.getNpcId());
             stats.setManualSync(manualSync);
             stats.setPrestige(bd.getPrestige());
 
-            if (bd.getKills() != null && !bd.getKills().isEmpty())
-            {
-                for (LootStorageData.KillRecord kr : bd.getKills())
-                {
+            if (bd.getKills() != null && !bd.getKills().isEmpty()) {
+                for (LootStorageData.KillRecord kr : bd.getKills()) {
                     stats.addKill(kr);
                 }
 
-                if (stats.getKillCount() != bd.getKillCount())
-                {
+                if (stats.getKillCount() != bd.getKillCount()) {
                     stats.setKillCount(bd.getKillCount());
                 }
-            }
-            else
-            {
+            } else {
                 stats.setKillCount(bd.getKillCount());
             }
 
@@ -2062,12 +1165,10 @@ public class LootTrackerManager
             // recorded yet" even though real totals exist.
             boolean usingPreloadedDrops = hasDrops
                     && (bd.getKills() == null || bd.getKills().isEmpty());
-            if (hasDrops)
-            {
+            if (hasDrops) {
                 List<BossKillStats.AggregatedDrop> preloaded = new ArrayList<>();
                 long preloadedValue = 0;
-                for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values())
-                {
+                for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
                     if (agg.getTotalQuantity() <= 0) continue;
                     BossKillStats.AggregatedDrop pd = new BossKillStats.AggregatedDrop(
                             agg.getItemId(), agg.getItemName(),
@@ -2092,27 +1193,19 @@ public class LootTrackerManager
         // Purge empty placeholder entries (0 kill count, no drops) directly
         // from persisted storage so they don't keep re-appearing on every
         // refresh or get re-uploaded on the next sync.
-        if (!emptyPlaceholderKeys.isEmpty())
-        {
+        if (!emptyPlaceholderKeys.isEmpty()) {
             for (String key : emptyPlaceholderKeys) data.getBossKills().remove(key);
             purgedPlaceholders = true;
-            log.debug("[Loot] Purged {} empty placeholder boss entry(ies) from storage: {}",
-                    emptyPlaceholderKeys.size(), emptyPlaceholderKeys);
         }
 
         // Persist once, outside the loop, if any drop's value was backfilled,
         // empty placeholder entries were purged, boss keys were migrated, or
         // deleted items were cleaned up.
-        if (backfilled || purgedPlaceholders || migrated || clearedDeletedItems)
-        {
-            log.debug("[Loot] Backfilled missing GE/alch values and/or purged placeholders "
-                    + "and/or migrated boss keys and/or cleaned up deleted items — saving");
+        if (backfilled || purgedPlaceholders || migrated || clearedDeletedItems) {
             storageManager.scheduleSave();
         }
 
-        log.debug("refreshLootDisplay: {} bosses loaded", bossKillStats.size());
-        if (panel != null)
-        {
+        if (panel != null) {
             List<BossKillStats> statsSnapshot = new ArrayList<>(bossKillStats.values());
             SwingUtilities.invokeLater(() -> panel.reconcileBulkUpdate(statsSnapshot));
         }
@@ -2120,53 +1213,35 @@ public class LootTrackerManager
 
     /**
      * Re-canonicalises every stored boss key through the current
-     * {@link #normalizeBossName} / {@link #isNonLootEncounterAdd} rules,
+     * {@link #normalizeBossName} rules,
      * merging any entry whose stored key no longer matches its canonical
-     * name into the canonical entry, and dropping known no-drop encounter
-     * adds outright. Runs once per load so historical data written under
+     * name into the canonical entry. Runs once per load so historical data written under
      * older (buggier) normalisation rules self-heals.
      *
      * @return true if any key was renamed, merged, or removed
      */
-    private boolean migrateBossKillKeys(LootStorageData data)
-    {
+    private boolean migrateBossKillKeys(LootStorageData data) {
         Map<String, LootStorageData.BossKillData> bossKills = data.getBossKills();
         List<String> keysSnapshot = new ArrayList<>(bossKills.keySet());
         boolean changed = false;
 
-        for (String rawKey : keysSnapshot)
-        {
+        for (String rawKey : keysSnapshot) {
             LootStorageData.BossKillData bd = bossKills.get(rawKey);
             if (bd == null) continue; // already merged away earlier in this pass
 
             String canonical = normalizeBossName(rawKey);
 
-            // Only names that exist solely inside encounters are purged; a stored
-            // "Kalphite Soldier" or "Minotaur" is a real monster with real loot.
-            if (isNonLootEncounterAdd(canonical.toLowerCase(), false))
-            {
-                bossKills.remove(rawKey);
-                changed = true;
-                log.debug("[Loot] Purged known no-drop encounter add '{}' from storage", rawKey);
-                continue;
-            }
-
-            if (!canonical.equals(rawKey))
-            {
+            if (!canonical.equals(rawKey)) {
                 bd.setNpcName(canonical);
                 LootStorageData.BossKillData existing = bossKills.get(canonical);
-                if (existing != null && existing != bd)
-                {
+                if (existing != null && existing != bd) {
                     mergeBossKillData(existing, bd);
                     bossKills.remove(rawKey);
-                }
-                else
-                {
+                } else {
                     bossKills.remove(rawKey);
                     bossKills.put(canonical, bd);
                 }
                 changed = true;
-                log.debug("[Loot] Migrated boss key '{}' → '{}'", rawKey, canonical);
             }
         }
 
@@ -2174,26 +1249,20 @@ public class LootTrackerManager
     }
 
     /** Folds {@code from} into {@code into}, summing counts/values and combining drop history. */
-    private static void mergeBossKillData(LootStorageData.BossKillData into, LootStorageData.BossKillData from)
-    {
+    private static void mergeBossKillData(LootStorageData.BossKillData into, LootStorageData.BossKillData from) {
         into.setKillCount(into.getKillCount() + from.getKillCount());
         into.setTotalLootValue(into.getTotalLootValue() + from.getTotalLootValue());
         into.setPrestige(Math.max(into.getPrestige(), from.getPrestige()));
 
         if (from.getKills() != null) into.getKills().addAll(from.getKills());
 
-        if (from.getAggregatedDrops() != null)
-        {
-            for (Map.Entry<Integer, LootStorageData.AggregatedDrop> e : from.getAggregatedDrops().entrySet())
-            {
+        if (from.getAggregatedDrops() != null) {
+            for (Map.Entry<Integer, LootStorageData.AggregatedDrop> e : from.getAggregatedDrops().entrySet()) {
                 LootStorageData.AggregatedDrop existing = into.getAggregatedDrops().get(e.getKey());
                 LootStorageData.AggregatedDrop add = e.getValue();
-                if (existing == null)
-                {
+                if (existing == null) {
                     into.getAggregatedDrops().put(e.getKey(), add);
-                }
-                else
-                {
+                } else {
                     existing.setTotalQuantity(existing.getTotalQuantity() + add.getTotalQuantity());
                     existing.setDropCount(existing.getDropCount() + add.getDropCount());
                     existing.setTotalValue(existing.getTotalValue() + add.getTotalValue());
@@ -2208,43 +1277,35 @@ public class LootTrackerManager
      *
      * @return true if any deleted items were found and removed
      */
-    private boolean cleanupDeletedItemsFromStorage(LootStorageData data)
-    {
+    private boolean cleanupDeletedItemsFromStorage(LootStorageData data) {
         Map<String, Set<Integer>> deletedByBoss = data.getDeletedDropsByBoss();
         if (deletedByBoss == null || deletedByBoss.isEmpty()) return false;
 
         boolean removed = false;
-        for (LootStorageData.BossKillData bossData : data.getBossKills().values())
-        {
+        for (LootStorageData.BossKillData bossData : data.getBossKills().values()) {
             Set<Integer> deleted = deletedByBoss.get(bossData.getNpcName());
             if (deleted == null || deleted.isEmpty()) continue;
 
             boolean bossChanged = false;
 
             // Remove deleted items from all kill records
-            if (bossData.getKills() != null)
-            {
-                for (LootStorageData.KillRecord kill : bossData.getKills())
-                {
-                    if (kill.getDrops() != null)
-                    {
+            if (bossData.getKills() != null) {
+                for (LootStorageData.KillRecord kill : bossData.getKills()) {
+                    if (kill.getDrops() != null) {
                         bossChanged |= kill.getDrops().removeIf(drop -> deleted.contains(drop.getItemId()));
                     }
                 }
             }
 
             // Remove deleted items from aggregated drops
-            if (bossData.getAggregatedDrops() != null)
-            {
-                for (int itemId : deleted)
-                {
+            if (bossData.getAggregatedDrops() != null) {
+                for (int itemId : deleted) {
                     if (bossData.getAggregatedDrops().remove(itemId) != null)
                         bossChanged = true;
                 }
             }
 
-            if (bossChanged)
-            {
+            if (bossChanged) {
                 bossData.setTotalLootValue(recalculateBossTotalValue(bossData));
                 removed = true;
             }
@@ -2254,25 +1315,19 @@ public class LootTrackerManager
     }
 
     /** Sums remaining drop values after a deleted-item purge. */
-    private static long recalculateBossTotalValue(LootStorageData.BossKillData bossData)
-    {
+    private static long recalculateBossTotalValue(LootStorageData.BossKillData bossData) {
         long remaining = 0;
-        if (bossData.getKills() != null && !bossData.getKills().isEmpty())
-        {
-            for (LootStorageData.KillRecord kill : bossData.getKills())
-            {
+        if (bossData.getKills() != null && !bossData.getKills().isEmpty()) {
+            for (LootStorageData.KillRecord kill : bossData.getKills()) {
                 if (kill.getDrops() == null) continue;
-                for (LootStorageData.DropRecord drop : kill.getDrops())
-                {
+                for (LootStorageData.DropRecord drop : kill.getDrops()) {
                     remaining += drop.getTotalValue();
                 }
             }
             return remaining;
         }
-        if (bossData.getAggregatedDrops() != null)
-        {
-            for (LootStorageData.AggregatedDrop agg : bossData.getAggregatedDrops().values())
-            {
+        if (bossData.getAggregatedDrops() != null) {
+            for (LootStorageData.AggregatedDrop agg : bossData.getAggregatedDrops().values()) {
                 remaining += agg.getTotalValue();
             }
         }
@@ -2288,41 +1343,33 @@ public class LootTrackerManager
      *
      * @return true if any drop's value was recomputed
      */
-    private boolean backfillAllMissingDropValues(LootStorageData data)
-    {
+    private boolean backfillAllMissingDropValues(LootStorageData data) {
         boolean[] changed = { false };
-        clientThread.invoke(() ->
-        {
+        clientThread.invoke(() -> {
             // Snapshots: when called off the client thread this runs a tick later,
             // after the loader has already renamed / purged boss keys (and new
             // kills may arrive), so the live collections can change under the scan.
-            for (LootStorageData.BossKillData bd : new ArrayList<>(data.getBossKills().values()))
-            {
+            for (LootStorageData.BossKillData bd : new ArrayList<>(data.getBossKills().values())) {
                 if (bd == null) continue;
                 for (LootStorageData.KillRecord kr : bd.getKills() != null
-                        ? new ArrayList<>(bd.getKills()) : Collections.<LootStorageData.KillRecord>emptyList())
-                {
+                        ? new ArrayList<>(bd.getKills()) : Collections.<LootStorageData.KillRecord>emptyList()) {
                     if (kr.getDrops() == null) continue;
 
                     // A backfill failure (e.g. an unresolvable legacy item id)
                     // must never block the rest of the scan.
-                    try
-                    {
-                        for (LootStorageData.DropRecord drop : new ArrayList<>(kr.getDrops()))
-                        {
+                    try {
+                        for (LootStorageData.DropRecord drop : new ArrayList<>(kr.getDrops())) {
                             if (drop.getItemId() <= 0 || drop.getGePrice() > 0) continue;
 
                             int gePrice = ItemValueResolver.perItemGeValue(itemManager, drop.getItemId());
                             if (gePrice <= 0) continue;
 
                             drop.setGePrice(gePrice);
-                            if (drop.getHighAlch() <= 0)
-                            {
+                            if (drop.getHighAlch() <= 0) {
                                 ItemComposition comp = itemManager.getItemComposition(drop.getItemId());
                                 if (comp != null) drop.setHighAlch(comp.getHaPrice());
                             }
-                            if (drop.getItemName() == null || drop.getItemName().isEmpty())
-                            {
+                            if (drop.getItemName() == null || drop.getItemName().isEmpty()) {
                                 ItemComposition comp = itemManager.getItemComposition(drop.getItemId());
                                 if (comp != null) drop.setItemName(comp.getName());
                             }
@@ -2339,15 +1386,12 @@ public class LootTrackerManager
                                     bd.getAggregatedDrops() != null
                                             ? bd.getAggregatedDrops().get(drop.getItemId())
                                             : null;
-                            if (agg != null)
-                            {
+                            if (agg != null) {
                                 if (agg.getGePrice() <= 0)  agg.setGePrice(drop.getGePrice());
                                 if (agg.getHighAlch() <= 0) agg.setHighAlch(drop.getHighAlch());
                             }
                         }
-                    }
-                    catch (Exception ex)
-                    {
+                    } catch (Exception ex) {
                         log.debug("[Loot] Backfill failed for a drop in '{}': {}", bd.getNpcName(), ex.getMessage());
                     }
                 }
@@ -2357,27 +1401,22 @@ public class LootTrackerManager
                 // above never touches them — resolve their price fields here
                 // directly so they don't sit at 0gp forever.
                 if (bd.getAggregatedDrops() == null) continue;
-                for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values())
-                {
+                for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
                     if (agg.getItemId() <= 0 || agg.getGePrice() > 0) continue;
-                    try
-                    {
+                    try {
                         int gePrice = ItemValueResolver.perItemGeValue(itemManager, agg.getItemId());
                         if (gePrice <= 0) continue;
 
                         agg.setGePrice(gePrice);
                         ItemComposition comp = itemManager.getItemComposition(agg.getItemId());
-                        if (comp != null)
-                        {
+                        if (comp != null) {
                             if (agg.getHighAlch() <= 0) agg.setHighAlch(comp.getHaPrice());
                             if (agg.getItemName() == null || agg.getItemName().isEmpty())
                                 agg.setItemName(comp.getName());
                         }
                         agg.setTotalValue((long) gePrice * agg.getTotalQuantity());
                         changed[0] = true;
-                    }
-                    catch (Exception ex)
-                    {
+                    } catch (Exception ex) {
                         log.debug("[Loot] Backfill failed for aggregated drop in '{}': {}",
                                 bd.getNpcName(), ex.getMessage());
                     }
@@ -2403,25 +1442,21 @@ public class LootTrackerManager
      * reversible from the panel and never touches {@code totalLootValue} or
      * kill history, so a bad resolve has zero blast radius.</p>
      */
-    public void cleanupZeroValueDrops()
-    {
+    public void cleanupZeroValueDrops() {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null || data.getBossKills().isEmpty()) return;
 
-        for (String npcName : data.getBossKills().keySet())
-        {
+        for (String npcName : data.getBossKills().keySet()) {
             // Thieving / skilling loot (coins, untradeable coin pouches, seeds) is
             // legitimately zero-GE value — never auto-hide it, or the entry renders
             // "No drops recorded yet". Also reverse any earlier auto-hide so these
             // sources show their loot again.
             boolean lowValueSource = isPickpocketSource(npcName) || isSkillingSource(npcName);
 
-            for (BossKillStats.AggregatedDrop drop : getStorageDropsForBoss(npcName))
-            {
+            for (BossKillStats.AggregatedDrop drop : getStorageDropsForBoss(npcName)) {
                 if (drop.isPet() || drop.getItemId() <= 0) continue;
 
-                if (lowValueSource)
-                {
+                if (lowValueSource) {
                     // Always show drops from skilling/pickpocket sources regardless of value.
                     // Thieving/farming/fishing naturally produce low-value or zero-value items
                     // (coins, coin pouches, seeds, etc.) that are legitimately valuable to track.
@@ -2432,16 +1467,14 @@ public class LootTrackerManager
                 }
 
                 if (isDropHidden(npcName, drop.getItemId())) continue;
-                if (drop.getGePrice() <= 0 && drop.getHighAlchValue() <= 0)
-                {
+                if (drop.getGePrice() <= 0 && drop.getHighAlchValue() <= 0) {
                     hideDropForNpc(npcName, drop.getItemId());
                 }
             }
         }
     }
 
-    public Map<String, BossKillStats> getBossKillStats()
-    {
+    public Map<String, BossKillStats> getBossKillStats() {
         return Collections.unmodifiableMap(bossKillStats);
     }
 
@@ -2450,13 +1483,11 @@ public class LootTrackerManager
      * Returns the cached stats object, which reflects all in-memory mutations
      * (deletes, updates) that haven't necessarily been synced yet.
      */
-    public BossKillStats getBossKillStats(String npcName)
-    {
+    public BossKillStats getBossKillStats(String npcName) {
         return bossKillStats.get(npcName);
     }
 
-    public List<BossKillStats.AggregatedDrop> getStorageDropsForBoss(String npcName)
-    {
+    public List<BossKillStats.AggregatedDrop> getStorageDropsForBoss(String npcName) {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null) return Collections.emptyList();
 
@@ -2468,8 +1499,7 @@ public class LootTrackerManager
         Set<Integer> deletedItems = data.getDeletedDropsByBoss().get(npcName);
 
         List<BossKillStats.AggregatedDrop> result = new ArrayList<>();
-        for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values())
-        {
+        for (LootStorageData.AggregatedDrop agg : bd.getAggregatedDrops().values()) {
             // Skip deleted items
             if (deletedItems != null && deletedItems.contains(agg.getItemId()))
                 continue;
@@ -2497,8 +1527,7 @@ public class LootTrackerManager
 
         // Pets first, then likely-untradeables (zero GE + alch value), then
         // by total value descending.
-        result.sort((a, b) ->
-        {
+        result.sort((a, b) -> {
             if (a.isPet()         != b.isPet())         return a.isPet()         ? -1 : 1;
             if (a.isUntradeable() != b.isUntradeable()) return a.isUntradeable() ? -1 : 1;
             return Long.compare(b.getTotalValue(), a.getTotalValue());
@@ -2506,67 +1535,11 @@ public class LootTrackerManager
         return result;
     }
 
-    public long getStorageTotalValueForBoss(String npcName)
-    {
-        LootStorageData data = storageManager.getCurrentData();
-        if (data == null) return 0L;
-        LootStorageData.BossKillData bd = data.getBossKills().get(npcName);
-        return bd != null ? bd.getTotalLootValue() : 0L;
-    }
-
-    /**
-     * Get the current revision number of local storage.
-     * Incremented whenever new loot is added, used to detect if fresh loot
-     * arrived during a synchronization.
-     */
-    public long getCurrentRevision()
-    {
-        LootStorageData data = storageManager.getCurrentData();
-        return data != null ? data.getRevision() : 0L;
-    }
-
-    /**
-     * Get count of all loot records in current storage.
-     * Used for performance metrics.
-     */
-    public int getStorageRecordCount()
-    {
-        LootStorageData data = storageManager.getCurrentData();
-        if (data == null) return 0;
-        int count = 0;
-        for (LootStorageData.BossKillData bd : data.getBossKills().values())
-        {
-            if (bd.getKills() != null) count += bd.getKills().size();
-        }
-        return count;
-    }
-
-    /**
-     * Get count of unique items in current storage.
-     * Used for performance metrics.
-     */
-    public int getStorageUniqueItemCount()
-    {
-        LootStorageData data = storageManager.getCurrentData();
-        if (data == null) return 0;
-        java.util.Set<Integer> uniqueItems = new java.util.HashSet<>();
-        for (LootStorageData.BossKillData bd : data.getBossKills().values())
-        {
-            for (LootStorageData.AggregatedDrop drop : bd.getAggregatedDrops().values())
-            {
-                if (drop.getItemId() > 0) uniqueItems.add(drop.getItemId());
-            }
-        }
-        return uniqueItems.size();
-    }
-
-    public List<BossKillStats> getAllBossStats()
-    {
+    public List<BossKillStats> getAllBossStats() {
         return new ArrayList<>(bossKillStats.values());
     }
 
-    public void clearAllData()
-    {
+    public void clearAllData() {
         bossKillStats.clear();
         hiddenDrops.clear();
         lastPlayerLootTime.clear();
@@ -2591,14 +1564,12 @@ public class LootTrackerManager
      * loot-tracker totals so re-running the import never re-adds loot we
      * already have.
      */
-    private Map<Integer, Integer> sumItemQuantities(LootStorageData data, String bossName)
-    {
+    private Map<Integer, Integer> sumItemQuantities(LootStorageData data, String bossName) {
         Map<Integer, Integer> totals = new HashMap<>();
         LootStorageData.BossKillData bd = data.getBossKills().get(bossName);
         if (bd == null || bd.getKills() == null) return totals;
 
-        for (LootStorageData.KillRecord kr : bd.getKills())
-        {
+        for (LootStorageData.KillRecord kr : bd.getKills()) {
             if (kr.getDrops() == null) continue;
             for (LootStorageData.DropRecord drop : kr.getDrops())
                 totals.merge(drop.getItemId(), drop.getQuantity(), Integer::sum);
@@ -2606,25 +1577,21 @@ public class LootTrackerManager
         return totals;
     }
 
-    public java.io.File findRuneLiteLootFile(String username)
-    {
+    public java.io.File findRuneLiteLootFile(String username) {
         java.io.File base   = net.runelite.client.RuneLite.RUNELITE_DIR;
         String       uLower = username.toLowerCase().replace(" ", "_");
 
         java.io.File profiles2 = new java.io.File(base, "profiles2");
-        if (profiles2.isDirectory())
-        {
+        if (profiles2.isDirectory()) {
             java.io.File extracted = extractLootFromProfiles2(profiles2, username);
             if (extracted != null) return extracted;
         }
 
         java.io.File ltDir = new java.io.File(base, "loottracker");
-        if (ltDir.isDirectory())
-        {
+        if (ltDir.isDirectory()) {
             for (String c : new String[]{
                     username + ".json", uLower + ".json",
-                    username.replace(" ", "_") + ".json"})
-            {
+                    username.replace(" ", "_") + ".json"}) {
                 java.io.File f = new java.io.File(ltDir, c);
                 if (f.isFile()) return f;
             }
@@ -2647,8 +1614,7 @@ public class LootTrackerManager
         return null;
     }
 
-    private java.io.File extractLootFromProfiles2(java.io.File profiles2, String username)
-    {
+    private java.io.File extractLootFromProfiles2(java.io.File profiles2, String username) {
         java.io.File[] propFiles = profiles2.listFiles(f ->
                 f.isFile() && f.getName().endsWith(".properties"));
 
@@ -2659,9 +1625,7 @@ public class LootTrackerManager
         // filter we would import other players' loot that shares this PC.
         final String normalizedTarget =
                 CurrentPlayerIdentityService.normalizeUsername(username);
-        if (normalizedTarget == null || normalizedTarget.isEmpty())
-        {
-            log.debug("profiles2: no normalized account to scope import to — skipping");
+        if (normalizedTarget == null || normalizedTarget.isEmpty()) {
             return null;
         }
 
@@ -2670,15 +1634,12 @@ public class LootTrackerManager
 
         com.google.gson.JsonArray allRecords = new com.google.gson.JsonArray();
 
-        for (java.io.File propFile : propFiles)
-        {
-            try
-            {
+        for (java.io.File propFile : propFiles) {
+            try {
                 java.util.Properties props = new java.util.Properties();
                 try (java.io.InputStreamReader isr = new java.io.InputStreamReader(
                         new java.io.FileInputStream(propFile),
-                        java.nio.charset.StandardCharsets.UTF_8))
-                {
+                        java.nio.charset.StandardCharsets.UTF_8)) {
                     props.load(isr);
                 }
 
@@ -2687,44 +1648,29 @@ public class LootTrackerManager
                 // any other key must be ignored.
                 java.util.Map<String, String> keyToAccount = profileKeyDisplayNames(props);
                 java.util.Set<String> matchingKeys = new java.util.HashSet<>();
-                for (java.util.Map.Entry<String, String> e : keyToAccount.entrySet())
-                {
+                for (java.util.Map.Entry<String, String> e : keyToAccount.entrySet()) {
                     if (normalizedTarget.equals(e.getValue())) matchingKeys.add(e.getKey());
                 }
 
-                if (matchingKeys.isEmpty())
-                {
-                    log.debug("[rl-import] {} → no rsprofile key maps to account '{}' "
-                            + "(known accounts: {}); importing nothing from this file",
-                            propFile.getName(), normalizedTarget,
-                            new java.util.HashSet<>(keyToAccount.values()));
+                if (matchingKeys.isEmpty()) {
                     continue;
                 }
 
-                int before = allRecords.size();
-                int ignoredEntries = 0;
-                java.util.Set<String> ignoredKeys = new java.util.HashSet<>();
-
-                for (String key : props.stringPropertyNames())
-                {
+                for (String key : props.stringPropertyNames()) {
                     if (!key.startsWith("loottracker.rsprofile.")) continue;
                     int dropsIdx = key.indexOf(".drops_", "loottracker.rsprofile.".length());
                     if (dropsIdx < 0) continue;
 
                     String rsKey = key.substring("loottracker.rsprofile.".length(), dropsIdx);
-                    if (!matchingKeys.contains(rsKey))
-                    {
+                    if (!matchingKeys.contains(rsKey)) {
                         // Belongs to a different account on this PC — skip it.
-                        ignoredEntries++;
-                        ignoredKeys.add(rsKey);
                         continue;
                     }
 
                     String val = props.getProperty(key);
                     if (val == null || val.isEmpty()) continue;
 
-                    try
-                    {
+                    try {
                         com.google.gson.JsonObject lootData =
                                 new com.google.gson.JsonParser().parse(val).getAsJsonObject();
 
@@ -2736,8 +1682,7 @@ public class LootTrackerManager
 
                         com.google.gson.JsonArray flatDrops = lootData.getAsJsonArray("drops");
                         com.google.gson.JsonArray dropObjs  = new com.google.gson.JsonArray();
-                        for (int i = 0; i + 1 < flatDrops.size(); i += 2)
-                        {
+                        for (int i = 0; i + 1 < flatDrops.size(); i += 2) {
                             int itemId = flatDrops.get(i).getAsInt();
                             int qty    = flatDrops.get(i + 1).getAsInt();
                             if (itemId <= 0 || qty <= 0) continue;
@@ -2756,44 +1701,28 @@ public class LootTrackerManager
                         record.addProperty("type",      type);
                         record.add("drops", dropObjs);
                         allRecords.add(record);
-                    }
-                    catch (Exception e)
-                    {
+                    } catch (Exception e) {
                         log.debug("profiles2: failed to parse entry {} – {}", key, e.getMessage());
                     }
                 }
-
-                log.debug("[rl-import] {} → account '{}' matched key(s) {}; "
-                        + "imported {} loot source(s); ignored {} source(s) belonging to "
-                        + "{} other account-key(s) {}",
-                        propFile.getName(), normalizedTarget, matchingKeys,
-                        allRecords.size() - before, ignoredEntries, ignoredKeys.size(), ignoredKeys);
-            }
-            catch (Exception e)
-            {
+            } catch (Exception e) {
                 log.debug("profiles2: skipping {} – {}", propFile.getName(), e.getMessage());
             }
         }
 
-        if (allRecords.size() == 0)
-        {
-            log.debug("profiles2: no loot tracker entries found in any .properties file");
+        if (allRecords.size() == 0) {
             return null;
         }
 
-        try
-        {
+        try {
             java.io.File tmp = java.io.File.createTempFile("runealytics-rl-import-", ".json");
             tmp.deleteOnExit();
             try (java.io.FileWriter fw = new java.io.FileWriter(tmp,
-                    java.nio.charset.StandardCharsets.UTF_8))
-            {
+                    java.nio.charset.StandardCharsets.UTF_8)) {
                 gson.toJson(allRecords, fw);
             }
             return tmp;
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Failed to write profiles2 loot temp file", e);
             return null;
         }
@@ -2806,16 +1735,14 @@ public class LootTrackerManager
      * import is scoped to the same account as the absolute-merge reader and
      * never leaks other players' loot.
      */
-    private java.util.Map<String, String> profileKeyDisplayNames(java.util.Properties props)
-    {
+    private java.util.Map<String, String> profileKeyDisplayNames(java.util.Properties props) {
         java.util.Map<String, String> map = new java.util.HashMap<>();
         if (props == null) return map;
 
         final String prefix = "rsprofile.rsprofile.";
         final String suffix = ".displayName";
 
-        for (String key : props.stringPropertyNames())
-        {
+        for (String key : props.stringPropertyNames()) {
             if (!key.startsWith(prefix) || !key.endsWith(suffix)) continue;
 
             String rsKey = key.substring(prefix.length(), key.length() - suffix.length());
@@ -2828,22 +1755,17 @@ public class LootTrackerManager
         return map;
     }
 
-    public String importFromRuneLiteLootTracker(String username)
-    {
+    public String importFromRuneLiteLootTracker(String username) {
         return importFromRuneLiteLootTracker(username, null);
     }
 
-    public String importFromRuneLiteLootTracker(String username, java.io.File manualFile)
-    {
+    public String importFromRuneLiteLootTracker(String username, java.io.File manualFile) {
         java.io.File dataFile = (manualFile != null) ? manualFile : findRuneLiteLootFile(username);
 
         if (dataFile == null)
             return "__CHOOSE_FILE__:" + net.runelite.client.RuneLite.RUNELITE_DIR.getAbsolutePath();
 
-        log.debug("Importing RuneLite loot data from: {}", dataFile.getAbsolutePath());
-
-        try
-        {
+        try {
             String json = new String(java.nio.file.Files.readAllBytes(dataFile.toPath()));
             com.google.gson.JsonArray records = new com.google.gson.JsonParser().parse(json).getAsJsonArray();
 
@@ -2852,8 +1774,7 @@ public class LootTrackerManager
             final LootStorageData current = currentLoaded;
 
             Map<String, Set<Integer>> existingKCsByBoss = new HashMap<>();
-            for (Map.Entry<String, LootStorageData.BossKillData> entry : current.getBossKills().entrySet())
-            {
+            for (Map.Entry<String, LootStorageData.BossKillData> entry : current.getBossKills().entrySet()) {
                 Set<Integer> kcs = new HashSet<>();
                 if (entry.getValue().getKills() != null)
                     for (LootStorageData.KillRecord kr : entry.getValue().getKills())
@@ -2870,13 +1791,10 @@ public class LootTrackerManager
             final String[] importError = { null };
             final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
 
-            clientThread.invoke(() ->
-            {
+            clientThread.invoke(() -> {
             int importedKills = 0, skippedDupes = 0, skippedNoDrops = 0, importedBosses = 0;
-            try
-            {
-            for (int i = 0; i < records.size(); i++)
-            {
+            try {
+            for (int i = 0; i < records.size(); i++) {
                 com.google.gson.JsonObject rec = records.get(i).getAsJsonObject();
 
                 String rawName  = rec.has("name") ? rec.get("name").getAsString() : "Unknown";
@@ -2893,8 +1811,7 @@ public class LootTrackerManager
                 // breakdown. Sum the reported quantities per item first.
                 Map<Integer, Integer> reportedQty = new HashMap<>();
                 com.google.gson.JsonArray dropsArr = rec.getAsJsonArray("drops");
-                for (int d = 0; d < dropsArr.size(); d++)
-                {
+                for (int d = 0; d < dropsArr.size(); d++) {
                     com.google.gson.JsonObject dropObj = dropsArr.get(d).getAsJsonObject();
                     int itemId = dropObj.has("id") ? dropObj.get("id").getAsInt() : 0;
                     int qty    = dropObj.has("qty") ? dropObj.get("qty").getAsInt() : 1;
@@ -2913,8 +1830,7 @@ public class LootTrackerManager
                 Map<Integer, Integer> currentQty = sumItemQuantities(current, bossName);
 
                 List<LootStorageData.DropRecord> drops = new ArrayList<>();
-                for (Map.Entry<Integer, Integer> e : reportedQty.entrySet())
-                {
+                for (Map.Entry<Integer, Integer> e : reportedQty.entrySet()) {
                     int itemId   = e.getKey();
                     int delta    = e.getValue() - currentQty.getOrDefault(itemId, 0);
                     if (delta <= 0) continue;
@@ -2938,7 +1854,7 @@ public class LootTrackerManager
 
                 if (drops.isEmpty()) { skippedDupes++; continue; }
 
-                int npcId = BOSS_NAME_TO_ID.getOrDefault(bossName, 0);
+                int npcId = 0;
                 boolean isNewBoss = !existingKCsByBoss.containsKey(bossName);
 
                 BossKillStats stats = bossKillStats.computeIfAbsent(
@@ -2967,14 +1883,10 @@ public class LootTrackerManager
                 importedKills++;
                 if (isNewBoss) importedBosses++;
             }
-            }
-            catch (Exception ex)
-            {
+            } catch (Exception ex) {
                 importError[0] = ex.getMessage();
                 log.debug("RuneLite import: record-build pass failed", ex);
-            }
-            finally
-            {
+            } finally {
                 tally[0] = importedKills;
                 tally[1] = skippedDupes;
                 tally[2] = skippedNoDrops;
@@ -2983,17 +1895,14 @@ public class LootTrackerManager
             }
             });
 
-            if (!latch.await(20, java.util.concurrent.TimeUnit.SECONDS))
-            {
+            if (!latch.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
                 return "Import failed: timed out resolving item data — make sure you are logged in, then try again.";
             }
-            if (importError[0] != null)
-            {
+            if (importError[0] != null) {
                 return "Import failed: " + importError[0];
             }
 
-            if (tally[0] > 0)
-            {
+            if (tally[0] > 0) {
                 storageManager.saveData();
                 cleanupZeroValueDrops();
                 SwingUtilities.invokeLater(() -> { if (panel != null) panel.refreshDisplay(); });
@@ -3008,66 +1917,25 @@ public class LootTrackerManager
                             + "Source: %s",
                     tally[0], tally[3], tally[1], tally[2],
                     dataFile.getName());
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("Failed to import RuneLite loot data", e);
             return "Import failed: " + e.getMessage();
         }
     }
 
-    public void clearBossData(String npcName)
-    {
-        bossKillStats.remove(npcName);
-        hiddenDrops.remove(npcName);
-        lastPlayerLootTime.remove(npcName);
-        storageManager.saveData();
-        if (panel != null) SwingUtilities.invokeLater(() -> panel.removeBossCard(npcName));
-    }
-
-    public void prestigeBoss(String npcName)
-    {
-        BossKillStats stats = bossKillStats.get(npcName);
-        if (stats != null)
-        {
-            // 1. Update the local UI object
-            stats.prestige();
-
-            // 2. Update the persistent storage data
-            LootStorageData data = storageManager.getCurrentData();
-            if (data != null && data.getBossKills().containsKey(npcName))
-            {
-                LootStorageData.BossKillData bossData = data.getBossKills().get(npcName);
-                bossData.setPrestige(stats.getPrestige());
-                bossData.getKills().clear(); // Clear the history in storage as well
-                storageManager.saveData();
-            }
-
-            if (panel != null)
-            {
-                // After prestige, kill count is reset to 0
-                SwingUtilities.invokeLater(() -> panel.updateBossKillLabel(npcName, 0));
-            }
-        }
-    }
-
-    public boolean isDropHidden(String npcName, int itemId)
-    {
+    public boolean isDropHidden(String npcName, int itemId) {
         Set<Integer> h = hiddenDrops.get(npcName);
         return h != null && h.contains(itemId);
     }
 
-    public void hideDropForNpc(String npcName, int itemId)
-    {
+    public void hideDropForNpc(String npcName, int itemId) {
         hiddenDrops.computeIfAbsent(npcName, k -> ConcurrentHashMap.newKeySet()).add(itemId);
         persistHiddenDrops();
     }
 
-    public void unhideDropForNpc(String npcName, int itemId)
-    {
+    public void unhideDropForNpc(String npcName, int itemId) {
         Set<Integer> h = hiddenDrops.get(npcName);
-        if (h != null)
-        {
+        if (h != null) {
             h.remove(itemId);
             if (h.isEmpty()) hiddenDrops.remove(npcName);
             persistHiddenDrops();
@@ -3080,8 +1948,7 @@ public class LootTrackerManager
      * Updates both storage and in-memory cache.
      * Tracks deletion so deleted items don't reappear during sync.
      */
-    public void deleteDropForNpc(String npcName, int itemId)
-    {
+    public void deleteDropForNpc(String npcName, int itemId) {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null) return;
 
@@ -3091,13 +1958,10 @@ public class LootTrackerManager
         long totalValueRemoved = 0;
 
         // Remove from all kill records in storage
-        for (LootStorageData.KillRecord kill : bossData.getKills())
-        {
-            for (Iterator<LootStorageData.DropRecord> it = kill.getDrops().iterator(); it.hasNext(); )
-            {
+        for (LootStorageData.KillRecord kill : bossData.getKills()) {
+            for (Iterator<LootStorageData.DropRecord> it = kill.getDrops().iterator(); it.hasNext(); ) {
                 LootStorageData.DropRecord drop = it.next();
-                if (drop.getItemId() == itemId)
-                {
+                if (drop.getItemId() == itemId) {
                     totalValueRemoved += drop.getTotalValue();
                     it.remove();
                 }
@@ -3108,22 +1972,17 @@ public class LootTrackerManager
         // totals but no per-kill records — fall back to the aggregate value
         // so the displayed total actually drops.
         LootStorageData.AggregatedDrop removedAgg = bossData.getAggregatedDrops().get(itemId);
-        if (totalValueRemoved == 0 && removedAgg != null)
-        {
+        if (totalValueRemoved == 0 && removedAgg != null) {
             totalValueRemoved = removedAgg.getTotalValue();
         }
 
         // Also update the in-memory BossKillStats cache so panel sees the change
         BossKillStats stats = bossKillStats.get(npcName);
-        if (stats != null)
-        {
+        if (stats != null) {
             List<LootStorageData.KillRecord> killHistory = stats.getKillHistory();
-            if (killHistory != null)
-            {
-                for (LootStorageData.KillRecord kill : killHistory)
-                {
-                    for (Iterator<LootStorageData.DropRecord> it = kill.getDrops().iterator(); it.hasNext(); )
-                    {
+            if (killHistory != null) {
+                for (LootStorageData.KillRecord kill : killHistory) {
+                    for (Iterator<LootStorageData.DropRecord> it = kill.getDrops().iterator(); it.hasNext(); ) {
                         LootStorageData.DropRecord drop = it.next();
                         if (drop.getItemId() == itemId)
                             it.remove();
@@ -3132,8 +1991,7 @@ public class LootTrackerManager
             }
             // Also remove from preloaded drops (for kills synced from server with no per-kill records)
             List<BossKillStats.AggregatedDrop> preloaded = stats.getPreloadedDrops();
-            if (preloaded != null)
-            {
+            if (preloaded != null) {
                 preloaded.removeIf(drop -> drop.getItemId() == itemId);
             }
             stats.setTotalLootValue(Math.max(0, stats.getTotalLootValue() - totalValueRemoved));
@@ -3147,14 +2005,12 @@ public class LootTrackerManager
         // reads) and persisted storage so a deleted item is not still
         // treated as hidden after the next rehydrate.
         Set<Integer> memHidden = hiddenDrops.get(npcName);
-        if (memHidden != null)
-        {
+        if (memHidden != null) {
             memHidden.remove(itemId);
             if (memHidden.isEmpty()) hiddenDrops.remove(npcName);
         }
         Set<Integer> hidden = data.getHiddenDropsByBoss().get(npcName);
-        if (hidden != null)
-        {
+        if (hidden != null) {
             hidden.remove(itemId);
             if (hidden.isEmpty()) data.getHiddenDropsByBoss().remove(npcName);
         }
@@ -3165,15 +2021,13 @@ public class LootTrackerManager
         deleted.add(itemId);
 
         storageManager.scheduleSave();
-        log.debug("Deleted item {} from boss {}, removed {} gp", itemId, npcName, totalValueRemoved);
     }
 
     /**
      * Pushes the in-memory hidden-drops map down to {@link LootStorageData} so
      * it survives a restart. Independent of RuneLite's own ignore feature.
      */
-    private void persistHiddenDrops()
-    {
+    private void persistHiddenDrops() {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null) data = storageManager.loadData();
         if (data == null) return;
@@ -3189,41 +2043,35 @@ public class LootTrackerManager
      * Restores hidden-drops from persisted storage. Called by
      * {@link #loadFromStorage}.
      */
-    private void rehydrateHiddenDrops()
-    {
+    private void rehydrateHiddenDrops() {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null) return;
         Map<String, Set<Integer>> saved = data.getHiddenDropsByBoss();
         if (saved == null) return;
         hiddenDrops.clear();
-        for (Map.Entry<String, Set<Integer>> e : saved.entrySet())
-        {
+        for (Map.Entry<String, Set<Integer>> e : saved.entrySet()) {
             Set<Integer> concurrentSet = ConcurrentHashMap.newKeySet();
             concurrentSet.addAll(e.getValue());
             hiddenDrops.put(e.getKey(), concurrentSet);
         }
     }
 
-    public boolean isBossHidden(String npcName)
-    {
+    public boolean isBossHidden(String npcName) {
         return hiddenBosses.contains(npcName);
     }
 
-    public void hideBoss(String npcName)
-    {
+    public void hideBoss(String npcName) {
         hiddenBosses.add(npcName);
         persistHiddenBosses();
     }
 
-    public void unhideBoss(String npcName)
-    {
+    public void unhideBoss(String npcName) {
         hiddenBosses.remove(npcName);
         persistHiddenBosses();
     }
 
     /** Pushes the in-memory hidden-bosses set down to {@link LootStorageData} so it survives a restart. */
-    private void persistHiddenBosses()
-    {
+    private void persistHiddenBosses() {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null) data = storageManager.loadData();
         if (data == null) return;
@@ -3232,8 +2080,7 @@ public class LootTrackerManager
     }
 
     /** Restores hidden-bosses from persisted storage. Called by {@link #loadFromStorage}. */
-    private void rehydrateHiddenBosses()
-    {
+    private void rehydrateHiddenBosses() {
         LootStorageData data = storageManager.getCurrentData();
         if (data == null) return;
         Set<String> saved = data.getHiddenBosses();
@@ -3246,13 +2093,16 @@ public class LootTrackerManager
     //  UTILITY – BOSS DETECTION
     // ═════════════════════════════════════════════════════════════════════════
 
-    public boolean isBoss(int npcId, String name)
-    {
-        return TRACKED_BOSS_IDS.contains(npcId) || matchesBossName(name);
+    /**
+     * Whether this NPC is recorded. "Track All NPCs" (the default) records every one;
+     * with it off, a boss is anything the game itself announces a kill count for, or
+     * one of the names below (which covers its very first kill).
+     */
+    boolean isTracked(String name) {
+        return config.trackAllNpcs() || killCountResolver.getHighestSeen(name) != null || matchesBossName(name);
     }
 
-    private boolean matchesBossName(String name)
-    {
+    private boolean matchesBossName(String name) {
         if (name == null) return false;
         String l = name.toLowerCase();
         // Check most common/recent kills first for early short-circuit
@@ -3286,8 +2136,7 @@ public class LootTrackerManager
      * {@link BossNames#stripColorTags(String)}; kept as a public alias for
      * existing callers.
      */
-    public static String stripColorTags(String raw)
-    {
+    public static String stripColorTags(String raw) {
         return BossNames.stripColorTags(raw);
     }
 
@@ -3297,8 +2146,7 @@ public class LootTrackerManager
      * components ({@link KillCountResolver}) and tests can share it; this
      * alias preserves the long-standing public API.
      */
-    public static String normalizeBossName(String raw)
-    {
+    public static String normalizeBossName(String raw) {
         return BossNames.normalize(raw);
     }
 
@@ -3307,148 +2155,91 @@ public class LootTrackerManager
     // ═════════════════════════════════════════════════════════════════════════
 
     /**
-     * Feeds a game chat message into the {@link KillCountResolver}.
-     *
-     * <p>Handles both orderings of the KC-message / loot-event race:</p>
-     * <ul>
-     *   <li><b>Message first:</b> the observation waits as pending state and
-     *       is consumed by the next {@code recordKill} for the same boss.</li>
-     *   <li><b>Loot first:</b> the kill was already recorded with the local
-     *       counter — {@link #applyLateGameKc} relabels that kill in place
-     *       (never adds a second kill) when it is recent and still unsynced.</li>
-     * </ul>
+     * Counts a kill the moment the game does, whether or not it dropped anything.
+     * When its loot was recorded just before, that record gets the game's number
+     * instead; when loot follows, it joins the kill counted here ({@link #recordKill}).
      */
-    public void parseKillCountMessage(String message)
-    {
-        try
-        {
-            KillCountResolver.KcObservation obs =
-                    killCountResolver.observe(message, System.currentTimeMillis());
-            if (obs == null) return;
+    public void parseKillCountMessage(String message) {
+        try {
+            BossKillStats stats;
+            LootStorageData.KillRecord last;
+            synchronized (killCountResolver) {
+                long now = System.currentTimeMillis();
+                KillCountResolver.KcObservation obs = killCountResolver.observe(message, now);
+                if (obs == null) return;
 
-            log.debug("KC from chat: '{}' = {}", obs.getBossName(), obs.getKillCount());
-            applyLateGameKc(obs.getBossName(), obs.getKillCount());
-        }
-        catch (Exception e)
-        {
+                String name = obs.getBossName();
+                int gameKC = obs.getKillCount();
+                // Counts are per announced name and game mode; the same or a lower one is not a new kill.
+                String mode = state.getCurrentGameMode();
+                String key = (mode == null || mode.equals("regular") ? "" : mode + ":") + obs.getRawName().toLowerCase();
+                boolean seen = storageManager.lastGameKc(key) >= gameKC;
+                storageManager.recordLastGameKc(key, gameKC);
+
+                stats = bossKillStats.get(name);
+                List<LootStorageData.KillRecord> kills = stats == null ? Collections.emptyList() : stats.getKillHistory();
+                last = kills.isEmpty() ? null : kills.get(kills.size() - 1);
+                boolean itsLootCameFirst = last != null && !last.isSyncedToServer()
+                        && (last.getKcMode() == null || last.isUnlinked())
+                        && now - last.getTimestamp() <= LATE_KC_APPLY_WINDOW_MS;
+                if (seen || itsLootCameFirst) killCountResolver.consume(name, now);
+                if (seen) return;
+                storageManager.recordLastGameKc(name, gameKC);
+
+                if (itsLootCameFirst) {
+                    // Relabel only: skipped when the record is ahead or already uploaded.
+                    int number = last.isUnlinked() ? Math.max(gameKC, stats.getKillCount() + 1) : gameKC;
+                    if (last.getKillNumber() > number || !storageManager.relabelLastKill(name, number)) return;
+                    last.setKillNumber(number);
+                    last.setKcMode(LootStorageData.KC_GAME);
+                    last.setUnlinked(false);
+                    stats.setKillCount(Math.max(number, stats.getKillCount()));
+                } else {
+                    if (!isTracked(name)) return;
+                    stats = bossKillStats.computeIfAbsent(name, k -> new BossKillStats(name, 0));
+                    int count = Math.max(gameKC, stats.getKillCount() + 1);
+                    stats.setKillCount(count);
+                    obs.countAs(count);
+                    storageManager.countKill(name, count, state.getPrestige());
+                    log.debug("[Loot] The game counted {} #{}", name, gameKC);
+                }
+            }
+            notifyListeners(stats, last);
+        } catch (Exception e) {
             // Chat parsing must never take down the message pipeline.
             log.debug("parseKillCountMessage failed: {}", e.getMessage());
         }
     }
 
-    /**
-     * Relabels the just-recorded kill for {@code npcName} with the
-     * authoritative game KC when the chat message arrived <em>after</em> the
-     * loot event. Strictly a rename of the existing record — the kill count
-     * of kills is never changed here, so chat + death + widget signals can
-     * never produce two increments for one kill.
-     *
-     * <p>Skipped when the last kill is older than
-     * {@value #LATE_KC_APPLY_WINDOW_MS} ms (the observation then stays pending
-     * for the next kill) or when it already synced to the server (relabeling
-     * a synced record would re-upload it as a new kill).</p>
-     */
-    private void applyLateGameKc(String npcName, int gameKC)
-    {
-        BossKillStats stats = bossKillStats.get(npcName);
-        if (stats == null || stats.getKillHistory().isEmpty()) return;
-
-        LootStorageData.KillRecord lastKill =
-                stats.getKillHistory().get(stats.getKillHistory().size() - 1);
-
-        long ageMs = System.currentTimeMillis() - lastKill.getTimestamp();
-        if (ageMs > LATE_KC_APPLY_WINDOW_MS) return;
-
-        // A kill this recent is the one this KC belongs to — claim the
-        // observation NOW, before any early return below, so it can never
-        // leak onto the next kill of the same boss.
-        killCountResolver.consume(npcName, System.currentTimeMillis());
-
-        if (lastKill.getKillNumber() >= gameKC) return; // already correct or ahead
-        if (lastKill.isSyncedToServer()) return;        // too late — avoid dup upload
-
-        if (!storageManager.relabelLastKill(npcName, gameKC))
-        {
-            return; // storage-side record already synced/ahead — keep in sync
+    /** A run the game reported as finished, with its time when it gave one. */
+    void addCompletion(CompletionTracker.Completion c) {
+        if (state.getVerifiedUsername() == null) return;   // no account to keep it for
+        c.gameMode = state.getCurrentGameMode();
+        c.world = client.getWorld();
+        String boss = normalizeBossName(c.source);
+        BossKillStats stats = bossKillStats.get(boss);
+        if (stats != null && c.count != null && isGameCounted(boss)) {
+            c.boss = boss;
+            c.killCount = stats.getKillCount();
         }
-
-        lastKill.setKillNumber(gameKC);
-        if (gameKC > stats.getKillCount())
-        {
-            stats.setKillCount(gameKC);
-        }
-
-        notifyListeners(stats, lastKill);
-        log.debug("Late game KC {} applied to last '{}' kill ({}ms after record)",
-                gameKC, npcName, ageMs);
+        storageManager.addCompletion(c);
+        log.debug("[Loot] Finished {}: count {}, {} ms", c.source, c.count, c.durationMs);
+        scheduleLiveSync();
     }
 
-    public String detectChestSource(String lower)
-    {
-        if (lower.contains("wintertodt") || lower.contains("cold of the wintertodt"))
-            return "Wintertodt";
-
-        if (lower.contains("subdued the spirit") || lower.contains("you have helped to subdue"))
-            return "Tempoross";
-
-        if (lower.contains("zalcano") && (lower.contains("loot") || lower.contains("defeated")))
-            return "Zalcano";
-
-        if (lower.contains("congratulations - your raid is complete")
-                || lower.contains("congratulations! your raid is complete"))
-            return "Chambers of Xeric";
-
-        if (lower.contains("theatre of blood") && lower.contains("complete"))
-            return "Theatre of Blood";
-
-        if (lower.contains("tombs of amascut") && lower.contains("complete"))
-            return "Tombs of Amascut";
-
-        if (lower.contains("gauntlet") && lower.contains("complete"))
-            return lower.contains("corrupted") ? "Corrupted Gauntlet" : "The Gauntlet";
-
-        if (lower.contains("mokhaiotl"))
-            return "Doom of Mokhaiotl";
-
-        if (lower.contains("phosani") && lower.contains("defeated"))
-            return "Phosani's Nightmare";
-        if (lower.contains("nightmare") && lower.contains("defeated"))
-            return "The Nightmare";
-
-        if (lower.contains("royal titans") || lower.contains("eldric the ice king")
-                || lower.contains("branda the fire queen"))
-            return "Royal Titans";
-
-        if (lower.contains("colosseum") || lower.contains("fortis"))
-            return "Fortis Colosseum";
-
-        if (lower.contains("treasure trail"))
-        {
-            if (lower.contains("beginner")) return "Beginner Clue";
-            if (lower.contains("easy"))     return "Easy Clue";
-            if (lower.contains("medium"))   return "Medium Clue";
-            if (lower.contains("hard"))     return "Hard Clue";
-            if (lower.contains("elite"))    return "Elite Clue";
-            if (lower.contains("master"))   return "Master Clue";
-            return "Clue Scroll";
-        }
-
-        return null;
+    /** Whether the game itself counts this source, so its count matters without any loot. */
+    public boolean isGameCounted(String name) {
+        return storageManager.lastGameKc(name) > 0;
     }
 
     // ═════════════════════════════════════════════════════════════════════════
     //  UTILITY – DROP RECORD CONVERSION
     // ═════════════════════════════════════════════════════════════════════════
 
-    private List<LootStorageData.DropRecord> convertToDropRecords(List<ItemStack> items)
-    {
+    private List<LootStorageData.DropRecord> convertToDropRecords(List<ItemStack> items) {
         List<LootStorageData.DropRecord> drops = new ArrayList<>();
-        boolean isClientThread = client.isClientThread();
-        log.debug("convertToDropRecords: processing {} items (thread={}, isClientThread={})",
-                items.size(), Thread.currentThread().getName(), isClientThread);
 
-        for (ItemStack item : items)
-        {
+        for (ItemStack item : items) {
             int itemId = item.getId();
 
             // Cache canonicalize upfront to avoid redundant calls
@@ -3462,9 +2253,7 @@ public class LootTrackerManager
             int  gePrice    = ItemValueResolver.perItemGeValue(itemManager, itemId);
             long totalValue = (long) gePrice * item.getQuantity();
 
-            if (totalValue > 0 && totalValue < config.minimumLootValue())
-            {
-                log.debug("  Item filtered by minimum value: id={} name={} value={}", itemId, comp != null ? comp.getName() : "?", totalValue);
+            if (totalValue > 0 && totalValue < config.minimumLootValue()) {
                 continue;
             }
 
@@ -3478,10 +2267,8 @@ public class LootTrackerManager
             drop.setHidden   (false);
 
             drops.add(drop);
-            log.debug("  Drop recorded: id={} name={} qty={} gePrice={} totalValue={}", itemId, drop.getItemName(), item.getQuantity(), gePrice, totalValue);
         }
 
-        log.debug("convertToDropRecords: returning {} drops from {} items", drops.size(), items.size());
         return drops;
     }
 
@@ -3494,14 +2281,11 @@ public class LootTrackerManager
      * @param items list of items gained during skilling
      * @return list of drop records (never filters by value)
      */
-    private List<LootStorageData.DropRecord> convertToDropRecordsSkilling(List<ItemStack> items)
-    {
+    private List<LootStorageData.DropRecord> convertToDropRecordsSkilling(List<ItemStack> items) {
         List<LootStorageData.DropRecord> drops = new ArrayList<>();
 
-        for (ItemStack item : items)
-        {
-            try
-            {
+        for (ItemStack item : items) {
+            try {
                 int itemId = item.getId();
                 ItemComposition comp = itemManager.getItemComposition(itemId);
                 int  gePrice    = ItemValueResolver.perItemGeValue(itemManager, itemId);
@@ -3523,9 +2307,7 @@ public class LootTrackerManager
                 drop.setHidden   (false);
 
                 drops.add(drop);
-            }
-            catch (Exception e)
-            {
+            } catch (Exception e) {
                 log.debug("[Farming] Failed to convert item id={}: {}", item.getId(), e.getMessage(), e);
             }
         }
@@ -3537,8 +2319,7 @@ public class LootTrackerManager
     //  LISTENERS
     // ═════════════════════════════════════════════════════════════════════════
 
-    public void addListener(LootTrackerUpdateListener listener)
-    {
+    public void addListener(LootTrackerUpdateListener listener) {
         listeners.add(listener);
     }
 
@@ -3551,34 +2332,28 @@ public class LootTrackerManager
      * defers its heavy UI work to background (buildItemGrid) and uses SwingUtilities
      * for EDT marshalling, so we don't need to marshal back to client thread.</p>
      */
-    private void scheduleListenerUpdate(String npcName, BossKillStats stats, LootStorageData.KillRecord kill)
-    {
+    private void scheduleListenerUpdate(String npcName, BossKillStats stats, LootStorageData.KillRecord kill) {
         pendingListenerUpdates.put(npcName, stats);
         pendingKillRecords.put(npcName, kill);
 
         // Schedule notification on background thread after debounce delay
-        executorService.schedule(() ->
-        {
+        executorService.schedule(() -> {
             BossKillStats debouncedStats = pendingListenerUpdates.remove(npcName);
             LootStorageData.KillRecord debouncedKill = pendingKillRecords.remove(npcName);
 
-            if (debouncedStats != null && debouncedKill != null)
-            {
+            if (debouncedStats != null && debouncedKill != null) {
                 notifyListeners(debouncedStats, debouncedKill);
             }
         }, LISTENER_UPDATE_DEBOUNCE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
-    private void notifyListeners(BossKillStats stats, LootStorageData.KillRecord kill)
-    {
-        for (LootTrackerUpdateListener l : listeners)
-        {
+    private void notifyListeners(BossKillStats stats, LootStorageData.KillRecord kill) {
+        for (LootTrackerUpdateListener l : listeners) {
             l.onLootUpdated(stats, kill);
         }
     }
 
-    private void notifyDataRefresh()
-    {
+    private void notifyDataRefresh() {
         for (LootTrackerUpdateListener l : listeners) l.onDataRefresh();
     }
 }

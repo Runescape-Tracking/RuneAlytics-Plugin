@@ -50,8 +50,7 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Singleton
-public class LootSyncMergeService
-{
+public class LootSyncMergeService {
     /** Max time to wait for the client thread to resolve RuneLite item names. */
     private static final long NAME_RESOLVE_TIMEOUT_MS = 5_000;
 
@@ -69,8 +68,7 @@ public class LootSyncMergeService
             LootTrackerApiClient apiClient,
             DefaultRuneLiteLootTrackerReader rlReader,
             ItemManager itemManager,
-            ClientThread clientThread)
-    {
+            ClientThread clientThread) {
         this.identity       = identity;
         this.storageManager = storageManager;
         this.apiClient      = apiClient;
@@ -91,8 +89,7 @@ public class LootSyncMergeService
      * @return a {@link MergeResult} describing what happened; check
      *         {@link MergeResult#success} before reading other fields
      */
-    public MergeResult performMerge()
-    {
+    public MergeResult performMerge() {
         return performMerge(true);
     }
 
@@ -108,19 +105,15 @@ public class LootSyncMergeService
      * @return a {@link MergeResult} describing what happened; check
      *         {@link MergeResult#success} before reading other fields
      */
-    public MergeResult performMerge(boolean manualSync)
-    {
+    public MergeResult performMerge(boolean manualSync) {
         // ── 1. Account guard ─────────────────────────────────────────────────
-        if (!identity.canSync())
-        {
+        if (!identity.canSync()) {
             String msg = identity.getMismatchMessage();
-            log.debug("[merge] Sync blocked: {}", msg);
             return MergeResult.blocked(msg);
         }
 
         String accountKey = identity.getAccountKey();
-        if (accountKey == null)
-        {
+        if (accountKey == null) {
             return MergeResult.blocked("No RuneScape account detected. Log in before syncing.");
         }
 
@@ -139,8 +132,7 @@ public class LootSyncMergeService
      *
      * @param accountKey normalized RuneScape account name; must be non-null
      */
-    public MergeResult performMergeForAccount(String accountKey)
-    {
+    public MergeResult performMergeForAccount(String accountKey) {
         return performMergeForAccount(accountKey, true);
     }
 
@@ -158,15 +150,10 @@ public class LootSyncMergeService
      * @param manualSync when {@code true}, verbose merge details are logged;
      *                   when {@code false}, only essential debug info is logged
      */
-    public MergeResult performMergeForAccount(String accountKey, boolean manualSync)
-    {
-        if (accountKey == null || accountKey.isEmpty())
-        {
+    public MergeResult performMergeForAccount(String accountKey, boolean manualSync) {
+        if (accountKey == null || accountKey.isEmpty()) {
             return MergeResult.blocked("No RuneScape account detected. Log in before syncing.");
         }
-
-        if (manualSync)
-            log.debug("[merge] Starting merge for account '{}'", accountKey);
 
         // ── 2. Read RuneLite default tracker first (best-effort, account-filtered) ──
         // Read directly from RuneLite's own profiles2/*.properties save file
@@ -178,15 +165,10 @@ public class LootSyncMergeService
         Map<String, DefaultRuneLiteLootTrackerReader.SourceTotals> rlTotals = Collections.emptyMap();
         boolean rlSkippedDueToAccount = false;
 
-        if (rlAvailable)
-        {
+        if (rlAvailable) {
             rlTotals = rlReader.readForAccount(accountKey);
             rlSkippedDueToAccount = rlTotals.isEmpty();
-            if (manualSync)
-                log.debug("[merge] RuneLite tracker: {} sources (account-filtered)", rlTotals.size());
-        }
-        else
-        {
+        } else {
             if (manualSync)
                 log.debug("[merge] RuneLite Loot Tracker historical data cannot be safely matched to "
                         + "this account. Using website data only.");
@@ -196,15 +178,12 @@ public class LootSyncMergeService
         // Fetched after RuneLite so the merge below can fill/raise anything
         // the website is missing relative to what RuneLite has tracked.
         LootTrackerApiClient.LootSnapshot websiteSnapshot = null;
-        try
-        {
+        try {
             websiteSnapshot = apiClient.fetchLootSnapshot(accountKey);
             if (manualSync)
                 log.debug("[merge] Website snapshot: {} sources",
                         websiteSnapshot != null ? websiteSnapshot.sources.size() : "null (fetch failed)");
-        }
-        catch (IOException e)
-        {
+        } catch (IOException e) {
             if (manualSync)
                 log.debug("[merge] Failed to fetch website snapshot: {}", e.getMessage());
             // Non-fatal: continue with RuneLite data only.
@@ -215,7 +194,7 @@ public class LootSyncMergeService
         LootStorageData localData = storageManager.getCurrentData();
 
         // ── 5. Item + kill-count merge ────────────────────────────────────────
-        MergeContext ctx = new MergeContext(accountKey);
+        MergeContext ctx = new MergeContext();
 
         // RuneLite default tracker leg — merged first.
         // RuneLite stores only item IDs, so names are resolved via ItemManager —
@@ -225,16 +204,14 @@ public class LootSyncMergeService
         for (DefaultRuneLiteLootTrackerReader.SourceTotals t : rlTotals.values()) rlItemIds.addAll(t.items.keySet());
         Map<Integer, String> rlItemNames = resolveItemNames(rlItemIds);
 
-        for (Map.Entry<String, DefaultRuneLiteLootTrackerReader.SourceTotals> srcEntry : rlTotals.entrySet())
-        {
+        for (Map.Entry<String, DefaultRuneLiteLootTrackerReader.SourceTotals> srcEntry : rlTotals.entrySet()) {
             String sourceName = srcEntry.getKey();
             String sourceKey  = normalizeBossKey(sourceName);
             DefaultRuneLiteLootTrackerReader.SourceTotals totals = srcEntry.getValue();
 
             ctx.mergeKillCount(sourceKey, sourceName, totals.killCount, "runelite_default_loot_tracker");
 
-            for (Map.Entry<Integer, Long> itemEntry : totals.items.entrySet())
-            {
+            for (Map.Entry<Integer, Long> itemEntry : totals.items.entrySet()) {
                 int  itemId = itemEntry.getKey();
                 long qty    = itemEntry.getValue();
                 String itemName = rlItemNames.getOrDefault(itemId, "Item " + itemId);
@@ -248,20 +225,16 @@ public class LootSyncMergeService
         // had that the website was missing is still in `ctx` and will be
         // uploaded back to the website in step 7 below, keeping both sides
         // in sync regardless of which one was behind.
-        if (websiteSnapshot != null)
-        {
-            for (LootTrackerApiClient.LootSnapshot.SourceData srcData : websiteSnapshot.sources.values())
-            {
-                if (hasMarkup(srcData.sourceKey) || hasMarkup(srcData.sourceName))
-                {
+        if (websiteSnapshot != null) {
+            for (LootTrackerApiClient.LootSnapshot.SourceData srcData : websiteSnapshot.sources.values()) {
+                if (hasMarkup(srcData.sourceKey) || hasMarkup(srcData.sourceName)) {
                     if (manualSync)
                         log.debug("[merge] Rejected website source with malformed name/key: key='{}' name='{}'",
                                 srcData.sourceKey, srcData.sourceName);
                     continue;
                 }
 
-                for (Map.Entry<String, Long> e : srcData.itemTotals.entrySet())
-                {
+                for (Map.Entry<String, Long> e : srcData.itemTotals.entrySet()) {
                     String itemKey = e.getKey();
                     long   qty     = e.getValue();
                     if (qty <= 0) continue; // never surface a zero-quantity drop
@@ -283,41 +256,29 @@ public class LootSyncMergeService
         // Local plugin data leg — merged third, so it can raise any values that
         // both RuneLite and website are missing or underestimating. This ensures
         // local plugin tracking (player's actual loot) participates in max-wins merge.
-        if (localData != null && !localData.getBossKills().isEmpty())
-        {
-            for (Map.Entry<String, LootStorageData.BossKillData> bossEntry : localData.getBossKills().entrySet())
-            {
+        if (localData != null && !localData.getBossKills().isEmpty()) {
+            for (Map.Entry<String, LootStorageData.BossKillData> bossEntry : localData.getBossKills().entrySet()) {
                 String bossName = bossEntry.getKey();
                 String bossKey = normalizeBossKey(bossName);
                 LootStorageData.BossKillData bossData = bossEntry.getValue();
 
-                if (bossData.getKillCount() > 0)
-                {
+                if (bossData.getKillCount() > 0) {
                     ctx.mergeKillCount(bossKey, bossName, bossData.getKillCount(), "local_plugin_tracking");
                 }
 
-                if (!bossData.getAggregatedDrops().isEmpty())
-                {
-                    for (Map.Entry<Integer, LootStorageData.AggregatedDrop> dropEntry : bossData.getAggregatedDrops().entrySet())
-                    {
+                if (!bossData.getAggregatedDrops().isEmpty()) {
+                    for (Map.Entry<Integer, LootStorageData.AggregatedDrop> dropEntry : bossData.getAggregatedDrops().entrySet()) {
                         LootStorageData.AggregatedDrop drop = dropEntry.getValue();
-                        if (drop.getTotalQuantity() > 0)
-                        {
+                        if (drop.getTotalQuantity() > 0) {
                             ctx.mergeItem(bossKey, bossName, null,
                                     drop.getItemId(), drop.getItemName(), drop.getTotalQuantity(), "local_plugin_tracking");
                         }
                     }
                 }
             }
-            if (manualSync)
-                log.debug("[merge] Local plugin data: {} sources merged", localData.getBossKills().size());
         }
 
         List<MergedSource> merged = ctx.build();
-        if (manualSync)
-            log.debug("[merge] Merge complete: {} sources, {} items total",
-                    merged.size(),
-                    merged.stream().mapToInt(s -> s.items.size()).sum());
 
         // ── 6. Apply merged totals to plugin local storage ────────────────────
         applyMergedToLocalStorage(merged, localData, manualSync);
@@ -325,14 +286,11 @@ public class LootSyncMergeService
         // ── 7. Submit merged totals to website ────────────────────────────────
         boolean uploaded = false;
         String uploadError = null;
-        try
-        {
+        try {
             uploaded = apiClient.syncAbsolute(accountKey, merged);
             if (manualSync)
                 log.debug("[merge] sync-absolute upload: {}", uploaded ? "OK" : "FAILED");
-        }
-        catch (IOException e)
-        {
+        } catch (IOException e) {
             uploadError = e.getMessage();
             if (manualSync)
                 log.debug("[merge] sync-absolute upload failed: {}", uploadError);
@@ -361,10 +319,8 @@ public class LootSyncMergeService
      *
      * @param manualSync when {@code true}, verbose merge details are logged
      */
-    private void applyMergedToLocalStorage(List<MergedSource> merged, LootStorageData localData, boolean manualSync)
-    {
-        for (MergedSource src : merged)
-        {
+    private void applyMergedToLocalStorage(List<MergedSource> merged, LootStorageData localData, boolean manualSync) {
+        for (MergedSource src : merged) {
             // Skip sources with no actual loot AND no kill count — don't create
             // an empty placeholder row (0 KC, no drops) on the panel.
             boolean hasLoot = src.items.stream().anyMatch(i -> i.quantity > 0);
@@ -381,10 +337,8 @@ public class LootSyncMergeService
             // which silently shadows the other on the panel.
             String canonicalName = LootTrackerManager.normalizeBossName(src.sourceName);
             String existingKey = null;
-            for (String key : localData.getBossKills().keySet())
-            {
-                if (canonicalName.equalsIgnoreCase(LootTrackerManager.normalizeBossName(key)))
-                {
+            for (String key : localData.getBossKills().keySet()) {
+                if (canonicalName.equalsIgnoreCase(LootTrackerManager.normalizeBossName(key))) {
                     existingKey = key;
                     break;
                 }
@@ -398,20 +352,17 @@ public class LootSyncMergeService
                                 return bd;
                             });
 
-            if (src.killCount > bossData.getKillCount())
-            {
+            if (src.killCount > bossData.getKillCount()) {
                 bossData.setKillCount(src.killCount);
             }
 
-            for (MergedItem item : src.items)
-            {
+            for (MergedItem item : src.items) {
                 if (item.quantity <= 0) continue;
 
                 LootStorageData.AggregatedDrop existing =
                         bossData.getAggregatedDrops().get(item.itemId > 0 ? item.itemId : -1);
 
-                if (existing == null)
-                {
+                if (existing == null) {
                     LootStorageData.AggregatedDrop agg = new LootStorageData.AggregatedDrop();
                     agg.setItemId(item.itemId);
                     agg.setItemName(item.itemName);
@@ -421,9 +372,7 @@ public class LootSyncMergeService
                     // client thread by LootTrackerManager.backfillAllMissingDropValues
                     // — ItemManager can't be called from this background thread.
                     bossData.getAggregatedDrops().put(item.itemId > 0 ? item.itemId : -1, agg);
-                }
-                else
-                {
+                } else {
                     int newQty = (int) Math.min(
                             Math.max(existing.getTotalQuantity(), item.quantity), Integer.MAX_VALUE);
                     existing.setTotalQuantity(newQty);
@@ -432,8 +381,6 @@ public class LootSyncMergeService
         }
 
         storageManager.scheduleSave();
-        if (manualSync)
-            log.debug("[merge] Applied merged totals to local storage");
     }
 
     /**
@@ -441,8 +388,7 @@ public class LootSyncMergeService
      * leaking into a source/item name — a sign of malformed upstream data
      * that must never reach the merge or the panel.
      */
-    private static boolean hasMarkup(String s)
-    {
+    private static boolean hasMarkup(String s) {
         return s != null && s.contains("<col=");
     }
 
@@ -450,8 +396,7 @@ public class LootSyncMergeService
      * Normalizes a boss/source name to a stable lowercase key, matching the
      * server-side normalization in {@code RuneLiteLootService::normalizeSourceKey}.
      */
-    static String normalizeBossKey(String name)
-    {
+    static String normalizeBossKey(String name) {
         if (name == null) return "";
         name = name.replace('\u00A0', ' ').trim().toLowerCase();
         name = name.replaceAll("['\u2019\u2018]", "");
@@ -469,28 +414,22 @@ public class LootSyncMergeService
      * the client thread — so blocking here cannot deadlock the game loop. Item
      * IDs that can't be resolved fall back to {@code "Item <id>"}.</p>
      */
-    private Map<Integer, String> resolveItemNames(Set<Integer> itemIds)
-    {
+    private Map<Integer, String> resolveItemNames(Set<Integer> itemIds) {
         Map<Integer, String> names = new java.util.concurrent.ConcurrentHashMap<>();
         if (itemIds == null || itemIds.isEmpty()) return names;
 
         CountDownLatch latch = new CountDownLatch(1);
-        clientThread.invokeLater(() ->
-        {
+        clientThread.invokeLater(() -> {
             try     { for (int id : itemIds) names.put(id, safeItemName(id)); }
             finally { latch.countDown(); }
         });
 
-        try
-        {
-            if (!latch.await(NAME_RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS))
-            {
+        try {
+            if (!latch.await(NAME_RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 log.debug("[merge] Timed out resolving {} RuneLite item name(s); using fallbacks",
                         itemIds.size());
             }
-        }
-        catch (InterruptedException e)
-        {
+        } catch (InterruptedException e) {
             log.debug("[merge] Interrupted while resolving item names; using fallbacks");
         }
 
@@ -500,15 +439,11 @@ public class LootSyncMergeService
     }
 
     /** Resolves a single item name; MUST be called on the client thread. */
-    private String safeItemName(int itemId)
-    {
-        try
-        {
+    private String safeItemName(int itemId) {
+        try {
             net.runelite.api.ItemComposition comp = itemManager.getItemComposition(itemId);
             return comp != null && comp.getName() != null ? comp.getName() : "Item " + itemId;
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             return "Item " + itemId;
         }
     }
@@ -517,8 +452,7 @@ public class LootSyncMergeService
     //  MERGE CONTEXT (internal accumulator)
     // ═════════════════════════════════════════════════════════════════════════
 
-    private static class MergeContext
-    {
+    private static class MergeContext {
         /** Map: sourceKey → (itemKey → MutableItem) */
         private final Map<String, Map<String, MutableItem>> data = new LinkedHashMap<>();
         /** Map: sourceKey → merged (max) kill count seen so far. */
@@ -527,16 +461,9 @@ public class LootSyncMergeService
         private final Map<String, String>  killCountWinners = new LinkedHashMap<>();
         /** Map: sourceKey → display name, captured even if a source has no items. */
         private final Map<String, String>  killCountSourceNames = new LinkedHashMap<>();
-        private final String accountKey;
-
-        MergeContext(String accountKey)
-        {
-            this.accountKey = accountKey;
-        }
 
         void mergeItem(String sourceKey, String sourceName, String sourceType,
-                int itemId, String itemName, long quantity, String source)
-        {
+                int itemId, String itemName, long quantity, String source) {
             String itemKey = itemId > 0
                     ? "id_" + itemId
                     : "name_" + (itemName != null ? itemName.toLowerCase().trim() : "");
@@ -545,14 +472,12 @@ public class LootSyncMergeService
                     data.computeIfAbsent(sourceKey, k -> new LinkedHashMap<>());
 
             MutableItem item = sourceMap.get(itemKey);
-            if (item == null)
-            {
-                item = new MutableItem(itemKey, itemId, itemName, sourceType);
+            if (item == null) {
+                item = new MutableItem(itemId, itemName, sourceType);
                 sourceMap.put(itemKey, item);
             }
 
-            if (quantity > item.quantity)
-            {
+            if (quantity > item.quantity) {
                 item.quantity    = quantity;
                 item.winnerSource = source;
             }
@@ -571,19 +496,16 @@ public class LootSyncMergeService
          * same rule applied to item quantities: whichever source (website or
          * RuneLite's own tracker) reports the higher kill count wins.
          */
-        void mergeKillCount(String sourceKey, String sourceName, int killCount, String source)
-        {
+        void mergeKillCount(String sourceKey, String sourceName, int killCount, String source) {
             killCountSourceNames.putIfAbsent(sourceKey, sourceName);
             int existing = killCounts.getOrDefault(sourceKey, 0);
-            if (killCount > existing)
-            {
+            if (killCount > existing) {
                 killCounts.put(sourceKey, killCount);
                 killCountWinners.put(sourceKey, source);
             }
         }
 
-        List<MergedSource> build()
-        {
+        List<MergedSource> build() {
             // Sources that only ever received a kill-count merge (e.g. RuneLite
             // tracked kills with no recorded drops) don't appear in `data` yet —
             // make sure they still produce a MergedSource so their KC isn't lost.
@@ -591,16 +513,14 @@ public class LootSyncMergeService
             allSourceKeys.addAll(killCounts.keySet());
 
             List<MergedSource> result = new ArrayList<>();
-            for (String sourceKey : allSourceKeys)
-            {
+            for (String sourceKey : allSourceKeys) {
                 Map<String, MutableItem> itemMap = data.getOrDefault(sourceKey, Collections.emptyMap());
                 List<MergedItem> items = new ArrayList<>();
 
                 String sourceName = null;
                 String sourceType = null;
 
-                for (MutableItem mi : itemMap.values())
-                {
+                for (MutableItem mi : itemMap.values()) {
                     if (sourceName == null && !mi.sourceNames.isEmpty())
                         sourceName = mi.sourceNames.values().iterator().next();
                     if (sourceType == null && mi.sourceType != null)
@@ -628,9 +548,7 @@ public class LootSyncMergeService
         }
     }
 
-    private static class MutableItem
-    {
-        final String itemKey;
+    private static class MutableItem {
         int    itemId;
         String itemName;
         String sourceType;
@@ -638,9 +556,7 @@ public class LootSyncMergeService
         String winnerSource;
         final Map<String, String> sourceNames = new LinkedHashMap<>();
 
-        MutableItem(String itemKey, int itemId, String itemName, String sourceType)
-        {
-            this.itemKey    = itemKey;
+        MutableItem(int itemId, String itemName, String sourceType) {
             this.itemId     = itemId;
             this.itemName   = itemName;
             this.sourceType = sourceType;
@@ -651,8 +567,7 @@ public class LootSyncMergeService
     //  PUBLIC DATA CLASSES (used by LootTrackerApiClient, panel, plugin)
     // ═════════════════════════════════════════════════════════════════════════
 
-    public static class MergedSource
-    {
+    public static class MergedSource {
         public final String           sourceKey;
         public final String           sourceName;
         public final String           sourceType;
@@ -664,8 +579,7 @@ public class LootSyncMergeService
 
         public MergedSource(String sourceKey, String sourceName,
                 String sourceType, List<MergedItem> items,
-                int killCount, String killCountWinner)
-        {
+                int killCount, String killCountWinner) {
             this.sourceKey       = sourceKey;
             this.sourceName      = sourceName;
             this.sourceType      = sourceType;
@@ -675,15 +589,13 @@ public class LootSyncMergeService
         }
     }
 
-    public static class MergedItem
-    {
+    public static class MergedItem {
         public final int    itemId;
         public final String itemName;
         public final long   quantity;
         public final String mergeReason;
 
-        public MergedItem(int itemId, String itemName, long quantity, String mergeReason)
-        {
+        public MergedItem(int itemId, String itemName, long quantity, String mergeReason) {
             this.itemId      = itemId;
             this.itemName    = itemName;
             this.quantity    = quantity;
@@ -695,8 +607,7 @@ public class LootSyncMergeService
     //  MERGE RESULT
     // ═════════════════════════════════════════════════════════════════════════
 
-    public static class MergeResult
-    {
+    public static class MergeResult {
         /** True if the merge completed (possibly with upload failure). */
         @Getter public final boolean success;
         /** If {@code !success}, the human-readable reason sync was blocked. */
@@ -712,8 +623,7 @@ public class LootSyncMergeService
 
         private MergeResult(boolean success, String blockedReason, String accountKey,
                 int sourcesCount, int itemsCount, boolean uploadedToWebsite,
-                boolean runeliteHistorySkipped, String uploadError)
-        {
+                boolean runeliteHistorySkipped, String uploadError) {
             this.success                = success;
             this.blockedReason          = blockedReason;
             this.accountKey             = accountKey;
@@ -724,33 +634,14 @@ public class LootSyncMergeService
             this.uploadError            = uploadError;
         }
 
-        static MergeResult blocked(String reason)
-        {
+        static MergeResult blocked(String reason) {
             return new MergeResult(false, reason, null, 0, 0, false, false, null);
         }
 
         static MergeResult success(String accountKey, int sources, int items,
-                boolean uploaded, boolean rlSkipped, String uploadError)
-        {
+                boolean uploaded, boolean rlSkipped, String uploadError) {
             return new MergeResult(true, null, accountKey, sources, items,
                     uploaded, rlSkipped, uploadError);
-        }
-
-        /** Returns a one-line summary suitable for UI display. */
-        public String toSummaryLine()
-        {
-            if (!success) return "Loot sync blocked: " + blockedReason;
-
-            String base = String.format("Loot synced for %s: %d source(s), %d item(s)%s",
-                    accountKey, sourcesCount, itemsCount,
-                    uploadedToWebsite ? " — uploaded to website" : " (website upload failed)");
-
-            if (runeliteHistorySkipped)
-            {
-                base += ". RuneLite Loot Tracker history was not imported (cannot verify account ownership).";
-            }
-
-            return base;
         }
     }
 }

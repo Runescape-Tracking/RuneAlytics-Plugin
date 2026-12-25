@@ -22,8 +22,7 @@ import java.util.Map;
  * 1.13.4. If a future RuneLite renames one, the plugin fails to compile rather than
  * silently reading the wrong variable.</p>
  */
-public final class ProgressReader
-{
+public final class ProgressReader {
     /** Diary tier names in game order. */
     static final String[] DIARY_TIERS = {"EASY", "MEDIUM", "HARD", "ELITE"};
 
@@ -34,8 +33,7 @@ public final class ProgressReader
      */
     static final Map<String, int[][]> DIARY_VARBITS;
 
-    static
-    {
+    static {
         Map<String, int[][]> m = new LinkedHashMap<>();
         m.put("ARDOUGNE", new int[][]{
             {VarbitID.ARDOUGNE_DIARY_EASY_COMPLETE, VarbitID.ARDOUGNE_EASY_REWARD, VarbitID.ARDOUGNE_EASY_COUNT},
@@ -125,11 +123,9 @@ public final class ProgressReader
      * Catalog version string: changes whenever RuneLite's quest list or our variable
      * mapping changes, so the website can tell which mapping produced a batch.
      */
-    public static String catalogVersion()
-    {
+    public static String catalogVersion() {
         long h = 1125899906842597L;
-        for (Quest q : Quest.values())
-        {
+        for (Quest q : Quest.values()) {
             h = 31 * h + q.getId();
         }
         for (int v : CA_TASK_VARPS) h = 31 * h + v;
@@ -137,13 +133,11 @@ public final class ProgressReader
                 + "-ca" + CA_TASK_VARPS.length + "-" + Long.toHexString(h & 0xFFFF_FFFFL);
     }
 
-    private ProgressReader()
-    {
+    private ProgressReader() {
     }
 
     /** Snapshot timing for instrumentation. */
-    static final class Timing
-    {
+    static final class Timing {
         long questNanos;
         long totalNanos;
     }
@@ -152,42 +146,34 @@ public final class ProgressReader
      * Reads every category. Never throws for a single bad quest: a failing quest
      * marks the whole quest category unavailable for this scan.
      */
-    public static ProgressObservation read(Client client, long nowMs, String catalogVersion, Timing timing)
-    {
+    public static ProgressObservation read(Client client, long nowMs, String catalogVersion, Timing timing) {
         long t0 = System.nanoTime();
 
         // ── Quests ───────────────────────────────────────────────────────────
         Map<Integer, QuestRecord> quests = new LinkedHashMap<>();
         String questCoverage = ProgressCoverage.COMPLETE;
         int finished = 0;
-        try
-        {
-            for (Quest q : Quest.values())
-            {
+        try {
+            for (Quest q : Quest.values()) {
                 QuestStatus status = map(q.getState(client));
                 if (status == QuestStatus.COMPLETED) finished++;
                 quests.put(q.getId(), new QuestRecord(q.getId(), q.name(), q.getName(), status));
             }
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             questCoverage = ProgressCoverage.UNAVAILABLE;
         }
         long t1 = System.nanoTime();
 
         int questPoints = client.getVarpValue(VarPlayerID.QP);
-        if (!questsLookLoaded(finished, questPoints))
-        {
+        if (!questsLookLoaded(finished, questPoints)) {
             questCoverage = ProgressCoverage.UNAVAILABLE;
         }
 
         // ── Diaries ──────────────────────────────────────────────────────────
         Map<String, DiaryRecord> diaries = new LinkedHashMap<>();
-        for (Map.Entry<String, int[][]> e : DIARY_VARBITS.entrySet())
-        {
+        for (Map.Entry<String, int[][]> e : DIARY_VARBITS.entrySet()) {
             int[][] tiers = e.getValue();
-            for (int i = 0; i < DIARY_TIERS.length; i++)
-            {
+            for (int i = 0; i < DIARY_TIERS.length; i++) {
                 int[] vb = tiers[i];
                 DiaryRecord d = new DiaryRecord(e.getKey(), DIARY_TIERS[i],
                         client.getVarbitValue(vb[0]), client.getVarbitValue(vb[1]), client.getVarbitValue(vb[2]),
@@ -201,15 +187,13 @@ public final class ProgressReader
 
         // ── Combat achievements ──────────────────────────────────────────────
         Map<Integer, Long> words = new LinkedHashMap<>();
-        for (int varp : CA_TASK_VARPS)
-        {
+        for (int varp : CA_TASK_VARPS) {
             words.put(varp, CombatRecord.unsignedWord(client.getVarpValue(varp)));
         }
         Map<String, Integer> tierCompleted = new LinkedHashMap<>();
         Map<String, Integer> tierStatus = new LinkedHashMap<>();
         Map<String, Integer> lamps = new LinkedHashMap<>();
-        for (int i = 0; i < CombatRecord.TIERS.length; i++)
-        {
+        for (int i = 0; i < CombatRecord.TIERS.length; i++) {
             tierCompleted.put(CombatRecord.TIERS[i], client.getVarbitValue(CA_TIER_VARBITS[i][0]));
             tierStatus.put(CombatRecord.TIERS[i], client.getVarbitValue(CA_TIER_VARBITS[i][1]));
             lamps.put(CombatRecord.TIERS[i], client.getVarbitValue(CA_TIER_VARBITS[i][2]));
@@ -219,8 +203,7 @@ public final class ProgressReader
         String combatCoverage = combatCoverage(combat);
 
         long t2 = System.nanoTime();
-        if (timing != null)
-        {
+        if (timing != null) {
             timing.questNanos = t1 - t0;
             timing.totalNanos = t2 - t0;
         }
@@ -229,11 +212,9 @@ public final class ProgressReader
                 diaries, diaryCoverage, combat, combatCoverage);
     }
 
-    static QuestStatus map(QuestState state)
-    {
+    static QuestStatus map(QuestState state) {
         if (state == null) return QuestStatus.UNKNOWN;
-        switch (state)
-        {
+        switch (state) {
             case FINISHED:    return QuestStatus.COMPLETED;
             case IN_PROGRESS: return QuestStatus.IN_PROGRESS;
             case NOT_STARTED: return QuestStatus.NOT_STARTED;
@@ -246,8 +227,7 @@ public final class ProgressReader
      * has already sent a non-zero quest point total. A genuinely new account has
      * QP 0 and 0 finished quests, which passes.
      */
-    static boolean questsLookLoaded(int finishedQuests, int questPoints)
-    {
+    static boolean questsLookLoaded(int finishedQuests, int questPoints) {
         return !(finishedQuests == 0 && questPoints > 0);
     }
 
@@ -257,8 +237,7 @@ public final class ProgressReader
      * (the mapping may have changed); UNAVAILABLE when the bits are all zero but the
      * counters say tasks are done (still loading).
      */
-    static String combatCoverage(CombatRecord c)
-    {
+    static String combatCoverage(CombatRecord c) {
         int bits = c.completedBitCount();
         int counters = c.tierCompletedSum();
         if (c.allWordsZero() && (counters > 0 || c.getPoints() > 0)) return ProgressCoverage.UNAVAILABLE;

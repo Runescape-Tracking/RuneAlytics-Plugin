@@ -37,8 +37,7 @@ import java.awt.event.MouseEvent;
  * </ul>
  * EDT only.
  */
-public class PrivacyWarningBanner extends JPanel
-{
+public class PrivacyWarningBanner extends JPanel {
     private static final Color BG = new Color(48, 18, 18);
     private static final Color BG_HIDDEN = new Color(34, 36, 40);
     private static final Color BORDER = new Color(200, 60, 60);
@@ -71,8 +70,7 @@ public class PrivacyWarningBanner extends JPanel
     private PrivacyWarningManager.Banner shown;
 
     @Inject
-    public PrivacyWarningBanner(PrivacyWarningManager privacy)
-    {
+    public PrivacyWarningBanner(PrivacyWarningManager privacy) {
         this.privacy = privacy;
         setLayout(new BorderLayout());
         setOpaque(false);
@@ -82,11 +80,9 @@ public class PrivacyWarningBanner extends JPanel
         inner.setOpaque(true);
         add(inner, BorderLayout.CENTER);
 
-        JPanel head = new JPanel(new BorderLayout(6, 0))
-        {
+        JPanel head = new JPanel(new BorderLayout(6, 0)) {
             @Override
-            public Dimension getMaximumSize()
-            {
+            public Dimension getMaximumSize() {
                 return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
             }
         };
@@ -117,11 +113,9 @@ public class PrivacyWarningBanner extends JPanel
         controls.setForeground(LINK);
         controls.setAlignmentX(Component.LEFT_ALIGNMENT);
         controls.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        controls.addMouseListener(new MouseAdapter()
-        {
+        controls.addMouseListener(new MouseAdapter() {
             @Override
-            public void mouseClicked(MouseEvent e)
-            {
+            public void mouseClicked(MouseEvent e) {
                 privacy.openPrivacySettings();
             }
         });
@@ -154,54 +148,31 @@ public class PrivacyWarningBanner extends JPanel
     }
 
     /** Matches the box to the current privacy state. EDT. */
-    public void refresh()
-    {
+    public void refresh() {
         PrivacyWarningManager.Banner state = privacy.banner();
-        if (state != shown)
-        {
+        if (state != shown) {
             shown = state;
             apply(state);
         }
         boolean show = state != PrivacyWarningManager.Banner.NONE;
-        if (show != isVisible())
-        {
+        if (show != isVisible()) {
             setVisible(show);
-            if (getParent() != null)
-            {
+            if (getParent() != null) {
                 getParent().revalidate();
                 getParent().repaint();
             }
         }
     }
 
-    /** Current state (tests). */
-    PrivacyWarningManager.Banner shownState()
-    {
-        return shown;
-    }
-
-    JButton primaryButton()
-    {
+    JButton primaryButton() {
         return primary;
     }
 
-    JButton secondaryButton()
-    {
+    JButton secondaryButton() {
         return secondary;
     }
 
-    JButton dismissButton()
-    {
-        return dismiss;
-    }
-
-    JCheckBox rememberBox()
-    {
-        return remember;
-    }
-
-    private void apply(PrivacyWarningManager.Banner state)
-    {
+    private void apply(PrivacyWarningManager.Banner state) {
         boolean hidden = false;
         String t = "";
         String b = "";
@@ -209,8 +180,7 @@ public class PrivacyWarningBanner extends JPanel
         String s = null;
         boolean showRemember = false;
         boolean showControls = false;
-        switch (state)
-        {
+        switch (state) {
             case WILDERNESS:
                 t = "Account visibility";
                 b = "Your activity is public in the Wilderness.";
@@ -269,11 +239,9 @@ public class PrivacyWarningBanner extends JPanel
         inner.repaint();
     }
 
-    private void onPrimary()
-    {
+    private void onPrimary() {
         if (shown == null) return;
-        switch (shown)
-        {
+        switch (shown) {
             case WILDERNESS:
                 privacy.hideForTrip();
                 break;
@@ -288,11 +256,9 @@ public class PrivacyWarningBanner extends JPanel
         }
     }
 
-    private void onSecondary()
-    {
+    private void onSecondary() {
         if (shown == null) return;
-        switch (shown)
-        {
+        switch (shown) {
             case WILDERNESS:
                 privacy.makePrivate();
                 break;
@@ -304,8 +270,7 @@ public class PrivacyWarningBanner extends JPanel
         }
     }
 
-    private static JButton button()
-    {
+    private static JButton button() {
         JButton b = new JButton(" ");
         b.setFont(new Font("Calibri", Font.BOLD, 12));
         b.setForeground(Color.WHITE);
@@ -318,8 +283,7 @@ public class PrivacyWarningBanner extends JPanel
         return b;
     }
 
-    private static void style(JButton b, String text, boolean primary)
-    {
+    private static void style(JButton b, String text, boolean primary) {
         b.setVisible(text != null);
         if (text == null) return;
         b.setText(text);

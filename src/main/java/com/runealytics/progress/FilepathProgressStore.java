@@ -13,23 +13,19 @@ import java.nio.file.StandardCopyOption;
  * sub-folder, using the same temp-file + atomic-rename pattern as
  * {@code LootStorageManager#saveData}.
  */
-public final class FilepathProgressStore implements ProgressStore
-{
+public final class FilepathProgressStore implements ProgressStore {
     private final Filepath directory;
 
-    public FilepathProgressStore(Filepath pluginDirectory)
-    {
+    public FilepathProgressStore(Filepath pluginDirectory) {
         this.directory = pluginDirectory.joinSegment("progress");
     }
 
     @Override
-    public String read(String fileName) throws IOException
-    {
+    public String read(String fileName) throws IOException {
         Filepath file = directory.joinSegment(fileName);
         if (!file.exists()) return null;
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = file.openBufferedReader())
-        {
+        try (BufferedReader reader = file.openBufferedReader()) {
             char[] buf = new char[8192];
             int n;
             while ((n = reader.read(buf)) >= 0) sb.append(buf, 0, n);
@@ -38,21 +34,16 @@ public final class FilepathProgressStore implements ProgressStore
     }
 
     @Override
-    public void write(String fileName, String json) throws IOException
-    {
+    public void write(String fileName, String json) throws IOException {
         directory.createDirectories();
         Filepath file = directory.joinSegment(fileName);
         Filepath tmp = directory.joinSegment(fileName + ".tmp");
-        try (Writer writer = tmp.openBufferedWriter())
-        {
+        try (Writer writer = tmp.openBufferedWriter()) {
             writer.write(json);
         }
-        try
-        {
+        try {
             tmp.moveTo(file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        }
-        catch (AtomicMoveNotSupportedException e)
-        {
+        } catch (AtomicMoveNotSupportedException e) {
             tmp.moveTo(file, StandardCopyOption.REPLACE_EXISTING);
         }
     }

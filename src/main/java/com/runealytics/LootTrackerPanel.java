@@ -21,8 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Singleton
-public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateListener
-{
+public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateListener {
     private static final int  ITEMS_PER_ROW    = 5;
     private static final int  ITEM_SIZE        = 36;
     private static final int  ITEM_GAP         = 2;
@@ -71,15 +70,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     private JLabel            syncStatusLabel;
     private javax.swing.Timer syncResetTimer;
     private javax.swing.Timer cooldownTickTimer;
-    /** Shown when RuneLite tracker history can't be tied to the current account. */
-    private JPanel            rlHistoryWarningPanel;
-    /** Status panel for account sync / death recovery guard. */
-    private JPanel            syncStatusPanel;
-    /** Label showing the current RuneScape account key and RuneAlytics link status. */
-    private JLabel            accountStatusLabel;
-    /** Banner shown while death recovery suppression is active. */
-    private JPanel            deathRecoveryBanner;
-    private JLabel            deathRecoveryLabel;
     /** Reference to the plugin — set after construction via {@link #setPlugin}. */
     private RuneAlyticsPlugin plugin;
     private JButton           filterAllButton;
@@ -127,8 +117,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     private javax.swing.Timer refreshDebounce;
 
     @Getter
-    private enum SortMode
-    {
+    private enum SortMode {
         RECENT("Sort: Recent"),
         VALUE ("Sort: Value"),
         KILLS ("Sort: Kills");
@@ -146,8 +135,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             LootTrackerManager lootManager,
             RuneAlyticsState   runeAlyticsState,
             ItemManager        itemManager,
-            ScheduledExecutorService executorService)
-    {
+            ScheduledExecutorService executorService) {
         super(false);
         this.lootManager      = lootManager;
         this.runeAlyticsState = runeAlyticsState;
@@ -157,15 +145,13 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         refreshDebounce = new javax.swing.Timer(250, e -> executeRefresh());
         refreshDebounce.setRepeats(false);
 
-        log.debug("Registering LootTrackerPanel as listener");
         lootManager.addListener(this);
         lootManager.setPanel(this);
         buildUi();
         SwingUtilities.invokeLater(this::refreshDisplay);
     }
 
-    private void buildUi()
-    {
+    private void buildUi() {
         setLayout(new BorderLayout());
         setBackground(ColorScheme.DARK_GRAY_COLOR);
         add(buildHeader(), BorderLayout.NORTH);
@@ -194,8 +180,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         add(scrollPane, BorderLayout.CENTER);
     }
 
-    private JPanel buildHeader()
-    {
+    private JPanel buildHeader() {
         // ── Shared branding header (canonical for all tabs) ─────────────────
         JPanel header = RuneAlyticsUi.buildStandardHeaderPanel("Loot Tracker");
         header.add(Box.createVerticalStrut(8));
@@ -262,12 +247,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         skillsCombo.setPreferredSize(new Dimension(95, 22));
         skillsCombo.setMaximumSize(new Dimension(95, 22));
 
-        skillsCombo.setRenderer(new DefaultListCellRenderer()
-        {
+        skillsCombo.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value,
-                                                          int index, boolean isSelected, boolean cellHasFocus)
-            {
+                                                          int index, boolean isSelected, boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 String v = (String) value;
                 setText(ALL_SKILLS_LABEL.equals(v) ? "🌿 Skills" : "  " + v);
@@ -361,8 +344,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         return header;
     }
 
-    private JButton makeFilterPill(String label, Color activeColor, Runnable action)
-    {
+    private JButton makeFilterPill(String label, Color activeColor, Runnable action) {
         JButton btn = new JButton(label);
         btn.setFont(FILTER_FONT);
         btn.setFocusPainted(false);
@@ -375,12 +357,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         return btn;
     }
 
-    private void setFilter(SourceFilter filter, String skillFilter)
-    {
+    private void setFilter(SourceFilter filter, String skillFilter) {
         currentFilter     = filter;
         currentSkillFilter = skillFilter;
-        if (filter != SourceFilter.SKILLS)
-        {
+        if (filter != SourceFilter.SKILLS) {
             suppressComboAction = true;
             skillsCombo.setSelectedIndex(0);
             suppressComboAction = false;
@@ -390,8 +370,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         refreshDisplay();
     }
 
-    private void applyFilterColors()
-    {
+    private void applyFilterColors() {
         styleFilterPill(filterAllButton,    currentFilter == SourceFilter.ALL,    FILTER_ACTIVE_ALL);
         styleFilterPill(filterCombatButton, currentFilter == SourceFilter.COMBAT, FILTER_ACTIVE_COMBAT);
 
@@ -402,16 +381,14 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                 skillsActive ? FILTER_BORDER_ACTIVE : FILTER_BORDER_INACTIVE, 1));
     }
 
-    private void styleFilterPill(JButton btn, boolean active, Color activeColor)
-    {
+    private void styleFilterPill(JButton btn, boolean active, Color activeColor) {
         btn.setBackground(active ? activeColor : FILTER_INACTIVE);
         btn.setForeground(active ? Color.WHITE : new Color(160, 160, 160));
         btn.setBorder(BorderFactory.createLineBorder(
                 active ? FILTER_BORDER_ACTIVE : FILTER_BORDER_INACTIVE, 1));
     }
 
-    private JButton makeIconButton(String icon, String tooltip)
-    {
+    private JButton makeIconButton(String icon, String tooltip) {
         JButton btn = new JButton(icon);
         btn.setPreferredSize(new Dimension(28, 24));
         btn.setBackground(new Color(38, 38, 38));
@@ -421,8 +398,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         btn.setFont(new Font("Dialog", Font.PLAIN, 12));
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btn.setToolTipText(tooltip);
-        btn.addMouseListener(new MouseAdapter()
-        {
+        btn.addMouseListener(new MouseAdapter() {
             @Override public void mouseEntered(MouseEvent e) { if (btn.isEnabled()) btn.setBackground(new Color(55, 55, 55)); }
             @Override public void mouseExited (MouseEvent e) { restoreButtonColor(btn); }
         });
@@ -437,8 +413,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     private static final Color EYE_BG_HIDING     = new Color(140,  35,  35);
     private static final Color EYE_BORDER_HIDING = new Color(200,  70,  70);
 
-    private void toggleHiddenItems()
-    {
+    private void toggleHiddenItems() {
         showIgnoredItems = !showIgnoredItems;
         applyEyeButtonState();
         invalidateFingerprint();
@@ -446,29 +421,23 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     }
 
     /** Updates the eye icon background + border + tooltip from {@link #showIgnoredItems}. */
-    private void applyEyeButtonState()
-    {
+    private void applyEyeButtonState() {
         if (eyeButton == null) return;
-        if (showIgnoredItems)
-        {
+        if (showIgnoredItems) {
             eyeButton.setBackground(EYE_BG_ALL_SHOWN);
             eyeButton.setBorder(BorderFactory.createLineBorder(EYE_BORDER_SHOWN, 1));
             eyeButton.setToolTipText("All drops shown — click to hide ignored drops");
-        }
-        else
-        {
+        } else {
             eyeButton.setBackground(EYE_BG_HIDING);
             eyeButton.setBorder(BorderFactory.createLineBorder(EYE_BORDER_HIDING, 1));
             eyeButton.setToolTipText("Ignored drops hidden — click to show all");
         }
     }
 
-    private void cycleSortMode()
-    {
+    private void cycleSortMode() {
         currentSort = currentSort.next();
         sortButton.setToolTipText(currentSort.getLabel());
-        switch (currentSort)
-        {
+        switch (currentSort) {
             case RECENT: sortButton.setBackground(new Color(45, 70, 45)); break;
             case VALUE:  sortButton.setBackground(new Color(70, 45, 45)); break;
             case KILLS:  sortButton.setBackground(new Color(45, 45, 70)); break;
@@ -478,23 +447,19 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         refreshDisplay();
     }
 
-    private void confirmClearAll()
-    {
+    private void confirmClearAll() {
         int ch = JOptionPane.showConfirmDialog(this,
                 "Delete ALL loot tracking data?\nThis cannot be undone.",
                 "Confirm Clear All", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (ch == JOptionPane.YES_OPTION)
-        {
+        if (ch == JOptionPane.YES_OPTION) {
             invalidateFingerprint();
             lootManager.clearAllData();
         }
     }
 
-    private void onImportFromRuneLiteClicked()
-    {
+    private void onImportFromRuneLiteClicked() {
         String username = runeAlyticsState.getVerifiedUsername();
-        if (username == null || username.isEmpty() || !runeAlyticsState.isVerified())
-        {
+        if (username == null || username.isEmpty() || !runeAlyticsState.isVerified()) {
             JOptionPane.showMessageDialog(this, "Log in and verify your account before importing.",
                     "Not Verified", JOptionPane.WARNING_MESSAGE);
             return;
@@ -511,12 +476,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         executorService.execute(() -> runImport(username, null));
     }
 
-    private void runImport(String username, java.io.File manualFile)
-    {
+    private void runImport(String username, java.io.File manualFile) {
         String result = lootManager.importFromRuneLiteLootTracker(username, manualFile);
 
-        if (result.startsWith("__CHOOSE_FILE__:"))
-        {
+        if (result.startsWith("__CHOOSE_FILE__:")) {
             String startDir = result.substring("__CHOOSE_FILE__:".length());
             SwingUtilities.invokeLater(() -> {
                 JOptionPane.showMessageDialog(this,
@@ -536,8 +499,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                 chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("JSON files (*.json)", "json"));
                 chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
 
-                if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
-                {
+                if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
                     java.io.File chosen = chooser.getSelectedFile();
                     executorService.execute(() -> {
                         String r2 = lootManager.importFromRuneLiteLootTracker(username, chosen);
@@ -547,20 +509,16 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                     });
                 }
             });
-        }
-        else
-        {
+        } else {
             invalidateFingerprint();
             SwingUtilities.invokeLater(() ->
                     JOptionPane.showMessageDialog(this, result, "Import Result", JOptionPane.INFORMATION_MESSAGE));
         }
     }
 
-    private void onSyncClicked()
-    {
+    private void onSyncClicked() {
         long remaining = SYNC_COOLDOWN_MS - (System.currentTimeMillis() - lastSyncTime);
-        if (remaining > 0)
-        {
+        if (remaining > 0) {
             long mins = remaining / 60_000;
             long secs = (remaining % 60_000) / 1_000;
             if (syncResetTimer != null) syncResetTimer.stop();
@@ -573,15 +531,13 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         }
 
         String username = runeAlyticsState.getVerifiedUsername();
-        if (username == null || username.isEmpty() || !runeAlyticsState.isVerified())
-        {
+        if (username == null || username.isEmpty() || !runeAlyticsState.isVerified()) {
             JOptionPane.showMessageDialog(this, "Log in and verify your account before syncing.",
                     "Not Verified", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
-        if (plugin == null)
-        {
+        if (plugin == null) {
             log.debug("onSyncClicked: plugin reference not set, cannot sync");
             return;
         }
@@ -596,21 +552,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         plugin.performLootSync(true);
     }
 
-    public void showSyncCompleted()
-    {
-        if (SwingUtilities.isEventDispatchThread())
-        {
-            invalidateFingerprint();
-            flashSyncButton(true);
-        }
-        else
-        {
-            SwingUtilities.invokeLater(() -> { invalidateFingerprint(); flashSyncButton(true); });
-        }
-    }
-
-    public void showSyncFailed(String error)
-    {
+    public void showSyncFailed(String error) {
         if (SwingUtilities.isEventDispatchThread())
             flashSyncButton(false);
         else
@@ -622,8 +564,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * server-side loot tracker feature is active for this player.
      * When disabled, the button is greyed out with an explanatory tooltip.
      */
-    public void setSyncEnabled(boolean enabled)
-    {
+    public void setSyncEnabled(boolean enabled) {
         SwingUtilities.invokeLater(() -> {
             if (syncButton == null) return;
             syncButton.setEnabled(enabled);
@@ -644,8 +585,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * misleads users into thinking they must go enable a feature that is on by
      * default.
      */
-    public void setSyncChecking()
-    {
+    public void setSyncChecking() {
         SwingUtilities.invokeLater(() -> {
             if (syncButton == null) return;
             syncButton.setEnabled(false);
@@ -662,8 +602,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      *
      * @param success {@code true} for green "✓ Synced", {@code false} for red "✗ Failed"
      */
-    private void flashSyncButton(boolean success)
-    {
+    private void flashSyncButton(boolean success) {
         if (syncResetTimer != null) syncResetTimer.stop();
 
         Color  btnColor   = success ? new Color(30,  90, 40)  : new Color(100, 30, 30);
@@ -690,16 +629,14 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * the grey cooldown state with a live countdown if a cooldown is still in
      * effect, otherwise returns the button to its ready (blue) state.
      */
-    private void resetSyncButton()
-    {
+    private void resetSyncButton() {
         long remaining = SYNC_COOLDOWN_MS - (System.currentTimeMillis() - lastSyncTime);
         if (remaining > 0) startCooldownCountdown();
         else                setSyncReady();
     }
 
     /** Idle, clickable state: blue button, no countdown running. */
-    private void setSyncReady()
-    {
+    private void setSyncReady() {
         if (cooldownTickTimer != null) { cooldownTickTimer.stop(); cooldownTickTimer = null; }
         syncButton.setEnabled(true);
         syncButton.setText("Sync");
@@ -711,8 +648,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     }
 
     /** Grey, disabled state with a 1s-ticking countdown until the cooldown ends. */
-    private void startCooldownCountdown()
-    {
+    private void startCooldownCountdown() {
         syncButton.setEnabled(false);
         syncButton.setForeground(new Color(100, 100, 100));
         syncButton.setBackground(new Color(35, 35, 35));
@@ -725,11 +661,9 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         cooldownTickTimer.start();
     }
 
-    private void tickCooldown()
-    {
+    private void tickCooldown() {
         long remaining = SYNC_COOLDOWN_MS - (System.currentTimeMillis() - lastSyncTime);
-        if (remaining <= 0)
-        {
+        if (remaining <= 0) {
             setSyncReady();
             return;
         }
@@ -744,10 +678,8 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * Updates the small status line under the Sync button to reflect which
      * phase of the (multi-step) sync pipeline is currently running.
      */
-    public void showSyncPhase(String phase)
-    {
-        if (!SwingUtilities.isEventDispatchThread())
-        {
+    public void showSyncPhase(String phase) {
+        if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(() -> showSyncPhase(phase));
             return;
         }
@@ -761,21 +693,17 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * message. Used when a manual sync can't start because another sync is
      * already running, so the button never gets stuck on "Syncing…".
      */
-    public void showSyncBusy(String message)
-    {
-        if (!SwingUtilities.isEventDispatchThread())
-        {
+    public void showSyncBusy(String message) {
+        if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(() -> showSyncBusy(message));
             return;
         }
         if (syncResetTimer != null) syncResetTimer.stop();
-        if (syncButton != null)
-        {
+        if (syncButton != null) {
             syncButton.setEnabled(true);
             resetSyncButton();
         }
-        if (syncStatusLabel != null)
-        {
+        if (syncStatusLabel != null) {
             syncStatusLabel.setText(message);
             syncStatusLabel.setForeground(new Color(200, 160, 60));
         }
@@ -785,15 +713,12 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     }
 
     @Override
-    public void onLootUpdated(BossKillStats stats, LootStorageData.KillRecord kill)
-    {
-        log.debug("onLootUpdated: '{}' KC={}  drops={}", stats.getNpcName(), stats.getKillCount(), kill.getDrops().size());
+    public void onLootUpdated(BossKillStats stats, LootStorageData.KillRecord kill) {
         scheduleLootUpdate(stats.getNpcName(), stats);
     }
 
     @Override
-    public void onDataRefresh()
-    {
+    public void onDataRefresh() {
         refreshDisplay();
     }
 
@@ -801,15 +726,13 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * Debounces per-boss updates so rapid pickpocket spam coalesces into a
      * single update 80ms after the last event rather than one per click.
      */
-    private void scheduleLootUpdate(String npcName, BossKillStats stats)
-    {
+    private void scheduleLootUpdate(String npcName, BossKillStats stats) {
         // javax.swing.Timer must be created and started on the EDT. This is
         // invoked from the client thread (loot events), so marshal the whole
         // create-register-start sequence onto the EDT.
         // NOTE: We only capture npcName, not stats, to avoid holding stale data
         // if the item is deleted before the timer fires.
-        Runnable schedule = () ->
-        {
+        Runnable schedule = () -> {
             javax.swing.Timer existing = lootDebounceMap.get(npcName);
             if (existing != null) existing.stop();
 
@@ -828,45 +751,32 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             SwingUtilities.invokeLater(schedule);
     }
 
-    public void updateLoot(String npcName)
-    {
-        log.debug("updateLoot called for '{}'", npcName);
-        if (!passesFilter(npcName))
-        {
-            log.debug("  → filtered out by current filter");
+    public void updateLoot(String npcName) {
+        if (!passesFilter(npcName)) {
             return;
         }
-        if (!showIgnoredItems && lootManager.isBossHidden(npcName))
-        {
-            log.debug("  → boss is hidden (showIgnoredItems={})", showIgnoredItems);
+        if (!showIgnoredItems && lootManager.isBossHidden(npcName)) {
             return;
         }
 
         // Fetch fresh stats from manager to avoid stale data from debounced callbacks
         BossKillStats stats = lootManager.getBossKillStats(npcName);
-        if (stats == null)
-        {
-            log.debug("  → stats is null");
+        if (stats == null) {
             return;
         }
 
         List<BossKillStats.AggregatedDrop> drops = lootManager.getStorageDropsForBoss(npcName);
-        log.debug("  → fetched {} drops from storage", drops.size());
         long totalValue = drops.stream().mapToLong(BossKillStats.AggregatedDrop::getTotalValue).sum();
 
         JPanel card = bossCardMap.get(npcName);
-        if (card == null)
-        {
-            log.debug("  → card not yet created, triggering refresh");
+        if (card == null) {
             invalidateFingerprint();
             refreshDisplay();
             return;
         }
-        log.debug("  → updating existing card (KC={}, drops={}, value={})", stats.getKillCount(), drops.size(), totalValue);
 
         // Defer itemManager calls to avoid blocking the EDT
-        executorService.execute(() ->
-        {
+        executorService.execute(() -> {
             // Filter to visible items (respect hidden/ignored state)
             List<BossKillStats.AggregatedDrop> visibleDrops = new ArrayList<>();
             for (BossKillStats.AggregatedDrop d : drops)
@@ -877,21 +787,16 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             int existingItemCount = itemCountPerBoss.getOrDefault(npcName, 0);
             boolean needsRebuild = visibleDrops.size() != existingItemCount;
 
-            if (!needsRebuild)
-            {
+            if (!needsRebuild) {
                 // Same number of visible items: just update existing images
-                for (BossKillStats.AggregatedDrop drop : visibleDrops)
-                {
+                for (BossKillStats.AggregatedDrop drop : visibleDrops) {
                     JLabel existing = itemSlotMap.get(npcName + "_" + drop.getItemId());
-                    if (existing != null)
-                    {
+                    if (existing != null) {
                         // ItemManager call deferred off-thread to avoid EDT blocking
                         AsyncBufferedImage img = itemManager.getImage(
                                 drop.getItemId(), drop.getTotalQuantity(), drop.getTotalQuantity() > 1);
                         img.addTo(existing);
-                    }
-                    else
-                    {
+                    } else {
                         // Item exists in visible drops but not in display - need rebuild
                         needsRebuild = true;
                         break;
@@ -901,26 +806,22 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
 
             // Pre-build the new grid off-thread to avoid EDT blocking
             JPanel newGrid = null;
-            if (needsRebuild)
-            {
+            if (needsRebuild) {
                 newGrid = buildItemGrid(drops, npcName);
             }
 
             final JPanel newGridFinal = newGrid;
             final BossKillStats statsFinal = stats;
-            SwingUtilities.invokeLater(() ->
-            {
+            SwingUtilities.invokeLater(() -> {
                 JLabel vl = bossValueLabelMap.get(npcName);
                 JLabel nl = bossNameLabelMap.get(npcName);
                 if (vl != null) vl.setText(totalValue > 0 ? formatGp(totalValue) : "");
                 if (nl != null) nl.setText(buildNameLabel(npcName, statsFinal.getKillCount()));
 
-                if (newGridFinal != null)
-                {
+                if (newGridFinal != null) {
                     // Grid was pre-built off-thread, just swap it on EDT
                     JPanel gridWrapper = bossGridWrapperMap.get(npcName);
-                    if (gridWrapper != null)
-                    {
+                    if (gridWrapper != null) {
                         gridWrapper.removeAll();
                         gridWrapper.add(newGridFinal, BorderLayout.NORTH);
                         // Use validate() instead of revalidate() - only validates this component,
@@ -935,181 +836,12 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                     // Update item count cache and clear stale item slots for this boss
                     itemCountPerBoss.put(npcName, visibleDrops.size());
                     itemSlotMap.keySet().removeIf(k -> k.startsWith(npcName + "_"));
-                }
-                else
-                {
+                } else {
                     // Only repaint the specific card to avoid flickering the entire panel
                     if (card != null)
                         card.repaint();
                 }
             });
-        });
-    }
-
-    /**
-     * Incremental update for a single boss kill count and name label.
-     * Used when a kill event arrives for a boss that's already displayed.
-     * Does not rebuild the entire panel, just updates existing labels.
-     */
-    public void updateBossKillLabel(String npcName, int newKillCount)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JLabel nameLabel = bossNameLabelMap.get(npcName);
-            if (nameLabel != null)
-            {
-                nameLabel.setText(buildNameLabel(npcName, newKillCount));
-            }
-        });
-    }
-
-    /**
-     * Incremental update for a single boss total loot value.
-     * Used when item values are updated without structure change.
-     */
-    public void updateBossValue(String npcName, long totalValue)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JLabel valueLabel = bossValueLabelMap.get(npcName);
-            if (valueLabel != null)
-            {
-                valueLabel.setText(totalValue > 0 ? formatGp(totalValue) : "");
-            }
-        });
-    }
-
-    /**
-     * Reorder all boss cards to match the given order without rebuilding.
-     * Used when sort mode or filter changes but the boss set remains the same.
-     * Pre-condition: All bosses in newOrder must already be in bossListPanel.
-     */
-    public void reorderBossCards(List<String> newOrder)
-    {
-        if (newOrder.equals(currentBossOrder)) return; // No reordering needed
-
-        SwingUtilities.invokeLater(() ->
-        {
-            try
-            {
-                // Build a new component list in the desired order
-                List<Component> reorderedComps = new ArrayList<>();
-                for (String npcName : newOrder)
-                {
-                    JPanel card = bossCardMap.get(npcName);
-                    if (card != null) reorderedComps.add(card);
-                    // Skip struts for now, they'll be re-added below
-                }
-
-                // Remove all but keep component maps intact
-                bossListPanel.removeAll();
-
-                // Re-add in new order with struts
-                for (int i = 0; i < reorderedComps.size(); i++)
-                {
-                    if (i > 0) bossListPanel.add(Box.createVerticalStrut(5));
-                    bossListPanel.add(reorderedComps.get(i));
-                }
-
-                currentBossOrder = newOrder;
-                bossListPanel.revalidate();
-                bossListPanel.repaint();
-            }
-            catch (Throwable ex)
-            {
-                log.debug("Boss card reordering failed, falling back to refresh", ex);
-                refreshDisplay();
-            }
-        });
-    }
-
-    /**
-     * Toggle visibility of a boss card without rebuilding the entire panel.
-     * Used when a filter change only affects one or a few bosses.
-     * Pre-condition: Card must exist in bossCardMap.
-     */
-    public void setBossCardVisibility(String npcName, boolean visible)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JPanel card = bossCardMap.get(npcName);
-            if (card != null && card.isVisible() != visible)
-            {
-                card.setVisible(visible);
-                bossListPanel.revalidate();
-                bossListPanel.repaint();
-            }
-        });
-    }
-
-    /**
-     * Remove a single boss card incrementally without full rebuild.
-     * Used when a boss is cleared or removed from data.
-     * Falls back to full refresh if card doesn't exist.
-     *
-     * @param npcName the boss to remove
-     */
-    public void removeBossCard(String npcName)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            JPanel card = bossCardMap.get(npcName);
-            if (card == null)
-            {
-                // Card doesn't exist, just refresh
-                invalidateFingerprint();
-                refreshDisplay();
-                return;
-            }
-
-            try
-            {
-                // Remove strut before the card (if it exists)
-                Component[] components = bossListPanel.getComponents();
-                int cardIndex = -1;
-                for (int i = 0; i < components.length; i++)
-                {
-                    if (components[i] == card)
-                    {
-                        cardIndex = i;
-                        break;
-                    }
-                }
-
-                if (cardIndex >= 0)
-                {
-                    // Remove strut before (if exists and is a strut)
-                    if (cardIndex > 0 && components[cardIndex - 1] instanceof javax.swing.Box.Filler)
-                        bossListPanel.remove(cardIndex - 1);
-                    // Remove the card itself
-                    bossListPanel.remove(card);
-                }
-
-                // Update indexes
-                bossCardMap.remove(npcName);
-                bossValueLabelMap.remove(npcName);
-                bossNameLabelMap.remove(npcName);
-                bossGridWrapperMap.remove(npcName);
-                currentBossOrder.remove(npcName);
-
-                // Remove item slots for this boss
-                itemSlotMap.keySet().removeIf(k -> k.startsWith(npcName + "_"));
-
-                // Clear debounce timer for this boss
-                javax.swing.Timer debounce = lootDebounceMap.get(npcName);
-                if (debounce != null) debounce.stop();
-                lootDebounceMap.remove(npcName);
-
-                invalidateFingerprint();
-                bossListPanel.revalidate();
-                bossListPanel.repaint();
-            }
-            catch (Throwable ex)
-            {
-                log.debug("Incremental boss removal failed, falling back to refresh", ex);
-                invalidateFingerprint();
-                refreshDisplay();
-            }
         });
     }
 
@@ -1125,28 +857,20 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      *
      * @param updatedStats the new boss stats after reconciliation
      */
-    public void reconcileBulkUpdate(List<BossKillStats> updatedStats)
-    {
-        long startMs = System.currentTimeMillis();
+    public void reconcileBulkUpdate(List<BossKillStats> updatedStats) {
         // Defer to background to avoid blocking EDT with data processing
-        executorService.execute(() ->
-        {
-            try
-            {
+        executorService.execute(() -> {
+            try {
                 // Build new fingerprint with updated data
                 String newFp = buildDisplayFingerprint(updatedStats, highlightedBoss);
 
                 // If structure hasn't changed, do incremental updates
-                if (newFp.equals(lastDisplayFingerprint))
-                {
+                if (newFp.equals(lastDisplayFingerprint)) {
                     // Structure same: just update values and kill counts on EDT
-                    long edtStartMs = System.currentTimeMillis();
-                    SwingUtilities.invokeLater(() ->
-                    {
+                    SwingUtilities.invokeLater(() -> {
                         long totalVal = 0;
                         int totalKills = 0;
-                        for (BossKillStats stats : updatedStats)
-                        {
+                        for (BossKillStats stats : updatedStats) {
                             String npcName = stats.getNpcName();
                             if (!passesFilter(npcName) || isEmptyBossEntry(stats)) continue;
 
@@ -1164,47 +888,32 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                         }
                         totalKillsLabel.setText("Kills " + formatNumber(totalKills));
                         totalValueLabel.setText("Value " + formatGp(totalVal));
-
-                        long edtMs = System.currentTimeMillis() - edtStartMs;
-                        long totalMs = System.currentTimeMillis() - startMs;
-                        log.debug(LogCategory.UI_UPDATE.format(
-                            "Bulk reconciliation (incremental): %d bosses, total %dms, EDT %dms",
-                            updatedStats.size(), totalMs, edtMs));
                     });
                     return;
                 }
 
                 // Structure changed: invalidate and trigger full refresh
-                log.debug(LogCategory.UI_UPDATE.format(
-                    "Bulk reconciliation (structure changed): falling back to full refresh"));
                 lastDisplayFingerprint = null;
                 SwingUtilities.invokeLater(this::refreshDisplay);
-            }
-            catch (Throwable ex)
-            {
+            } catch (Throwable ex) {
                 log.debug("Bulk reconciliation failed, forcing full refresh", ex);
                 SwingUtilities.invokeLater(this::refreshDisplay);
             }
         });
     }
 
-    public void refreshDisplay()
-    {
+    public void refreshDisplay() {
         if (SwingUtilities.isEventDispatchThread())
             refreshDebounce.restart();
         else
             SwingUtilities.invokeLater(refreshDebounce::restart);
     }
 
-    private void executeRefresh()
-    {
+    private void executeRefresh() {
         if (!refreshing.compareAndSet(false, true)) return;
 
-        long startMs = System.currentTimeMillis();
-        executorService.execute(() ->
-        {
-            try
-            {
+        executorService.execute(() -> {
+            try {
                 List<BossKillStats> allStats = lootManager.getAllBossStats();
 
                 // Filter and sort once, then build fingerprint from sorted result
@@ -1229,10 +938,8 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                 final int  totalKills = sorted.stream().mapToInt(BossKillStats::getKillCount).sum();
                 final boolean forceSlowPath = fingerprintChanged;
 
-                SwingUtilities.invokeLater(() ->
-                {
-                    try
-                    {
+                SwingUtilities.invokeLater(() -> {
+                    try {
                         List<String> newOrder = new ArrayList<>(sorted.size());
                         for (BossKillStats s : sorted) newOrder.add(s.getNpcName());
 
@@ -1244,9 +951,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                                 && java.util.Objects.equals(highlightedBoss, displayedHighlight)
                                 && bossCardMap.size() == newOrder.size();
 
-                        if (inPlace)
-                        {
-                            long edtStartMs = System.currentTimeMillis();
+                        if (inPlace) {
                             currentBossOrder = newOrder;
                             displayedOrder = newOrder;
                             displayedHighlight = highlightedBoss;
@@ -1257,11 +962,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                             totalKillsLabel.setText("Kills " + formatNumber(totalKills));
                             totalValueLabel.setText("Value " + formatGp(totalVal));
 
-                            long totalMs = System.currentTimeMillis() - startMs;
-                            long edtMs = System.currentTimeMillis() - edtStartMs;
-                            log.debug(LogCategory.UI_UPDATE.format(
-                                "Fast path: structure stable, totals synced (total %dms, EDT %dms)",
-                                totalMs, edtMs));
                             return;
                         }
 
@@ -1272,10 +972,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                                 && java.util.Objects.equals(highlightedBoss, displayedHighlight)
                                 && bossCardMap.keySet().containsAll(newOrder);
 
-                        if (sameBossSet)
-                        {
-                            long edtStartMs = System.currentTimeMillis();
-
+                        if (sameBossSet) {
                             // Mid path: boss set unchanged, but order changed (e.g., sort by value).
                             // Don't call updateLoot() on all bosses - per-boss mechanism handles those.
                             // Skip expensive removeAll/re-add when order matches current layout.
@@ -1283,8 +980,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                             boolean orderMatches = true;
                             Component[] comps = bossListPanel.getComponents();
                             int compIdx = 0;
-                            for (String npcName : newOrder)
-                            {
+                            for (String npcName : newOrder) {
                                 // Skip vertical struts (every other component)
                                 if (compIdx >= comps.length) { orderMatches = false; break; }
                                 JPanel card = bossCardMap.get(npcName);
@@ -1293,20 +989,17 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                                 compIdx += 2;
                             }
 
-                            if (!orderMatches)
-                            {
+                            if (!orderMatches) {
                                 // Order changed: rebuild component list (expensive but necessary)
                                 // This should be rare - only happens when sort order actually changes
                                 List<Component> reorderedComps = new ArrayList<>();
-                                for (String npcName : newOrder)
-                                {
+                                for (String npcName : newOrder) {
                                     JPanel card = bossCardMap.get(npcName);
                                     if (card != null) reorderedComps.add(card);
                                 }
 
                                 bossListPanel.removeAll();
-                                for (int i = 0; i < reorderedComps.size(); i++)
-                                {
+                                for (int i = 0; i < reorderedComps.size(); i++) {
                                     if (i > 0) bossListPanel.add(Box.createVerticalStrut(5));
                                     bossListPanel.add(reorderedComps.get(i));
                                 }
@@ -1320,12 +1013,6 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                             totalKillsLabel.setText("Kills " + formatNumber(totalKills));
                             totalValueLabel.setText("Value " + formatGp(totalVal));
 
-                            long totalMs = System.currentTimeMillis() - startMs;
-                            long edtMs = System.currentTimeMillis() - edtStartMs;
-                            log.debug(LogCategory.UI_UPDATE.format(
-                                "Mid path: %s %d bosses (total %dms, EDT %dms)",
-                                orderMatches ? "matched order for" : "reordered",
-                                sorted.size(), totalMs, edtMs));
                             return;
                         }
 
@@ -1342,14 +1029,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                         lootDebounceMap.values().forEach(javax.swing.Timer::stop);
                         lootDebounceMap.clear();
 
-                        if (sorted.isEmpty())
-                        {
+                        if (sorted.isEmpty()) {
                             bossListPanel.add(buildEmptyState());
-                        }
-                        else
-                        {
-                            for (BossKillStats stats : sorted)
-                            {
+                        } else {
+                            for (BossKillStats stats : sorted) {
                                 String npcName = stats.getNpcName();
                                 bossListPanel.add(buildBossCard(stats));
                                 bossListPanel.add(Box.createVerticalStrut(5));
@@ -1367,31 +1050,18 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                         displayedOrder     = newOrder;
                         displayedHighlight = highlightedBoss;
 
-                        long edtStartMs = System.currentTimeMillis();
                         // Don't call revalidate() - removeAll() already invalidated the panel.
                         // Let the repaint trigger layout validation instead of blocking EDT with explicit traversal.
                         bossListPanel.repaint();
                         scrollPane.getVerticalScrollBar().setValue(savedScroll);
-
-                        long edtMs = System.currentTimeMillis() - edtStartMs;
-                        long totalMs = System.currentTimeMillis() - startMs;
-                        log.debug(LogCategory.UI_UPDATE.format(
-                            "Slow path: rebuilt %d bosses (total %dms, layout %dms)",
-                            sorted.size(), totalMs, edtMs));
-                    }
-                    catch (Throwable ex)
-                    {
+                    } catch (Throwable ex) {
                         // Catch Throwable so Errors from RuneLite APIs don't leave refreshing=true.
                         log.debug("Refresh EDT rebuild failed", ex);
-                    }
-                    finally
-                    {
+                    } finally {
                         refreshing.set(false);
                     }
                 });
-            }
-            catch (Throwable e)
-            {
+            } catch (Throwable e) {
                 log.debug("Refresh background thread failed", e);
                 refreshing.set(false);
             }
@@ -1399,19 +1069,16 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     }
 
     /** Returns the source group key for a boss (COMBAT, PICKPOCKET, or SKILL). */
-    private String getSourceGroupKey(String npcName)
-    {
+    private String getSourceGroupKey(String npcName) {
         if (lootManager.isPickpocketSource(npcName)) return "PICKPOCKET";
         if (lootManager.isSkillingSource(npcName))   return "SKILLING";
         return "COMBAT";
     }
 
-    private boolean passesFilter(String npcName)
-    {
+    private boolean passesFilter(String npcName) {
         boolean isSkilling   = lootManager.isSkillingSource(npcName);
         boolean isPickpocket = lootManager.isPickpocketSource(npcName);
-        switch (currentFilter)
-        {
+        switch (currentFilter) {
             case COMBAT:
                 return !isSkilling && !isPickpocket;
             case SKILLS:
@@ -1430,20 +1097,18 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * Filters out entries with 0 items AND 0 value (no-drop encounters like
      * raid adds). Does NOT filter entries that have items but 0 value.
      */
-    private boolean isEmptyBossEntry(BossKillStats stats)
-    {
+    private boolean isEmptyBossEntry(BossKillStats stats) {
         if (stats == null) return true;
 
         List<BossKillStats.AggregatedDrop> drops = stats.getAggregatedDrops();
         boolean hasItems = !drops.isEmpty();
         boolean hasValue = stats.getTotalLootValue() > 0;
 
-        // Only filter out if BOTH conditions are true: no items AND no value
-        return !hasItems && !hasValue;
+        // Kills the game counted show even before any reward is collected.
+        return !hasItems && !hasValue && !lootManager.isGameCounted(stats.getNpcName());
     }
 
-    private String buildDisplayFingerprint(List<BossKillStats> sortedStats, String highlight)
-    {
+    private String buildDisplayFingerprint(List<BossKillStats> sortedStats, String highlight) {
         StringBuilder sb = new StringBuilder(sortedStats.size() * 40 + 32);
         sb.append(highlight == null ? "" : highlight)
                 .append('|').append(currentSort.name())
@@ -1451,8 +1116,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                 .append('|').append(currentSkillFilter == null ? "" : currentSkillFilter)
                 .append('|').append(showIgnoredItems).append('|');
 
-        for (BossKillStats s : sortedStats)
-        {
+        for (BossKillStats s : sortedStats) {
             // Only fingerprint structure: boss name + kill count + sort order
             // Exclude timestamp (changes on every kill) and values (change with items)
             // This allows fast path to trigger for incremental updates while detecting
@@ -1466,15 +1130,13 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
 
     private void invalidateFingerprint() { lastDisplayFingerprint = null; }
 
-    private String buildNameLabel(String npcName, int killCount)
-    {
+    private String buildNameLabel(String npcName, int killCount) {
         String dn = displayNameFor(npcName);
         return truncate(dn, 18) + " × " + String.format("%,d", killCount);
     }
 
     /** Strips the internal pickpocket/skilling prefix so menus/labels show the plain NPC name. */
-    private String displayNameFor(String npcName)
-    {
+    private String displayNameFor(String npcName) {
         boolean ip = lootManager.isPickpocketSource(npcName);
         boolean is = lootManager.isSkillingSource(npcName);
         return ip ? lootManager.stripPickpocketPrefix(npcName)
@@ -1482,8 +1144,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
                 : npcName;
     }
 
-    private JPanel buildBossCard(BossKillStats stats)
-    {
+    private JPanel buildBossCard(BossKillStats stats) {
         final String npcName = stats.getNpcName();
         boolean ip = lootManager.isPickpocketSource(npcName);
         boolean is = lootManager.isSkillingSource(npcName);
@@ -1572,12 +1233,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         long visibleItemCount = drops.stream()
                 .filter(d -> !lootManager.isDropHidden(npcName, d.getItemId()))
                 .count();
-        if (visibleItemCount > 0)
-        {
+        if (visibleItemCount > 0) {
             JMenuItem hideItems = new JMenuItem("Hide Items (" + visibleItemCount + ")");
             hideItems.addActionListener(e -> {
-                for (BossKillStats.AggregatedDrop drop : drops)
-                {
+                for (BossKillStats.AggregatedDrop drop : drops) {
                     if (!lootManager.isDropHidden(npcName, drop.getItemId()))
                         lootManager.hideDropForNpc(npcName, drop.getItemId());
                 }
@@ -1588,12 +1247,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         }
 
         // Add "Unhide Items" option if there are hidden items
-        if (hiddenItemCount > 0)
-        {
+        if (hiddenItemCount > 0) {
             JMenuItem unhideItems = new JMenuItem("Unhide Items (" + hiddenItemCount + ")");
             unhideItems.addActionListener(e -> {
-                for (BossKillStats.AggregatedDrop drop : drops)
-                {
+                for (BossKillStats.AggregatedDrop drop : drops) {
                     if (lootManager.isDropHidden(npcName, drop.getItemId()))
                         lootManager.unhideDropForNpc(npcName, drop.getItemId());
                 }
@@ -1603,11 +1260,9 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             headerMenu.add(unhideItems);
         }
 
-        headerRow.addMouseListener(new MouseAdapter()
-        {
+        headerRow.addMouseListener(new MouseAdapter() {
             @Override
-            public void mouseClicked(MouseEvent e)
-            {
+            public void mouseClicked(MouseEvent e) {
                 if (!SwingUtilities.isLeftMouseButton(e)) return;
                 boolean nowVisible = !gridWrapper.isVisible();
                 gridWrapper.setVisible(nowVisible);
@@ -1634,8 +1289,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         return card;
     }
 
-    private JPanel buildItemGrid(List<BossKillStats.AggregatedDrop> drops, String npcName)
-    {
+    private JPanel buildItemGrid(List<BossKillStats.AggregatedDrop> drops, String npcName) {
         List<BossKillStats.AggregatedDrop> visible = new ArrayList<>();
         for (BossKillStats.AggregatedDrop d : drops)
             if (!lootManager.isDropHidden(npcName, d.getItemId()) || showIgnoredItems)
@@ -1645,8 +1299,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         grid.setBackground(new Color(28, 28, 28));
         grid.setBorder(new EmptyBorder(4, 4, 5, 4));
 
-        if (visible.isEmpty())
-        {
+        if (visible.isEmpty()) {
             grid.setLayout(new FlowLayout(FlowLayout.LEFT));
             JLabel none = new JLabel("No drops recorded yet");
             none.setForeground(new Color(80, 80, 80));
@@ -1655,8 +1308,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             return grid;
         }
 
-        for (BossKillStats.AggregatedDrop drop : visible)
-        {
+        for (BossKillStats.AggregatedDrop drop : visible) {
             boolean hidden  = lootManager.isDropHidden(npcName, drop.getItemId());
             boolean isPet   = drop.isPet();
             String  tooltip = buildTooltip(drop);
@@ -1688,15 +1340,12 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             iconLabel.setBounds(0, 0, ITEM_SIZE, ITEM_SIZE);
             iconLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-            if (isPet && drop.getItemId() == LootTrackerManager.PET_ITEM_ID_UNKNOWN)
-            {
+            if (isPet && drop.getItemId() == LootTrackerManager.PET_ITEM_ID_UNKNOWN) {
                 // No sprite available — show a placeholder star icon
                 iconLabel.setText("★");
                 iconLabel.setFont(iconLabel.getFont().deriveFont(java.awt.Font.BOLD, 20f));
                 iconLabel.setForeground(new Color(220, 180, 40));
-            }
-            else
-            {
+            } else {
                 long qty = drop.getTotalQuantity();
                 itemManager.getImage(drop.getItemId(), (int) qty, qty > 1)
                         .addTo(iconLabel);
@@ -1704,8 +1353,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
 
             layers.add(iconLabel, JLayeredPane.DEFAULT_LAYER);
 
-            if (isPet)
-            {
+            if (isPet) {
                 JLabel badge = new JLabel("★");
                 badge.setFont(badge.getFont().deriveFont(java.awt.Font.BOLD, 9f));
                 badge.setForeground(new Color(220, 180, 40));
@@ -1737,8 +1385,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
             menu.add(deleteItem);
 
             // Add right-click listener to both slot and iconLabel to ensure menu shows
-            MouseAdapter rightClickAdapter = new MouseAdapter()
-            {
+            MouseAdapter rightClickAdapter = new MouseAdapter() {
                 @Override public void mousePressed (MouseEvent e) { if (e.isPopupTrigger()) menu.show(e.getComponent(), e.getX(), e.getY()); }
                 @Override public void mouseReleased(MouseEvent e) { if (e.isPopupTrigger()) menu.show(e.getComponent(), e.getX(), e.getY()); }
             };
@@ -1755,8 +1402,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         return grid;
     }
 
-    private JPanel buildEmptyState()
-    {
+    private JPanel buildEmptyState() {
         JPanel p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBackground(new Color(28, 28, 28));
@@ -1786,15 +1432,13 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         return p;
     }
 
-    private void sortStats(List<BossKillStats> stats)
-    {
+    private void sortStats(List<BossKillStats> stats) {
         stats.sort((a, b) -> {
             boolean aHl = a.getNpcName().equals(highlightedBoss);
             boolean bHl = b.getNpcName().equals(highlightedBoss);
             if (aHl && !bHl) return -1;
             if (bHl && !aHl) return  1;
-            switch (currentSort)
-            {
+            switch (currentSort) {
                 case VALUE:  return Long.   compare(b.getTotalLootValue(),    a.getTotalLootValue());
                 case KILLS:  return Integer.compare(b.getKillCount(),         a.getKillCount());
                 case RECENT: return Long.   compare(b.getLastKillTimestamp(), a.getLastKillTimestamp());
@@ -1803,48 +1447,40 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         });
     }
 
-    private void restoreButtonColor(JButton btn)
-    {
+    private void restoreButtonColor(JButton btn) {
         if (btn == eyeButton)
             btn.setBackground(showIgnoredItems ? EYE_BG_ALL_SHOWN : EYE_BG_HIDING);
-        else if (btn == sortButton)
-        {
-            switch (currentSort)
-            {
+        else if (btn == sortButton) {
+            switch (currentSort) {
                 case RECENT: btn.setBackground(new Color(45, 70, 45)); break;
                 case VALUE:  btn.setBackground(new Color(70, 45, 45)); break;
                 case KILLS:  btn.setBackground(new Color(45, 45, 70)); break;
                 default: break;
             }
-        }
-        else btn.setBackground(new Color(38, 38, 38));
+        } else btn.setBackground(new Color(38, 38, 38));
     }
 
-    private String truncate(String s, int maxLen)
-    {
+    private String truncate(String s, int maxLen) {
         if (s == null || s.length() <= maxLen) return s;
         int cut = s.lastIndexOf(' ', maxLen - 1);
         return (cut > maxLen / 2 ? s.substring(0, cut) : s.substring(0, maxLen - 1)) + "…";
     }
 
-    private String formatGp(long v)
-    {
+    private String formatGp(long v) {
         if (v >= 1_000_000_000) return String.format("%.2fB", v / 1e9);
         if (v >= 1_000_000)     return String.format("%.1fM", v / 1e6);
         if (v >= 1_000)         return String.format("%.1fK", v / 1e3);
         return String.valueOf(v);
     }
 
-    private String formatNumber(long n)
-    {
+    private String formatNumber(long n) {
         if (n >= 1_000_000_000) return String.format("%.1fB", n / 1e9);
         if (n >= 1_000_000)     return String.format("%.1fM", n / 1e6);
         if (n >= 1_000)         return String.format("%.1fK", n / 1e3);
         return String.valueOf(n);
     }
 
-    private String buildTooltip(BossKillStats.AggregatedDrop drop)
-    {
+    private String buildTooltip(BossKillStats.AggregatedDrop drop) {
         return "<html>"
                 + "<b>" + drop.getItemName() + "</b><br>"
                 + "Dropped: <b>" + drop.getDropCount() + "×</b><br>"
@@ -1865,8 +1501,7 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      *
      * <p>Must be called on the EDT before the panel is first shown.</p>
      */
-    public void setPlugin(RuneAlyticsPlugin plugin)
-    {
+    public void setPlugin(RuneAlyticsPlugin plugin) {
         this.plugin = plugin;
     }
 
@@ -1875,30 +1510,24 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      *
      * <p>Must be called on the EDT.</p>
      */
-    public void showAbsoluteMergeResult(LootSyncMergeService.MergeResult result)
-    {
-        if (!SwingUtilities.isEventDispatchThread())
-        {
+    public void showAbsoluteMergeResult(LootSyncMergeService.MergeResult result) {
+        if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(() -> showAbsoluteMergeResult(result));
             return;
         }
 
-        if (result.isRuneliteHistorySkipped())
-        {
+        if (result.isRuneliteHistorySkipped()) {
             showRuneLiteHistoryWarning();
         }
 
-        if (result.isSuccess())
-        {
+        if (result.isSuccess()) {
             String summary = String.format("Merged: %d sources, %d items%s",
                     result.getSourcesCount(), result.getItemsCount(),
                     result.isUploadedToWebsite() ? " ✓ uploaded" : " (offline)");
             syncStatusLabel.setText(summary);
             syncStatusLabel.setForeground(new Color(100, 200, 120));
             flashSyncButton(true);
-        }
-        else
-        {
+        } else {
             showSyncFailed(result.getBlockedReason());
         }
     }
@@ -1907,51 +1536,13 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * Shows an inline warning that RuneLite Loot Tracker history could not be
      * safely matched to the current account.
      */
-    public void showRuneLiteHistoryWarning()
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            if (syncStatusLabel != null)
-            {
+    public void showRuneLiteHistoryWarning() {
+        SwingUtilities.invokeLater(() -> {
+            if (syncStatusLabel != null) {
                 syncStatusLabel.setText(
                     "<html><font color='#FFA040'>RuneLite Loot Tracker history could not be safely matched "
                     + "to this account. Live events only.</font></html>");
                 syncStatusLabel.setForeground(new Color(255, 160, 64));
-            }
-        });
-    }
-
-    /**
-     * Shows a prominent banner when death-recovery suppression is active.
-     *
-     * <p>Must be called on the EDT.</p>
-     *
-     * @param suppressedCount  number of item-gain events suppressed so far
-     */
-    public void showDeathRecoveryActive(int suppressedCount)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            if (syncStatusLabel != null)
-            {
-                syncStatusLabel.setText(
-                    "<html><b><font color='#FF6060'>⚠ Death recovery detected.</font></b> "
-                    + "Item pickups are temporarily ignored ("
-                    + suppressedCount + " suppressed).</html>");
-                syncStatusLabel.setForeground(new Color(255, 100, 100));
-            }
-        });
-    }
-
-    /** Clears the death-recovery banner once recovery mode ends. */
-    public void clearDeathRecoveryBanner()
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            if (syncStatusLabel != null)
-            {
-                syncStatusLabel.setText(" ");
-                syncStatusLabel.setForeground(new Color(0, 0, 0, 0));
             }
         });
     }
@@ -1962,19 +1553,15 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * <p>Called by the plugin when {@link CurrentPlayerIdentityService#canSync()}
      * returns {@code false}.</p>
      */
-    public void showAccountMismatch(String mismatchMessage)
-    {
-        SwingUtilities.invokeLater(() ->
-        {
-            if (syncStatusLabel != null)
-            {
+    public void showAccountMismatch(String mismatchMessage) {
+        SwingUtilities.invokeLater(() -> {
+            if (syncStatusLabel != null) {
                 syncStatusLabel.setText(
                     "<html><font color='#FF8040'>" + mismatchMessage + "</font></html>");
                 syncStatusLabel.setForeground(new Color(255, 128, 64));
             }
             if (syncResetTimer != null) syncResetTimer.stop();
-            if (syncButton != null)
-            {
+            if (syncButton != null) {
                 // Restore the label/colour but leave it disabled — the feature
                 // flag poll re-enables it once the accounts match again.
                 syncButton.setText("Sync");

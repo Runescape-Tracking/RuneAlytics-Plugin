@@ -17,42 +17,36 @@ import static org.mockito.Mockito.when;
  * Container → JSON conversion edge cases: null/empty containers, invalid slot
  * filtering, equipment slot indexing, and overflow-safe valuation.
  */
-public class RuneAlyticsItemJsonTest
-{
+public class RuneAlyticsItemJsonTest {
     private ItemManager itemManager;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         itemManager = mock(ItemManager.class);
         // Make perItemGeValue deterministic: canonical == id, price == id.
         when(itemManager.canonicalize(anyInt())).thenAnswer(inv -> inv.getArgument(0));
     }
 
-    private static Item item(int id, int qty)
-    {
+    private static Item item(int id, int qty) {
         Item item = mock(Item.class);
         when(item.getId()).thenReturn(id);
         when(item.getQuantity()).thenReturn(qty);
         return item;
     }
 
-    private static ItemContainer container(Item... items)
-    {
+    private static ItemContainer container(Item... items) {
         ItemContainer c = mock(ItemContainer.class);
         when(c.getItems()).thenReturn(items);
         return c;
     }
 
     @Test
-    public void fromContainer_nullContainer_isEmpty()
-    {
+    public void fromContainer_nullContainer_isEmpty() {
         assertEquals(0, RuneAlyticsItemJson.fromContainer(null).size());
     }
 
     @Test
-    public void fromContainer_skipsNullAndNonPositiveSlots()
-    {
+    public void fromContainer_skipsNullAndNonPositiveSlots() {
         ItemContainer c = container(item(4151, 1), null, item(0, 5), item(995, 0), item(560, 100));
         JsonArray arr = RuneAlyticsItemJson.fromContainer(c);
 
@@ -64,10 +58,9 @@ public class RuneAlyticsItemJsonTest
     }
 
     @Test
-    public void fromEquipment_preservesSlotIndicesAcrossGaps()
-    {
+    public void fromContainer_preservesSlotIndicesAcrossGaps() {
         ItemContainer c = container(item(4151, 1), null, item(1163, 1));
-        JsonArray arr = RuneAlyticsItemJson.fromEquipment(c);
+        JsonArray arr = RuneAlyticsItemJson.fromContainer(c);
 
         assertEquals(2, arr.size());
         assertEquals(0, arr.get(0).getAsJsonObject().get("slot").getAsInt());
@@ -76,8 +69,7 @@ public class RuneAlyticsItemJsonTest
     }
 
     @Test
-    public void fromContainerWithValues_computesGePerAndTotal()
-    {
+    public void fromContainerWithValues_computesGePerAndTotal() {
         when(itemManager.getItemPrice(100)).thenReturn(50L);
         ItemContainer c = container(item(100, 3));
 
@@ -88,8 +80,7 @@ public class RuneAlyticsItemJsonTest
     }
 
     @Test
-    public void fromContainerWithValues_totalDoesNotOverflowInt()
-    {
+    public void fromContainerWithValues_totalDoesNotOverflowInt() {
         when(itemManager.getItemPrice(200)).thenReturn(2_000_000_000L);
         ItemContainer c = container(item(200, 3));
 
@@ -99,8 +90,7 @@ public class RuneAlyticsItemJsonTest
     }
 
     @Test
-    public void containerTotalValue_sumsAllItemsAndHandlesNull()
-    {
+    public void containerTotalValue_sumsAllItemsAndHandlesNull() {
         when(itemManager.getItemPrice(100)).thenReturn(50L);
         when(itemManager.getItemPrice(200)).thenReturn(10L);
         ItemContainer c = container(item(100, 2), item(200, 5));

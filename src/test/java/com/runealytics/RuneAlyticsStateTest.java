@@ -18,13 +18,11 @@ import static org.junit.Assert.fail;
  * (canSync/tryStartSync/endSync), defensive copying of the visible-players
  * list, and the reset contract.
  */
-public class RuneAlyticsStateTest
-{
+public class RuneAlyticsStateTest {
     private final RuneAlyticsState state = new RuneAlyticsState();
 
     @Test
-    public void defaults_areRegularAndNormalWithEmptyPlayers()
-    {
+    public void defaults_areRegularAndNormalWithEmptyPlayers() {
         assertEquals("regular", state.getCurrentGameMode());
         assertEquals("normal", state.getCurrentAccountSubtype());
         assertTrue(state.getVisibleMapPlayers().isEmpty());
@@ -34,8 +32,7 @@ public class RuneAlyticsStateTest
     }
 
     @Test
-    public void canSync_requiresLoggedInVerifiedAndNotInProgress()
-    {
+    public void canSync_requiresLoggedInVerifiedAndNotInProgress() {
         assertFalse(state.canSync());
 
         state.setLoggedIn(true);
@@ -49,8 +46,7 @@ public class RuneAlyticsStateTest
     }
 
     @Test
-    public void tryStartSync_claimsSlotOnlyOnce()
-    {
+    public void tryStartSync_claimsSlotOnlyOnce() {
         state.setLoggedIn(true);
         state.setVerified(true);
 
@@ -67,8 +63,7 @@ public class RuneAlyticsStateTest
     }
 
     @Test
-    public void tryStartSync_failsWhenNotLoggedInOrNotVerified()
-    {
+    public void tryStartSync_failsWhenNotLoggedInOrNotVerified() {
         state.setVerified(true);
         assertFalse(state.tryStartSync());
 
@@ -78,8 +73,7 @@ public class RuneAlyticsStateTest
     }
 
     @Test
-    public void setVisibleMapPlayers_nullOrEmptyBecomesEmptyList()
-    {
+    public void setVisibleMapPlayers_nullOrEmptyBecomesEmptyList() {
         state.setVisibleMapPlayers(null);
         assertTrue(state.getVisibleMapPlayers().isEmpty());
 
@@ -88,8 +82,7 @@ public class RuneAlyticsStateTest
     }
 
     @Test
-    public void setVisibleMapPlayers_copiesDefensivelyAndIsUnmodifiable()
-    {
+    public void setVisibleMapPlayers_copiesDefensivelyAndIsUnmodifiable() {
         List<MapPlayer> source = new ArrayList<>(Arrays.asList(
                 new MapPlayer("Zezima", 3200, 3200, 0, 301)));
         state.setVisibleMapPlayers(source);
@@ -98,20 +91,16 @@ public class RuneAlyticsStateTest
         source.clear();
         assertEquals(1, state.getVisibleMapPlayers().size());
 
-        try
-        {
+        try {
             state.getVisibleMapPlayers().add(new MapPlayer());
             fail("stored list should be unmodifiable");
-        }
-        catch (UnsupportedOperationException expected)
-        {
+        } catch (UnsupportedOperationException expected) {
             // expected
         }
     }
 
     @Test
-    public void reset_restoresDefaultsButLeavesPrestige()
-    {
+    public void reset_restoresDefaultsButLeavesPrestige() {
         state.setLoggedIn(true);
         state.setVerified(true);
         state.setVerifiedUsername("Zezima");
@@ -142,8 +131,7 @@ public class RuneAlyticsStateTest
     }
 
     @Test
-    public void endSync_isIdempotentWithoutPriorStart()
-    {
+    public void endSync_isIdempotentWithoutPriorStart() {
         state.endSync();
         assertFalse(state.isSyncInProgress());
         assertNotNull(state.getVisibleMapPlayers());

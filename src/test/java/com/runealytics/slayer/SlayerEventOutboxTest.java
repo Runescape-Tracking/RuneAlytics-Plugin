@@ -11,17 +11,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class SlayerEventOutboxTest
-{
-    private static SlayerTaskEvent event()
-    {
+public class SlayerEventOutboxTest {
+    private static SlayerTaskEvent event() {
         return new SlayerTaskEvent(SlayerTaskEvent.PROGRESS, 1L,
                 new SlayerTaskTracker.Task(1, "Hellhounds", null, null, 5), null, 5);
     }
 
     @Test
-    public void batchesOfFiftyAndRetriesKeepTheSameIds()
-    {
+    public void batchesOfFiftyAndRetriesKeepTheSameIds() {
         SlayerEventOutbox box = new SlayerEventOutbox();
         for (int i = 0; i < 60; i++) box.add(event());
 
@@ -41,8 +38,7 @@ public class SlayerEventOutboxTest
     }
 
     @Test
-    public void unansweredEventsStayQueued()
-    {
+    public void unansweredEventsStayQueued() {
         SlayerEventOutbox box = new SlayerEventOutbox();
         box.add(event());
         box.add(event());

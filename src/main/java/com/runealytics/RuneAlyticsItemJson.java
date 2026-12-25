@@ -20,54 +20,21 @@ import net.runelite.client.game.ItemManager;
  * itself, and so untradeable / charged variants (Scythe, Sanguinesti, etc.)
  * count toward the player's reported wealth.</p>
  */
-public final class RuneAlyticsItemJson
-{
+public final class RuneAlyticsItemJson {
     private RuneAlyticsItemJson() {}
 
     /**
-     * Returns a JSON array of {@code {id, qty}} objects describing every
-     * non-empty slot in {@code container}. Returns an empty array if the
-     * container is null/empty.
+     * Every filled slot as {@code [{slot, id, qty}, ...]}, or an empty array for a null container.
+     * The slot lets the website lay items out as in game (gaps included) and identify the weapon.
      */
-    public static JsonArray fromContainer(ItemContainer container)
-    {
+    public static JsonArray fromContainer(ItemContainer container) {
         JsonArray arr = new JsonArray();
         if (container == null) return arr;
 
         Item[] items = container.getItems();
         if (items == null) return arr;
 
-        for (Item item : items)
-        {
-            if (item == null) continue;
-            if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
-
-            JsonObject entry = new JsonObject();
-            entry.addProperty("id",  item.getId());
-            entry.addProperty("qty", item.getQuantity());
-            arr.add(entry);
-        }
-        return arr;
-    }
-
-    /**
-     * Serialises an <em>equipment</em> container into {@code [{slot, id, qty}, ...]}
-     * (no GE values).  Slot index lets the server identify the weapon slot (3)
-     * for gear-rule validation and the website prices every item itself.
-     *
-     * <p>Used by the heartbeat so the plugin sends lean item data and the
-     * website owns all valuation.</p>
-     */
-    public static JsonArray fromEquipment(ItemContainer container)
-    {
-        JsonArray arr = new JsonArray();
-        if (container == null) return arr;
-
-        Item[] items = container.getItems();
-        if (items == null) return arr;
-
-        for (int slot = 0; slot < items.length; slot++)
-        {
+        for (int slot = 0; slot < items.length; slot++) {
             Item item = items[slot];
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
@@ -82,20 +49,18 @@ public final class RuneAlyticsItemJson
     }
 
     /**
-     * Same as {@link #fromContainer} but also writes {@code ge_per},
-     * {@code total} for every item — including untradeable / charged variants
+     * Every item (without its slot), with {@code ge_per} and
+     * {@code total} — including untradeable / charged variants
      * resolved via {@link ItemValueResolver}.
      */
-    public static JsonArray fromContainerWithValues(ItemContainer container, ItemManager itemManager)
-    {
+    public static JsonArray fromContainerWithValues(ItemContainer container, ItemManager itemManager) {
         JsonArray arr = new JsonArray();
         if (container == null) return arr;
 
         Item[] items = container.getItems();
         if (items == null) return arr;
 
-        for (Item item : items)
-        {
+        for (Item item : items) {
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
 
@@ -116,15 +81,13 @@ public final class RuneAlyticsItemJson
      * Sum total GE value (with decomposition) of every item in {@code container}.
      * Returns 0 for a null/empty container.
      */
-    public static long containerTotalValue(ItemContainer container, ItemManager itemManager)
-    {
+    public static long containerTotalValue(ItemContainer container, ItemManager itemManager) {
         if (container == null) return 0L;
         Item[] items = container.getItems();
         if (items == null) return 0L;
 
         long total = 0L;
-        for (Item item : items)
-        {
+        for (Item item : items) {
             if (item == null) continue;
             if (item.getId() <= 0 || item.getQuantity() <= 0) continue;
             total += (long) ItemValueResolver.perItemGeValue(itemManager, item.getId()) * item.getQuantity();

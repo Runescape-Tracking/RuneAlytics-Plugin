@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
@@ -36,10 +35,8 @@ import java.util.Map;
  * server).  The Settings tab is shown whenever the account is not yet verified so
  * the player always sees something actionable, and hidden once verification succeeds.
  */
-@Slf4j
 @Singleton
-public class RuneAlyticsPanel extends PluginPanel
-{
+public class RuneAlyticsPanel extends PluginPanel {
     // ── Feature-flag key constants ────────────────────────────────────────────
     /** Server-controlled: shows the Loot Tracker tab. */
     public static final String FEATURE_LOOT         = "loot_tracker";
@@ -80,15 +77,13 @@ public class RuneAlyticsPanel extends PluginPanel
     private Map<String, Boolean> lastAppliedFlags = null;
 
     // ── Internal tab registry ─────────────────────────────────────────────────
-    private static class TabEntry
-    {
+    private static class TabEntry {
         final String     title;
         final String     featureKey; // null = always visible
         final JComponent content;
         boolean          visible;
 
-        TabEntry(String title, String featureKey, JComponent content)
-        {
+        TabEntry(String title, String featureKey, JComponent content) {
             this.title      = title;
             this.featureKey = featureKey;
             this.content    = content;
@@ -121,8 +116,7 @@ public class RuneAlyticsPanel extends PluginPanel
 
     // ── Constructor ───────────────────────────────────────────────────────────
     @Inject
-    public RuneAlyticsPanel(ConfigManager configManager)
-    {
+    public RuneAlyticsPanel(ConfigManager configManager) {
         super(false);
         this.configManager = configManager;
 
@@ -133,11 +127,9 @@ public class RuneAlyticsPanel extends PluginPanel
         // bubbles a max-of-all-tabs preferred height up and inflates the window.
         // SCROLL_TAB_LAYOUT keeps all tabs on a single row.
         // Calibri 10 pt fits three tabs within PluginPanel.PANEL_WIDTH (220 px).
-        tabbedPane = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT)
-        {
+        tabbedPane = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT) {
             @Override
-            public Dimension getPreferredSize()
-            {
+            public Dimension getPreferredSize() {
                 Container p = getParent();
                 int h = (p != null && p.getHeight() > 0) ? p.getHeight() : 400;
                 return new Dimension(PluginPanel.PANEL_WIDTH + 10, h);
@@ -160,8 +152,7 @@ public class RuneAlyticsPanel extends PluginPanel
      * revalidation does not resize the frame.
      */
     @Override
-    public Dimension getPreferredSize()
-    {
+    public Dimension getPreferredSize() {
         Container p = getParent();
         int h = (p != null && p.getHeight() > 0) ? p.getHeight() : 400;
         return new Dimension(PluginPanel.PANEL_WIDTH + 10, h);
@@ -172,8 +163,7 @@ public class RuneAlyticsPanel extends PluginPanel
     // ═════════════════════════════════════════════════════════════════════════
 
     /** Adds a new tab that is always visible (no feature gate). */
-    public void addTab(String title, JComponent content)
-    {
+    public void addTab(String title, JComponent content) {
         addTab(title, null, content);
     }
 
@@ -184,21 +174,18 @@ public class RuneAlyticsPanel extends PluginPanel
      * @param featureKey the key this tab is controlled by (e.g. {@link #FEATURE_LOOT})
      * @param content    panel to display when the tab is selected
      */
-    public void addTab(String title, String featureKey, JComponent content)
-    {
+    public void addTab(String title, String featureKey, JComponent content) {
         SwingUtilities.invokeLater(() -> {
             TabEntry entry = new TabEntry(title, featureKey, content);
             tabRegistry.add(entry);
             tabbedPane.addTab(title, content);
             updateTabLabels();
-            log.debug("Tab added: '{}' (feature={})", title, featureKey);
 
             // If feature flags were already applied before this tab was
             // registered (race between async tab construction and the initial
             // flag fetch), re-apply the stored flags so the tab starts hidden
             // rather than defaulting to visible.
-            if (lastAppliedFlags != null)
-            {
+            if (lastAppliedFlags != null) {
                 applyFeatureFlags(lastAppliedFlags);
             }
         });
@@ -207,27 +194,6 @@ public class RuneAlyticsPanel extends PluginPanel
     // ═════════════════════════════════════════════════════════════════════════
     //  Tab-shown callbacks
     // ═════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Registers a callback that fires on the EDT whenever the tab for
-     * {@code featureKey} transitions from hidden to visible.
-     *
-     * <p>Example — reload loot data when the Loot Tracker tab is re-enabled:
-     * <pre>
-     * mainPanel.registerOnTabShownCallback(FEATURE_LOOT,
-     *     () -> lootManager.loadFromStorage());
-     * </pre>
-     *
-     * @param featureKey the feature key of the tab to watch
-     * @param callback   action to run on the EDT when the tab becomes visible
-     */
-    public void registerOnTabShownCallback(String featureKey, Runnable callback)
-    {
-        if (featureKey != null && callback != null)
-        {
-            onTabShownCallbacks.put(featureKey, callback);
-        }
-    }
 
     // ═════════════════════════════════════════════════════════════════════════
     //  Feature flags  (single authoritative write path)
@@ -248,57 +214,44 @@ public class RuneAlyticsPanel extends PluginPanel
      *
      * @param flags map from feature key to enabled state
      */
-    public void applyFeatureFlags(Map<String, Boolean> flags)
-    {
-        if (!SwingUtilities.isEventDispatchThread())
-        {
+    public void applyFeatureFlags(Map<String, Boolean> flags) {
+        if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(() -> applyFeatureFlags(flags));
             return;
         }
 
-        log.debug("Applying feature flags: {}", flags);
         lastAppliedFlags = new HashMap<>(flags); // snapshot for late-registering tabs
 
         // Remember which tab is showing, so if it gets disabled below we can move
         // the user to a working tab instead of leaving them on a blank/removed one.
         Component selectedBefore = tabbedPane.getSelectedComponent();
         TabEntry selectedEntry = null;
-        for (TabEntry e : tabRegistry)
-        {
+        for (TabEntry e : tabRegistry) {
             if (e.content == selectedBefore) { selectedEntry = e; break; }
         }
 
-        for (TabEntry entry : tabRegistry)
-        {
-            if (entry.featureKey == null)
-            {
+        for (TabEntry entry : tabRegistry) {
+            if (entry.featureKey == null) {
                 ensureTabVisible(entry);
                 continue;
             }
 
             boolean shouldBeVisible = flags.getOrDefault(entry.featureKey, true);
 
-            if (shouldBeVisible && !entry.visible)
-            {
+            if (shouldBeVisible && !entry.visible) {
                 insertTabAtLogicalPosition(entry);
                 entry.visible = true;
-                log.debug("Tab '{}' enabled (flag '{}')", entry.title, entry.featureKey);
 
                 // Fire reload callback so the panel gets fresh data
                 Runnable cb = onTabShownCallbacks.get(entry.featureKey);
-                if (cb != null)
-                {
+                if (cb != null) {
                     SwingUtilities.invokeLater(cb);
                 }
-            }
-            else if (!shouldBeVisible && entry.visible)
-            {
+            } else if (!shouldBeVisible && entry.visible) {
                 int idx = findTabIndex(entry);
-                if (idx >= 0)
-                {
+                if (idx >= 0) {
                     tabbedPane.removeTabAt(idx);
                     entry.visible = false;
-                    log.debug("Tab '{}' disabled (flag '{}')", entry.title, entry.featureKey);
                 }
             }
         }
@@ -310,8 +263,7 @@ public class RuneAlyticsPanel extends PluginPanel
 
         // If the tab the user was viewing was just disabled, switch them to a
         // working tab — prefer Loot Tracker, then Settings as a last resort.
-        if (selectedEntry != null && !selectedEntry.visible)
-        {
+        if (selectedEntry != null && !selectedEntry.visible) {
             int fallback = preferredFallbackIndex();
             if (fallback >= 0) tabbedPane.setSelectedIndex(fallback);
         }
@@ -329,8 +281,7 @@ public class RuneAlyticsPanel extends PluginPanel
      * no tabs remain). Hidden tabs are removed from the pane, so {@code indexOfTab}
      * returns -1 for them.
      */
-    private int preferredFallbackIndex()
-    {
+    private int preferredFallbackIndex() {
         int loot = indexOfTitle("Loot Tracker");
         if (loot >= 0) return loot;
         int settings = indexOfTitle("Settings");
@@ -345,8 +296,7 @@ public class RuneAlyticsPanel extends PluginPanel
      * Shows the Loot Tracker and Verification tabs so they can link their account
      * while still viewing local data.
      */
-    public void showLoggedOutState()
-    {
+    public void showLoggedOutState() {
         showVerificationOnly();
     }
 
@@ -354,8 +304,7 @@ public class RuneAlyticsPanel extends PluginPanel
      * Called when the player is logged in but not yet verified (or becomes
      * unverified).  Loot Tracker is always shown for local tracking.
      */
-    public void showVerificationOnly()
-    {
+    public void showVerificationOnly() {
         Map<String, Boolean> flags = new HashMap<>();
         flags.put(FEATURE_VERIFICATION, true);
         flags.put(FEATURE_LOOT,         true);   // local tracking always available
@@ -372,8 +321,7 @@ public class RuneAlyticsPanel extends PluginPanel
      * @param lootEnabled  whether the Loot Tracker tab should be visible
      * @param xpEnabled    whether the XP Tracker tab should be visible
      */
-    public void showMainFeatures(boolean lootEnabled, boolean xpEnabled)
-    {
+    public void showMainFeatures(boolean lootEnabled, boolean xpEnabled) {
         Map<String, Boolean> flags = new HashMap<>();
         flags.put(FEATURE_VERIFICATION, true);   // always accessible
         flags.put(FEATURE_LOOT,         lootEnabled);
@@ -382,12 +330,10 @@ public class RuneAlyticsPanel extends PluginPanel
     }
 
     /** Selects a visible tab by its title (e.g. the privacy warning's "Open privacy settings"). */
-    public void selectTab(String title)
-    {
+    public void selectTab(String title) {
         SwingUtilities.invokeLater(() -> {
             int idx = indexOfTitle(title);
-            if (idx >= 0)
-            {
+            if (idx >= 0) {
                 tabbedPane.setSelectedIndex(idx);
             }
         });
@@ -397,16 +343,13 @@ public class RuneAlyticsPanel extends PluginPanel
     //  Tab persistence
     // ═════════════════════════════════════════════════════════════════════════
 
-    private void saveLastTab()
-    {
+    private void saveLastTab() {
         int idx = tabbedPane.getSelectedIndex();
-        if (idx >= 0)
-        {
+        if (idx >= 0) {
             // Persist the selected tab's registered title (indices shift as tabs are
             // added/removed, and the shown label may be shortened).
             String title = registeredTitleAt(idx);
             configManager.setConfiguration(CONFIG_GROUP, CONFIG_LAST_TAB, title);
-            log.debug("Saved last tab: {}", title);
         }
     }
 
@@ -414,18 +357,15 @@ public class RuneAlyticsPanel extends PluginPanel
      * Restores the previously selected tab.
      * Call from {@link RuneAlyticsPlugin#onPlayerSpawned} after login.
      */
-    public void restoreLastTab()
-    {
+    public void restoreLastTab() {
         SwingUtilities.invokeLater(() -> {
             String saved = configManager.getConfiguration(CONFIG_GROUP, CONFIG_LAST_TAB);
             if (saved == null || saved.trim().isEmpty()) return;
 
             // Look up by title; an unknown or hidden tab resolves to -1 and is ignored.
             int idx = indexOfTitle(saved.trim());
-            if (idx >= 0)
-            {
+            if (idx >= 0) {
                 tabbedPane.setSelectedIndex(idx);
-                log.debug("Restored last tab: {}", saved.trim());
             }
         });
     }
@@ -439,12 +379,9 @@ public class RuneAlyticsPanel extends PluginPanel
      * "Loot Tracker", even while it is labelled "Loot"), or -1 if hidden/unknown.
      * A shortened label is accepted too.
      */
-    private int indexOfTitle(String title)
-    {
-        for (TabEntry e : tabRegistry)
-        {
-            if (e.title.equals(title) || title.equals(SHORT_TITLES.get(e.title)))
-            {
+    private int indexOfTitle(String title) {
+        for (TabEntry e : tabRegistry) {
+            if (e.title.equals(title) || title.equals(SHORT_TITLES.get(e.title))) {
                 return findTabIndex(e);
             }
         }
@@ -452,73 +389,60 @@ public class RuneAlyticsPanel extends PluginPanel
     }
 
     /** The registered (full) title of the tab at {@code idx}. */
-    private String registeredTitleAt(int idx)
-    {
+    private String registeredTitleAt(int idx) {
         Component c = tabbedPane.getComponentAt(idx);
-        for (TabEntry e : tabRegistry)
-        {
+        for (TabEntry e : tabRegistry) {
             if (e.content == c) return e.title;
         }
         return tabbedPane.getTitleAt(idx);
     }
 
     /** Puts {@code banner} above the tabs (e.g. the public Online Status warning). EDT. */
-    public void setTopBanner(JComponent banner)
-    {
+    public void setTopBanner(JComponent banner) {
         add(banner, BorderLayout.NORTH);
         revalidate();
         repaint();
     }
 
     /** Labels of the tabs currently shown, in order (tests). */
-    List<String> visibleTabLabels()
-    {
+    List<String> visibleTabLabels() {
         List<String> out = new ArrayList<>();
         for (int i = 0; i < tabbedPane.getTabCount(); i++) out.add(tabbedPane.getTitleAt(i));
         return out;
     }
 
     /** Uses the short labels while more than {@link #MAX_TABS_FOR_FULL_TITLES} tabs are showing. */
-    private void updateTabLabels()
-    {
+    private void updateTabLabels() {
         boolean crowded = tabbedPane.getTabCount() > MAX_TABS_FOR_FULL_TITLES;
-        for (TabEntry e : tabRegistry)
-        {
+        for (TabEntry e : tabRegistry) {
             int idx = findTabIndex(e);
             if (idx < 0) continue;
             String label = crowded ? SHORT_TITLES.getOrDefault(e.title, e.title) : e.title;
-            if (!label.equals(tabbedPane.getTitleAt(idx)))
-            {
+            if (!label.equals(tabbedPane.getTitleAt(idx))) {
                 tabbedPane.setTitleAt(idx, label);
             }
         }
     }
 
-    private int findTabIndex(TabEntry entry)
-    {
-        for (int i = 0; i < tabbedPane.getTabCount(); i++)
-        {
+    private int findTabIndex(TabEntry entry) {
+        for (int i = 0; i < tabbedPane.getTabCount(); i++) {
             if (tabbedPane.getComponentAt(i) == entry.content) return i;
         }
         return -1;
     }
 
-    private void ensureTabVisible(TabEntry entry)
-    {
-        if (findTabIndex(entry) < 0)
-        {
+    private void ensureTabVisible(TabEntry entry) {
+        if (findTabIndex(entry) < 0) {
             insertTabAtLogicalPosition(entry);
             entry.visible = true;
         }
     }
 
-    private void insertTabAtLogicalPosition(TabEntry entry)
-    {
+    private void insertTabAtLogicalPosition(TabEntry entry) {
         int logicalIndex = tabRegistry.indexOf(entry);
 
         int insertAt = 0;
-        for (int i = 0; i < logicalIndex; i++)
-        {
+        for (int i = 0; i < logicalIndex; i++) {
             if (tabRegistry.get(i).visible) insertAt++;
         }
 

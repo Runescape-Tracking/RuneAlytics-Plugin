@@ -10,8 +10,7 @@ import java.util.Objects;
  * verified in game yet, so the website interprets them (and can reinterpret them
  * later) using the source varbit ids included here.</p>
  */
-public final class DiaryRecord
-{
+public final class DiaryRecord {
     private final String region;
     private final String tier;
     private final int completeVar;
@@ -22,8 +21,7 @@ public final class DiaryRecord
     private final int countVarbit;
 
     public DiaryRecord(String region, String tier, int completeVar, int rewardVar, int taskCount,
-                       int completeVarbit, int rewardVarbit, int countVarbit)
-    {
+                       int completeVarbit, int rewardVarbit, int countVarbit) {
         this.region = region;
         this.tier = tier;
         this.completeVar = completeVar;
@@ -35,66 +33,48 @@ public final class DiaryRecord
     }
 
     /** Stable key, e.g. {@code ARDOUGNE:EASY}. */
-    public static String key(String region, String tier)
-    {
+    public static String key(String region, String tier) {
         return region + ":" + tier;
     }
 
-    public String key()
-    {
+    public String key() {
         return key(region, tier);
     }
 
-    public String getRegion()
-    {
+    public String getRegion() {
         return region;
     }
 
-    public String getTier()
-    {
+    public String getTier() {
         return tier;
     }
 
-    public int getCompleteVar()
-    {
+    public int getCompleteVar() {
         return completeVar;
     }
 
-    public int getRewardVar()
-    {
+    public int getRewardVar() {
         return rewardVar;
     }
 
-    public int getTaskCount()
-    {
+    public int getTaskCount() {
         return taskCount;
     }
 
-    public int getCompleteVarbit()
-    {
+    public int getCompleteVarbit() {
         return completeVarbit;
     }
 
-    public int getRewardVarbit()
-    {
+    public int getRewardVarbit() {
         return rewardVarbit;
     }
 
-    public int getCountVarbit()
-    {
+    public int getCountVarbit() {
         return countVarbit;
     }
 
-    /** True when only the observed values differ (varbit ids are the same mapping). */
-    boolean sameValues(DiaryRecord other)
-    {
-        return other != null && completeVar == other.completeVar
-                && rewardVar == other.rewardVar && taskCount == other.taskCount;
-    }
-
     @Override
-    public boolean equals(Object o)
-    {
+    public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof DiaryRecord)) return false;
         DiaryRecord that = (DiaryRecord) o;
@@ -105,8 +85,7 @@ public final class DiaryRecord
     }
 
     @Override
-    public int hashCode()
-    {
+    public int hashCode() {
         return Objects.hash(region, tier, completeVar, rewardVar, taskCount);
     }
 }

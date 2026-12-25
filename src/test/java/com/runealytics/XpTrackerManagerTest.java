@@ -25,8 +25,7 @@ import static org.mockito.Mockito.when;
  * single-schedule-per-window, non-draining peek, and immediate flush. The
  * scheduled executor is mocked so the flush runnable can be triggered on demand.
  */
-public class XpTrackerManagerTest
-{
+public class XpTrackerManagerTest {
     private RunealyticsApiClient apiClient;
     private ScheduledExecutorService executor;
     private ScheduledFuture<?> future;
@@ -34,8 +33,7 @@ public class XpTrackerManagerTest
 
     @Before
     @SuppressWarnings("unchecked")
-    public void setUp()
-    {
+    public void setUp() {
         apiClient = mock(RunealyticsApiClient.class);
         executor = mock(ScheduledExecutorService.class);
         future = mock(ScheduledFuture.class);
@@ -44,16 +42,14 @@ public class XpTrackerManagerTest
         manager = new XpTrackerManager(apiClient, executor);
     }
 
-    private Runnable captureScheduledFlush()
-    {
+    private Runnable captureScheduledFlush() {
         ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
         verify(executor).schedule(captor.capture(), eq(30L), eq(TimeUnit.SECONDS));
         return captor.getValue();
     }
 
     @Test
-    public void onXpGained_ignoresNonPositiveAndOverall()
-    {
+    public void onXpGained_ignoresNonPositiveAndOverall() {
         manager.onXpGained(Skill.ATTACK, 0);
         manager.onXpGained(Skill.ATTACK, -5);
         manager.onXpGained(Skill.OVERALL, 100);
@@ -63,8 +59,7 @@ public class XpTrackerManagerTest
     }
 
     @Test
-    public void onXpGained_mergesPerSkillAndSchedulesWindowOnce()
-    {
+    public void onXpGained_mergesPerSkillAndSchedulesWindowOnce() {
         manager.onXpGained(Skill.ATTACK, 10);
         manager.onXpGained(Skill.ATTACK, 5);
         manager.onXpGained(Skill.WOODCUTTING, 50);
@@ -78,8 +73,7 @@ public class XpTrackerManagerTest
     }
 
     @Test
-    public void peekPendingGains_doesNotDrainBuffer()
-    {
+    public void peekPendingGains_doesNotDrainBuffer() {
         manager.onXpGained(Skill.FISHING, 42);
         assertEquals(Integer.valueOf(42), manager.peekPendingGains().get("fishing"));
         // A second peek still sees the data.
@@ -88,8 +82,7 @@ public class XpTrackerManagerTest
 
     @Test
     @SuppressWarnings("unchecked")
-    public void scheduledFlush_sendsBatchAndResetsWindow()
-    {
+    public void scheduledFlush_sendsBatchAndResetsWindow() {
         manager.onXpGained(Skill.ATTACK, 10);
         manager.onXpGained(Skill.STRENGTH, 20);
         Runnable flush = captureScheduledFlush();
@@ -110,8 +103,7 @@ public class XpTrackerManagerTest
     }
 
     @Test
-    public void flushImmediate_cancelsPendingTaskAndSends()
-    {
+    public void flushImmediate_cancelsPendingTaskAndSends() {
         manager.onXpGained(Skill.ATTACK, 7);
         when(future.isDone()).thenReturn(false);
 
@@ -123,8 +115,7 @@ public class XpTrackerManagerTest
     }
 
     @Test
-    public void flushImmediate_emptyBuffer_doesNotCallApi()
-    {
+    public void flushImmediate_emptyBuffer_doesNotCallApi() {
         manager.flushImmediate();
         verify(apiClient, never()).syncXpBatch(any());
     }

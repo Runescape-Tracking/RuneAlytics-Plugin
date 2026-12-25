@@ -12,10 +12,8 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.mock;
 
-public class RuneAlyticsPanelTabLabelTest
-{
-    private static Map<String, Boolean> flags(boolean extra)
-    {
+public class RuneAlyticsPanelTabLabelTest {
+    private static Map<String, Boolean> flags(boolean extra) {
         Map<String, Boolean> f = new HashMap<>();
         f.put(RuneAlyticsPanel.FEATURE_XP_TRACKER, true);
         f.put("extra_tab", extra);
@@ -24,8 +22,7 @@ public class RuneAlyticsPanelTabLabelTest
     }
 
     @Test
-    public void lootTabIsShortenedOnlyWhenMoreThanThreeTabsShow() throws Exception
-    {
+    public void lootTabIsShortenedOnlyWhenMoreThanThreeTabsShow() throws Exception {
         RuneAlyticsPanel[] panel = new RuneAlyticsPanel[1];
         SwingUtilities.invokeAndWait(() -> panel[0] = new RuneAlyticsPanel(mock(ConfigManager.class)));
         panel[0].addTab("Loot Tracker", null, new JPanel());

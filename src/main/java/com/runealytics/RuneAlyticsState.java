@@ -11,8 +11,7 @@ import java.util.List;
 @Singleton
 @Getter
 @Setter
-public class RuneAlyticsState
-{
+public class RuneAlyticsState {
     // These flags/tokens are written on the client thread and read from the
     // background executor and OkHttp callback threads, so they are volatile to
     // guarantee cross-thread visibility.
@@ -85,15 +84,13 @@ public class RuneAlyticsState
      * backing list mid-render. Defined explicitly so Lombok's {@code @Setter}
      * does not generate a plain assignment.
      */
-    public void setVisibleMapPlayers(List<MapPlayer> players)
-    {
+    public void setVisibleMapPlayers(List<MapPlayer> players) {
         this.visibleMapPlayers = (players == null || players.isEmpty())
                 ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(players));
     }
 
-    public void reset()
-    {
+    public void reset() {
         loggedIn = false;
         verified = false;
         verifiedUsername = null;
@@ -113,8 +110,7 @@ public class RuneAlyticsState
      * Get the current session generation number.
      * Async tasks use this to validate that their results belong to the current session.
      */
-    public long getSessionGeneration()
-    {
+    public long getSessionGeneration() {
         return sessionGeneration;
     }
 
@@ -122,13 +118,11 @@ public class RuneAlyticsState
      * Starts a new session generation. Called on logout so async work captured for
      * the previous login (same name or not) is recognised as stale.
      */
-    public void nextSessionGeneration()
-    {
+    public void nextSessionGeneration() {
         sessionGeneration++;
     }
 
-    public boolean canSync()
-    {
+    public boolean canSync() {
         return loggedIn && verified && !syncInProgress;
     }
 
@@ -139,16 +133,14 @@ public class RuneAlyticsState
      * check-then-act race where two callers both passed {@link #canSync()} and
      * then both started a sync, producing duplicate uploads.
      */
-    public synchronized boolean tryStartSync()
-    {
+    public synchronized boolean tryStartSync() {
         if (!loggedIn || !verified || syncInProgress) return false;
         syncInProgress = true;
         lastSyncTime = System.currentTimeMillis();
         return true;
     }
 
-    public synchronized void endSync()
-    {
+    public synchronized void endSync() {
         syncInProgress = false;
     }
 }

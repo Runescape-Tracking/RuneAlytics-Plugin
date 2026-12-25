@@ -4,8 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-public final class RuneAlyticsJson
-{
+public final class RuneAlyticsJson {
     private RuneAlyticsJson() {}
 
     /**
@@ -14,27 +13,20 @@ public final class RuneAlyticsJson
      * Uses a real JSON parser so escaped quotes inside the value are handled
      * correctly (unlike naive string scanning).
      */
-    public static String extractMessage(String json)
-    {
-        if (json == null || json.isEmpty())
-        {
+    public static String extractMessage(String json) {
+        if (json == null || json.isEmpty()) {
             return null;
         }
-        try
-        {
+        try {
             JsonElement el = new JsonParser().parse(json);
-            if (el.isJsonObject())
-            {
+            if (el.isJsonObject()) {
                 JsonObject obj = el.getAsJsonObject();
                 JsonElement msg = obj.get("message");
-                if (msg != null && msg.isJsonPrimitive())
-                {
+                if (msg != null && msg.isJsonPrimitive()) {
                     return msg.getAsString();
                 }
             }
-        }
-        catch (RuntimeException ignored)
-        {
+        } catch (RuntimeException ignored) {
             // Not valid JSON / unexpected shape — fall through to null.
         }
         return null;

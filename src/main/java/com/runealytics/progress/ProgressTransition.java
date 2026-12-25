@@ -9,8 +9,7 @@ import java.util.Objects;
  * <p>Transitions are never created for a first-ever observation, so historical
  * progress does not appear as "just completed".</p>
  */
-public final class ProgressTransition
-{
+public final class ProgressTransition {
     /** Seen while the plugin was watching (within ~one scan of the change). */
     public static final String DETECTION_LIVE = "live";
     /**
@@ -38,8 +37,7 @@ public final class ProgressTransition
 
     public ProgressTransition(String id, String category, String key, String name, String field,
                               String from, String to, long observedAtMs, String detection,
-                              Long previousObservedAtMs)
-    {
+                              Long previousObservedAtMs) {
         this.id = id;
         this.category = category;
         this.key = key;
@@ -52,67 +50,55 @@ public final class ProgressTransition
         this.previousObservedAtMs = previousObservedAtMs;
     }
 
-    public String getId()
-    {
+    public String getId() {
         return id;
     }
 
-    public String getCategory()
-    {
+    public String getCategory() {
         return category;
     }
 
-    public String getKey()
-    {
+    public String getKey() {
         return key;
     }
 
-    public String getName()
-    {
+    public String getName() {
         return name;
     }
 
-    public String getField()
-    {
+    public String getField() {
         return field;
     }
 
-    public String getFrom()
-    {
+    public String getFrom() {
         return from;
     }
 
-    public String getTo()
-    {
+    public String getTo() {
         return to;
     }
 
-    public long getObservedAtMs()
-    {
+    public long getObservedAtMs() {
         return observedAtMs;
     }
 
-    public String getDetection()
-    {
+    public String getDetection() {
         return detection;
     }
 
-    public Long getPreviousObservedAtMs()
-    {
+    public Long getPreviousObservedAtMs() {
         return previousObservedAtMs;
     }
 
     @Override
-    public boolean equals(Object o)
-    {
+    public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof ProgressTransition)) return false;
         return Objects.equals(id, ((ProgressTransition) o).id);
     }
 
     @Override
-    public int hashCode()
-    {
+    public int hashCode() {
         return Objects.hashCode(id);
     }
 }

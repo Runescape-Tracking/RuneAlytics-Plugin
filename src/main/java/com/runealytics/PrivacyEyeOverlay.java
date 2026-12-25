@@ -21,8 +21,7 @@ import java.awt.image.BufferedImage;
  * <p>Per frame this is two volatile reads and, when shown, one cached image draw.</p>
  */
 @Singleton
-public class PrivacyEyeOverlay extends Overlay
-{
+public class PrivacyEyeOverlay extends Overlay {
     private static final int Z_OFFSET = 30;
 
     private final Client client;
@@ -30,8 +29,7 @@ public class PrivacyEyeOverlay extends Overlay
     private final BufferedImage eye = PrivacyEyeIcon.create(24);
 
     @Inject
-    public PrivacyEyeOverlay(Client client, PrivacyWarningManager privacy)
-    {
+    public PrivacyEyeOverlay(Client client, PrivacyWarningManager privacy) {
         this.client = client;
         this.privacy = privacy;
         setPosition(OverlayPosition.DYNAMIC);
@@ -39,14 +37,12 @@ public class PrivacyEyeOverlay extends Overlay
     }
 
     @Override
-    public Dimension render(Graphics2D graphics)
-    {
+    public Dimension render(Graphics2D graphics) {
         if (!privacy.showEyeAbovePlayer()) return null;
         Player me = client.getLocalPlayer();
         if (me == null) return null;
         Point at = me.getCanvasImageLocation(eye, me.getLogicalHeight() + Z_OFFSET);
-        if (at != null)
-        {
+        if (at != null) {
             OverlayUtil.renderImageLocation(graphics, at, eye);
         }
         return null;

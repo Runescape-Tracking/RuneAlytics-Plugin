@@ -12,11 +12,9 @@ import java.util.regex.Pattern;
  * <p>Message formats follow RuneLite's Slayer plugin (which parsed them before
  * it moved to varps) and the game's current wording.</p>
  */
-public final class SlayerChatParser
-{
+public final class SlayerChatParser {
     /** What a line means for the task. */
-    public enum Kind
-    {
+    public enum Kind {
         /** A master gave a new task (dialogue, or the "new Slayer assignment" game message). */
         ASSIGNED,
         /** The current task and how many are left (gem / helm / master "still assigned"). */
@@ -34,15 +32,13 @@ public final class SlayerChatParser
     }
 
     /** One parsed line. {@code amount} is -1 when the line has no count. */
-    public static final class Signal
-    {
+    public static final class Signal {
         public final Kind kind;
         public final String name;
         public final String location;
         public final int amount;
 
-        Signal(Kind kind, String name, String location, int amount)
-        {
+        Signal(Kind kind, String name, String location, int amount) {
             this.kind = kind;
             this.name = name;
             this.location = location;
@@ -69,25 +65,21 @@ public final class SlayerChatParser
             + "(?:hunting|bringing balance to|kill|bring balance to|slaying) (?<name>.+?)(?: (?:in|on|south of) (?:the )?(?<location>.+?))?"
             + "(?:, with|; (?:you have|only)) (?<amount>[\\d,]+)(?: more)? to go\\.");
 
-    private SlayerChatParser()
-    {
+    private SlayerChatParser() {
     }
 
     /** A game message (GAMEMESSAGE / SPAM); {@code null} when it isn't about the Slayer task. */
-    public static Signal parseChat(String raw)
-    {
+    public static Signal parseChat(String raw) {
         String msg = clean(raw);
         if (msg.isEmpty()) return null;
         Matcher m = GEM_PROGRESS.matcher(msg);
         if (m.matches()) return task(Kind.CURRENT, m);
         m = NEW_ASSIGNMENT.matcher(msg);
         if (m.matches()) return task(Kind.ASSIGNED, m);
-        if (msg.startsWith("You have completed your task!") || TASKS_COMPLETED.matcher(msg).find())
-        {
+        if (msg.startsWith("You have completed your task!") || TASKS_COMPLETED.matcher(msg).find()) {
             return new Signal(Kind.COMPLETED, null, null, 0);
         }
-        if (msg.equals("Your task has been cancelled.") || CANCEL_JAD_ZUK.matcher(msg).matches())
-        {
+        if (msg.equals("Your task has been cancelled.") || CANCEL_JAD_ZUK.matcher(msg).matches()) {
             return new Signal(Kind.CANCELLED, null, null, -1);
         }
         if (msg.startsWith("Your bracelet of slaughter prevents your slayer")) return new Signal(Kind.BRACELET_SLAUGHTER, null, null, -1);
@@ -98,8 +90,7 @@ public final class SlayerChatParser
     }
 
     /** The text of an NPC dialogue box; {@code null} when it isn't a Slayer assignment/check. */
-    public static Signal parseDialog(String raw)
-    {
+    public static Signal parseDialog(String raw) {
         String text = clean(raw);
         Matcher m = NPC_ASSIGN.matcher(text);
         if (m.find()) return task(Kind.ASSIGNED, m);
@@ -120,8 +111,7 @@ public final class SlayerChatParser
      * line ("Slayer Task: Hydras (Karuulm Slayer Dungeon): 12 left" or "33/45
      * killed"). {@code null} for anything else.
      */
-    public static Signal parseTaskCommand(String raw)
-    {
+    public static Signal parseTaskCommand(String raw) {
         Matcher m = TASK_COMMAND.matcher(clean(raw));
         if (!m.matches()) return null;
         int left = m.group("left") != null ? number(m.group("left"))
@@ -132,27 +122,21 @@ public final class SlayerChatParser
     }
 
     /** Strips colour/markup tags and line breaks; collapses spaces. */
-    static String clean(String raw)
-    {
+    static String clean(String raw) {
         if (raw == null) return "";
         return raw.replaceAll("<br>", " ").replaceAll("<[^>]*>", "").replace(' ', ' ')
                 .replaceAll("\\s+", " ").trim();
     }
 
-    private static Signal task(Kind kind, Matcher m)
-    {
+    private static Signal task(Kind kind, Matcher m) {
         String location = m.group("location");
         return new Signal(kind, m.group("name").trim(), location == null ? null : location.trim(), number(m.group("amount")));
     }
 
-    private static int number(String s)
-    {
-        try
-        {
+    private static int number(String s) {
+        try {
             return Integer.parseInt(s.replace(",", ""));
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             return -1;
         }
     }

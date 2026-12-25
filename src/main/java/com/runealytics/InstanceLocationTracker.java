@@ -1,6 +1,5 @@
 package com.runealytics;
 
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
@@ -34,15 +33,12 @@ import java.util.Map;
  * <p>Client thread only. Per tick: one instanced-region check and, outside an
  * instance, one world-location read.</p>
  */
-@Slf4j
 @Singleton
-public class InstanceLocationTracker
-{
+public class InstanceLocationTracker {
     /** Template region id → display name. */
     static final Map<Integer, String> AREAS;
 
-    static
-    {
+    static {
         Map<Integer, String> m = new HashMap<>();
         put(m, "Cerberus", 4883, 5140, 5395);
         put(m, "Vorkath", 9023);
@@ -93,8 +89,7 @@ public class InstanceLocationTracker
 
     static final String CHAMBERS_OF_XERIC = "Chambers of Xeric";
 
-    private static void put(Map<Integer, String> m, String name, int... regions)
-    {
+    private static void put(Map<Integer, String> m, String name, int... regions) {
         for (int r : regions) m.put(r, name);
     }
 
@@ -109,49 +104,40 @@ public class InstanceLocationTracker
     private String lastFought;
 
     @Inject
-    public InstanceLocationTracker(Client client)
-    {
+    public InstanceLocationTracker(Client client) {
         this.client = client;
     }
 
     /** Game tick (client thread). */
-    public void onGameTick()
-    {
+    public void onGameTick() {
         Player me = client.getLocalPlayer();
         if (me == null) return;
         WorldPoint here = me.getWorldLocation();
         if (here == null) return;
-        if (!client.isInInstancedRegion())
-        {
-            if (inInstance) log.debug("[Location] left instance");
+        if (!client.isInInstancedRegion()) {
             inInstance = false;
             entrance = null;
             lastFought = null;
             lastOutside = here;
             return;
         }
-        if (!inInstance)
-        {
+        if (!inInstance) {
             inInstance = true;
             entrance = lastOutside;
             lastFought = null;
-            log.debug("[Location] entered instance; reporting entrance {}", entrance);
         }
         Actor target = me.getInteracting();
-        if (target instanceof NPC)
-        {
+        if (target instanceof NPC) {
             NPC npc = (NPC) target;
             String name = BossNames.stripColorTags(npc.getName());
-            if (name != null && !name.trim().isEmpty() && npc.getCombatLevel() > 0)
-            {
+            if (name != null && !name.trim().isEmpty() && npc.getCombatLevel() > 0) {
                 lastFought = name.trim();
             }
         }
     }
 
     /** Logout / account change: forget the remembered spot. */
-    public void reset()
-    {
+    public void reset() {
         lastOutside = null;
         inInstance = false;
         entrance = null;
@@ -163,36 +149,30 @@ public class InstanceLocationTracker
      * position plus the instance name. Anything else, including the privacy
      * decoy and {@code null}, is returned unchanged. Client thread.
      */
-    public PlayerLocationSnapshot resolve(PlayerLocationSnapshot raw)
-    {
+    public PlayerLocationSnapshot resolve(PlayerLocationSnapshot raw) {
         if (raw == null || !raw.isInstanced()) return raw;
         Player me = client.getLocalPlayer();
         WorldPoint template = templatePoint(me);
         // An empty instance chunk resolves to region 0 (tiles near the origin). That is
         // not a place on the map; ignore it and keep the entrance, or omit the location.
-        if (template != null && template.getRegionID() == 0)
-        {
+        if (template != null && template.getRegionID() == 0) {
             template = null;
         }
         String name = instanceName(template);
         // Before this tick's onGameTick ran, the spot from the last tick outside is the entrance.
         WorldPoint door = inInstance ? entrance : lastOutside;
-        if (door != null)
-        {
+        if (door != null) {
             return PlayerLocationSnapshot.forInstance(door, name, true, raw.getWorld(), raw.getTimestamp());
         }
-        if (template != null)
-        {
+        if (template != null) {
             return PlayerLocationSnapshot.forInstance(template, name, false, raw.getWorld(), raw.getTimestamp());
         }
         return null;   // nowhere sensible to show: omit the location
     }
 
     /** The instance name for the player's current spot, or {@code null}. Client thread. */
-    String instanceName(WorldPoint template)
-    {
-        if (template != null)
-        {
+    String instanceName(WorldPoint template) {
+        if (template != null) {
             String area = AREAS.get(template.getRegionID());
             if (area != null) return area;
         }
@@ -201,8 +181,7 @@ public class InstanceLocationTracker
     }
 
     /** Where the instance is copied from on the real map (package-private for tests). */
-    WorldPoint templatePoint(Player me)
-    {
+    WorldPoint templatePoint(Player me) {
         if (me == null) return null;
         LocalPoint lp = me.getLocalLocation();
         return lp != null ? WorldPoint.fromLocalInstance(client, lp) : null;

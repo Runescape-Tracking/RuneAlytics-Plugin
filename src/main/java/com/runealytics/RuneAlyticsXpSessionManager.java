@@ -2,7 +2,6 @@ package com.runealytics;
 
 import com.google.gson.Gson;
 import lombok.Getter;
-import net.runelite.api.Experience;
 import net.runelite.api.Skill;
 import net.runelite.client.config.ConfigManager;
 import org.slf4j.Logger;
@@ -51,8 +50,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * harmless and never throws.
  */
 @Singleton
-class RuneAlyticsXpSessionManager
-{
+class RuneAlyticsXpSessionManager {
     private static final Logger log = LoggerFactory.getLogger(RuneAlyticsXpSessionManager.class);
 
     private static final String CFG_GROUP = "runealytics";
@@ -120,20 +118,16 @@ class RuneAlyticsXpSessionManager
 
     @Inject
     RuneAlyticsXpSessionManager(RunealyticsConfig config, CurrentPlayerIdentityService identity,
-                                ConfigManager configManager, Gson gson)
-    {
+                                ConfigManager configManager, Gson gson) {
         this.config        = config;
         this.identity      = identity;
         this.configManager = configManager;
-        this.economy       = new SkillEconomyTracker(new SkillEconomyTracker.Store()
-        {
-            @Override public String get(String key)
-            {
+        this.economy       = new SkillEconomyTracker(new SkillEconomyTracker.Store() {
+            @Override public String get(String key) {
                 return configManager.getConfiguration(CFG_GROUP, key);
             }
 
-            @Override public void put(String key, String value)
-            {
+            @Override public void put(String key, String value) {
                 configManager.setConfiguration(CFG_GROUP, key, value);
             }
         }, gson);
@@ -142,8 +136,7 @@ class RuneAlyticsXpSessionManager
     }
 
     /** The per-skill GP/supplies tracker, scoped to the active account. */
-    SkillEconomyTracker economy()
-    {
+    SkillEconomyTracker economy() {
         return economy;
     }
 
@@ -155,22 +148,19 @@ class RuneAlyticsXpSessionManager
      * @param skill the skill (OVERALL is ignored)
      * @param xp    the skill's current total XP as reported by the event
      */
-    void recordXp(Skill skill, long xp)
-    {
+    void recordXp(Skill skill, long xp) {
         if (skill == Skill.OVERALL) return;
 
         String acct = identity.getAccountKey();
         if (acct == null) return; // no logged-in player yet — nothing to scope to
 
-        if (!acct.equals(sessionAccountKey))
-        {
+        if (!acct.equals(sessionAccountKey)) {
             startNewSession(acct);
         }
 
         long now = System.currentTimeMillis();
         RuneAlyticsXpSkillState st = states.get(skill);
-        if (st == null)
-        {
+        if (st == null) {
             // First observation this session → baseline (ignore the startup spike).
             states.put(skill, new RuneAlyticsXpSkillState(skill, xp));
             return;
@@ -178,31 +168,25 @@ class RuneAlyticsXpSessionManager
 
         long activeNow = activeElapsed(now);
         int gained = st.record(xp, now, activeNow, config.xpIgnoreAfk(), afkTimeoutMs());
-        if (gained > 0)
-        {
+        if (gained > 0) {
             addToday(gained, now, acct);
             onSessionGain(activeNow);
             sessionLastGainWallMs = now;
         }
     }
 
-    private void onSessionGain(long activeNow)
-    {
-        if (!sessionStarted)
-        {
+    private void onSessionGain(long activeNow) {
+        if (!sessionStarted) {
             sessionStarted       = true;
             sessionFirstActiveMs = activeNow;
-        }
-        else
-        {
+        } else {
             long gap = activeNow - sessionLastActiveMs;
             if (gap > afkTimeoutMs()) sessionAfkPausedMs += (gap - afkTimeoutMs());
         }
         sessionLastActiveMs = activeNow;
     }
 
-    private void startNewSession(String acct)
-    {
+    private void startNewSession(String acct) {
         states.clear();
         synchronized (overallRateHistory) { overallRateHistory.clear(); }
         sessionAccountKey    = acct;
@@ -221,7 +205,6 @@ class RuneAlyticsXpSessionManager
         sessionLastGainWallMs = 0L;
         loadToday(acct);
         economy.setAccount(acct);
-        log.debug("[XP-Session] started for account '{}'", acct);
     }
 
     // ── Active-session clock ──────────────────────────────────────────────────
@@ -230,8 +213,7 @@ class RuneAlyticsXpSessionManager
      * Notifies the manager of login state so the active-session clock can pause
      * (logout) and resume (login). Called from the plugin's game-state handler.
      */
-    void setLoggedIn(boolean in)
-    {
+    void setLoggedIn(boolean in) {
         loggedIn = in;
         applyClockState();
         // Persist pending day economics on logout so "today" survives restarts.
@@ -243,39 +225,31 @@ class RuneAlyticsXpSessionManager
      * active-session clock stops, so XP/hr (and runtime) freeze on every skill;
      * resuming continues where it left off.
      */
-    void setManualPaused(boolean paused)
-    {
+    void setManualPaused(boolean paused) {
         manualPaused = paused;
         applyClockState();
     }
 
-    boolean isManualPaused()
-    {
+    boolean isManualPaused() {
         return manualPaused;
     }
 
     /** The clock runs only while logged in and not manually paused. */
-    private void applyClockState()
-    {
+    private void applyClockState() {
         boolean running = loggedIn && !manualPaused;
         long now = System.currentTimeMillis();
-        if (running)
-        {
-            if (pauseStartWall > 0L)
-            {
+        if (running) {
+            if (pauseStartWall > 0L) {
                 pausedAccumMs += Math.max(0L, now - pauseStartWall);
                 pauseStartWall = 0L;
             }
-        }
-        else if (pauseStartWall == 0L)
-        {
+        } else if (pauseStartWall == 0L) {
             pauseStartWall = now;
         }
     }
 
     /** Active elapsed session ms (real elapsed minus logged-out spans). */
-    long activeElapsed(long wallNow)
-    {
+    long activeElapsed(long wallNow) {
         if (sessionStartMs == 0L) return 0L;
         long paused = pausedAccumMs + (pauseStartWall > 0L ? Math.max(0L, wallNow - pauseStartWall) : 0L);
         return Math.max(0L, (wallNow - sessionStartMs) - paused);
@@ -294,8 +268,7 @@ class RuneAlyticsXpSessionManager
      *
      * @param wallNow real wall-clock ms
      */
-    boolean isAutoPaused(long wallNow)
-    {
+    boolean isAutoPaused(long wallNow) {
         return config.xpIgnoreAfk()
                 && sessionStarted
                 && loggedIn
@@ -312,14 +285,12 @@ class RuneAlyticsXpSessionManager
      * used by {@link #overallXpPerHour}, so the displayed session time and the
      * XP/hr figure pause and resume together.
      */
-    long activeTrainingMs(long wallNow)
-    {
+    long activeTrainingMs(long wallNow) {
         if (!sessionStarted) return 0L;
 
         long activeNow = activeElapsed(wallNow);
         long elapsed = activeNow - sessionFirstActiveMs;
-        if (config.xpIgnoreAfk())
-        {
+        if (config.xpIgnoreAfk()) {
             long paused = sessionAfkPausedMs;
             long idle = activeNow - sessionLastActiveMs;
             if (idle > afkTimeoutMs()) paused += (idle - afkTimeoutMs());
@@ -330,70 +301,54 @@ class RuneAlyticsXpSessionManager
 
     // ── "Today" total ─────────────────────────────────────────────────────────
 
-    private void addToday(long gained, long now, String acct)
-    {
+    private void addToday(long gained, long now, String acct) {
         String today = LocalDate.now().toString();
-        if (!today.equals(todayDate))
-        {
+        if (!today.equals(todayDate)) {
             todayDate     = today;
             todayXpGained = 0L;
         }
         todayXpGained += gained;
 
-        if (now - lastTodayPersistMs > TODAY_PERSIST_INTERVAL_MS)
-        {
+        if (now - lastTodayPersistMs > TODAY_PERSIST_INTERVAL_MS) {
             lastTodayPersistMs = now;
             persistToday(acct);
         }
     }
 
-    private void loadToday(String acct)
-    {
+    private void loadToday(String acct) {
         String today = LocalDate.now().toString();
-        try
-        {
+        try {
             String storedDate = configManager.getConfiguration(CFG_GROUP, todayDateKey(acct));
             String storedVal  = configManager.getConfiguration(CFG_GROUP, todayTotalKey(acct));
-            if (today.equals(storedDate) && storedVal != null)
-            {
+            if (today.equals(storedDate) && storedVal != null) {
                 todayXpGained = Long.parseLong(storedVal.trim());
-            }
-            else
-            {
+            } else {
                 todayXpGained = 0L;
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[XP-Session] could not load today total for '{}': {}", acct, e.getMessage());
             todayXpGained = 0L;
         }
         todayDate = today;
     }
 
-    private void persistToday(String acct)
-    {
-        try
-        {
+    private void persistToday(String acct) {
+        try {
             configManager.setConfiguration(CFG_GROUP, todayDateKey(acct),  todayDate);
             configManager.setConfiguration(CFG_GROUP, todayTotalKey(acct), Long.toString(todayXpGained));
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[XP-Session] could not persist today total for '{}': {}", acct, e.getMessage());
         }
     }
 
-    private static String sanitize(String acct)
-    {
+    private static String sanitize(String acct) {
         return acct == null ? "unknown" : acct.replaceAll("[^a-z0-9]", "_");
     }
 
     private static String todayTotalKey(String acct) { return "xpTodayTotal_" + sanitize(acct); }
     private static String todayDateKey(String acct)  { return "xpTodayDate_"  + sanitize(acct); }
 
-    long todayXpGained()
-    {
+    long todayXpGained() {
         // Reset the displayed value at local midnight even before the next gain.
         return LocalDate.now().toString().equals(todayDate) ? todayXpGained : 0L;
     }
@@ -404,8 +359,7 @@ class RuneAlyticsXpSessionManager
      * Samples the current overall and per-skill XP/hr into the rolling last-hour
      * buffers. Throttled internally — safe to call every panel refresh tick.
      */
-    void sampleRates(long now)
-    {
+    void sampleRates(long now) {
         if (now - lastRateSampleMs < RATE_SAMPLE_INTERVAL_MS) return;
         lastRateSampleMs = now;
 
@@ -414,24 +368,20 @@ class RuneAlyticsXpSessionManager
         long activeNow = activeElapsed(now);
 
         long rate = overallXpPerHour(now);
-        synchronized (overallRateHistory)
-        {
+        synchronized (overallRateHistory) {
             overallRateHistory.add(new RuneAlyticsXpSkillState.Sample(now, rate));
             long cutoff = now - RATE_WINDOW_MS;
             overallRateHistory.removeIf(s -> s.timeMs < cutoff);
             while (overallRateHistory.size() > MAX_RATE_SAMPLES) overallRateHistory.remove(0);
         }
 
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
+        for (RuneAlyticsXpSkillState st : states.values()) {
             st.sampleRate(now, activeNow, ignoreAfk, afk, RATE_WINDOW_MS);
         }
     }
 
-    List<RuneAlyticsXpSkillState.Sample> overallRateHistorySnapshot()
-    {
-        synchronized (overallRateHistory)
-        {
+    List<RuneAlyticsXpSkillState.Sample> overallRateHistorySnapshot() {
+        synchronized (overallRateHistory) {
             return overallRateHistory.isEmpty()
                     ? Collections.emptyList() : new ArrayList<>(overallRateHistory);
         }
@@ -440,8 +390,7 @@ class RuneAlyticsXpSessionManager
     // ── Controls ──────────────────────────────────────────────────────────────
 
     /** Resets the current session (keeps the account so it re-baselines lazily). */
-    void reset()
-    {
+    void reset() {
         states.clear();
         synchronized (overallRateHistory) { overallRateHistory.clear(); }
         sessionStartMs       = System.currentTimeMillis();
@@ -455,55 +404,46 @@ class RuneAlyticsXpSessionManager
         pauseStartWall       = loggedIn ? 0L : sessionStartMs;
         sessionLastGainWallMs = 0L;
         economy.resetSession();
-        log.debug("[XP-Session] reset (account='{}')", sessionAccountKey);
     }
 
     /** Removes a single skill's session state; it re-baselines on its next gain. */
-    void resetSkill(Skill skill)
-    {
-        if (skill != null)
-        {
+    void resetSkill(Skill skill) {
+        if (skill != null) {
             states.remove(skill);
             economy.resetSkill(skill.getName());
         }
     }
 
     /** Resets only a single skill's XP/hr timing, keeping its gained XP. */
-    void resetSkillRate(Skill skill)
-    {
+    void resetSkillRate(Skill skill) {
         RuneAlyticsXpSkillState st = (skill == null) ? null : states.get(skill);
         if (st != null) st.resetRate();
     }
 
-    long afkTimeoutMs()
-    {
+    long afkTimeoutMs() {
         return Math.max(1, config.xpAfkTimeout()) * 60_000L;
     }
 
     // ── Aggregate reads (EDT-safe) ────────────────────────────────────────────
 
-    long totalXpGained()
-    {
+    long totalXpGained() {
         long sum = 0L;
         for (RuneAlyticsXpSkillState st : states.values()) sum += st.getTotalGained();
         return sum;
     }
 
-    long runtimeMs(long nowMs)
-    {
+    long runtimeMs(long nowMs) {
         // Session runtime excludes logged-out time (pauses on logout).
         return activeElapsed(nowMs);
     }
 
-    long overallXpPerHour(long nowMs)
-    {
+    long overallXpPerHour(long nowMs) {
         long total = totalXpGained();
         if (total <= 0L || !sessionStarted) return 0L;
 
         long activeNow = activeElapsed(nowMs);
         long elapsed = activeNow - sessionFirstActiveMs;
-        if (config.xpIgnoreAfk())
-        {
+        if (config.xpIgnoreAfk()) {
             long paused = sessionAfkPausedMs;
             long idle = activeNow - sessionLastActiveMs;
             if (idle > afkTimeoutMs()) paused += (idle - afkTimeoutMs());
@@ -513,35 +453,19 @@ class RuneAlyticsXpSessionManager
         return total * 3_600_000L / elapsed;
     }
 
-    int levelsGained()
-    {
-        int sum = 0;
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
-            int start = Math.min(st.getStartLevel(),   Experience.MAX_REAL_LEVEL);
-            int now   = Math.min(st.getCurrentLevel(), Experience.MAX_REAL_LEVEL);
-            if (now > start) sum += (now - start);
-        }
-        return sum;
-    }
-
-    boolean hasAnyGains()
-    {
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
+    boolean hasAnyGains() {
+        for (RuneAlyticsXpSkillState st : states.values()) {
             if (st.hasGains()) return true;
         }
         return false;
     }
 
-    RuneAlyticsXpSkillState getState(Skill skill)
-    {
+    RuneAlyticsXpSkillState getState(Skill skill) {
         return skill == null ? null : states.get(skill);
     }
 
     /** Skills that have gained XP this session, most-recently-trained first. */
-    List<RuneAlyticsXpSkillState> snapshotStates()
-    {
+    List<RuneAlyticsXpSkillState> snapshotStates() {
         return snapshotStates(false, false);
     }
 
@@ -552,11 +476,9 @@ class RuneAlyticsXpSessionManager
      * {@code includeUntrained} is set. Hidden skills are excluded unless
      * {@code includeHidden} is set (they always still count toward totals).
      */
-    List<RuneAlyticsXpSkillState> snapshotStates(boolean includeUntrained, boolean includeHidden)
-    {
+    List<RuneAlyticsXpSkillState> snapshotStates(boolean includeUntrained, boolean includeHidden) {
         List<RuneAlyticsXpSkillState> list = new ArrayList<>();
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
+        for (RuneAlyticsXpSkillState st : states.values()) {
             if (!includeUntrained && !st.hasGains()) continue;
             if (!includeHidden && hiddenSkills.contains(st.getSkill())) continue;
             list.add(st);
@@ -569,109 +491,84 @@ class RuneAlyticsXpSessionManager
 
     // ── Hidden skills ─────────────────────────────────────────────────────────
 
-    boolean isHidden(Skill skill)
-    {
+    boolean isHidden(Skill skill) {
         return skill != null && hiddenSkills.contains(skill);
     }
 
-    int hiddenCount()
-    {
+    int hiddenCount() {
         return hiddenSkills.size();
     }
 
-    void setHidden(Skill skill, boolean hidden)
-    {
+    void setHidden(Skill skill, boolean hidden) {
         if (skill == null) return;
         boolean changed = hidden ? hiddenSkills.add(skill) : hiddenSkills.remove(skill);
         if (changed) persistHidden();
     }
 
-    private void loadHidden()
-    {
-        try
-        {
+    private void loadHidden() {
+        try {
             String csv = configManager.getConfiguration(CFG_GROUP, HIDDEN_KEY);
             if (csv == null || csv.isEmpty()) return;
-            for (String name : csv.split(","))
-            {
+            for (String name : csv.split(",")) {
                 String n = name.trim();
                 if (n.isEmpty()) continue;
                 try { hiddenSkills.add(Skill.valueOf(n)); }
                 catch (IllegalArgumentException ignored) { /* stale/unknown skill name */ }
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[XP-Session] could not load hidden skills: {}", e.getMessage());
         }
     }
 
-    private void persistHidden()
-    {
-        try
-        {
+    private void persistHidden() {
+        try {
             StringBuilder sb = new StringBuilder();
-            for (Skill s : hiddenSkills)
-            {
+            for (Skill s : hiddenSkills) {
                 if (sb.length() > 0) sb.append(',');
                 sb.append(s.name());
             }
             configManager.setConfiguration(CFG_GROUP, HIDDEN_KEY, sb.toString());
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[XP-Session] could not persist hidden skills: {}", e.getMessage());
         }
     }
 
     // ── Favorite skills ───────────────────────────────────────────────────────
 
-    boolean isFavorite(Skill skill)
-    {
+    boolean isFavorite(Skill skill) {
         return skill != null && favoriteSkills.contains(skill);
     }
 
-    void setFavorite(Skill skill, boolean favorite)
-    {
+    void setFavorite(Skill skill, boolean favorite) {
         if (skill == null) return;
         boolean changed = favorite ? favoriteSkills.add(skill) : favoriteSkills.remove(skill);
         if (changed) persistFavorites();
     }
 
-    private void loadFavorites()
-    {
-        try
-        {
+    private void loadFavorites() {
+        try {
             String csv = configManager.getConfiguration(CFG_GROUP, FAVORITE_KEY);
             if (csv == null || csv.isEmpty()) return;
-            for (String name : csv.split(","))
-            {
+            for (String name : csv.split(",")) {
                 String n = name.trim();
                 if (n.isEmpty()) continue;
                 try { favoriteSkills.add(Skill.valueOf(n)); }
                 catch (IllegalArgumentException ignored) { /* stale/unknown skill name */ }
             }
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[XP-Session] could not load favorite skills: {}", e.getMessage());
         }
     }
 
-    private void persistFavorites()
-    {
-        try
-        {
+    private void persistFavorites() {
+        try {
             StringBuilder sb = new StringBuilder();
-            for (Skill s : favoriteSkills)
-            {
+            for (Skill s : favoriteSkills) {
                 if (sb.length() > 0) sb.append(',');
                 sb.append(s.name());
             }
             configManager.setConfiguration(CFG_GROUP, FAVORITE_KEY, sb.toString());
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[XP-Session] could not persist favorite skills: {}", e.getMessage());
         }
     }
@@ -691,8 +588,7 @@ class RuneAlyticsXpSessionManager
      * @param liveWindowMs how long since the last gain still counts as "live"
      * @return the featured skill, or {@code null} when nothing has been trained
      */
-    Skill featuredSkill(long wallNow, long liveWindowMs)
-    {
+    Skill featuredSkill(long wallNow, long liveWindowMs) {
         long activeNow = activeElapsed(wallNow);
         boolean ignoreAfk = config.xpIgnoreAfk();
         long afk = afkTimeoutMs();
@@ -702,8 +598,7 @@ class RuneAlyticsXpSessionManager
         long bestLiveRate = -1L, bestLiveWall = -1L;
         long mostRecentWall = -1L;
 
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
+        for (RuneAlyticsXpSkillState st : states.values()) {
             if (!st.hasGains()) continue;
 
             long wall = st.getLastGainWallMs();
@@ -713,13 +608,11 @@ class RuneAlyticsXpSessionManager
             if (!live) continue;
 
             long rate = st.xpPerHour(activeNow, ignoreAfk, afk);
-            if (rate > bestLiveRate || (rate == bestLiveRate && wall > bestLiveWall))
-            {
+            if (rate > bestLiveRate || (rate == bestLiveRate && wall > bestLiveWall)) {
                 bestLive = st; bestLiveRate = rate; bestLiveWall = wall;
             }
             if (isFavorite(st.getSkill())
-                    && (rate > bestFavRate || (rate == bestFavRate && wall > bestFavWall)))
-            {
+                    && (rate > bestFavRate || (rate == bestFavRate && wall > bestFavWall))) {
                 bestFav = st; bestFavRate = rate; bestFavWall = wall;
             }
         }
@@ -743,16 +636,14 @@ class RuneAlyticsXpSessionManager
      * @param ended       {@code true} for the final post of a session
      */
     RuneAlyticsXpSyncPayload buildPayload(String username, String profileId,
-                                          String gameMode, String accountType, boolean ended)
-    {
+                                          String gameMode, String accountType, boolean ended) {
         long now = System.currentTimeMillis();
         boolean ignoreAfk = config.xpIgnoreAfk();
         long afk = afkTimeoutMs();
         long activeNow = activeElapsed(now);
 
         List<RuneAlyticsXpSyncPayload.SkillEntry> entries = new ArrayList<>();
-        for (RuneAlyticsXpSkillState st : states.values())
-        {
+        for (RuneAlyticsXpSkillState st : states.values()) {
             if (!st.hasGains()) continue;
             entries.add(new RuneAlyticsXpSyncPayload.SkillEntry(
                     st.getSkill().getName().toLowerCase(),

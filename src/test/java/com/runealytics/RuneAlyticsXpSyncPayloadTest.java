@@ -14,11 +14,9 @@ import static org.junit.Assert.assertTrue;
  * defaults, conditional profile_id, and the per-skill array shape expected by
  * POST /api/plugin/xp/session.
  */
-public class RuneAlyticsXpSyncPayloadTest
-{
+public class RuneAlyticsXpSyncPayloadTest {
     @Test
-    public void toJson_emitsAllTopLevelFieldsAndSkillArray()
-    {
+    public void toJson_emitsAllTopLevelFieldsAndSkillArray() {
         RuneAlyticsXpSyncPayload.SkillEntry mining =
                 new RuneAlyticsXpSyncPayload.SkillEntry("mining", 12_000, 30_000, 70, 755_000);
         RuneAlyticsXpSyncPayload p = new RuneAlyticsXpSyncPayload(
@@ -45,8 +43,7 @@ public class RuneAlyticsXpSyncPayloadTest
     }
 
     @Test
-    public void toJson_appliesModeDefaultsWhenNull()
-    {
+    public void toJson_appliesModeDefaultsWhenNull() {
         RuneAlyticsXpSyncPayload p = new RuneAlyticsXpSyncPayload(
                 "A", null, null, null, 1L, 1L, 1L, false, Collections.emptyList());
 
@@ -56,8 +53,7 @@ public class RuneAlyticsXpSyncPayloadTest
     }
 
     @Test
-    public void toJson_omitsProfileIdWhenNullOrEmpty()
-    {
+    public void toJson_omitsProfileIdWhenNullOrEmpty() {
         JsonObject nullProfile = new RuneAlyticsXpSyncPayload(
                 "A", null, "regular", "normal", 1L, 1L, 1L, false,
                 Collections.emptyList()).toJson();
@@ -70,8 +66,7 @@ public class RuneAlyticsXpSyncPayloadTest
     }
 
     @Test
-    public void toJson_serializesMultipleSkillsInOrder()
-    {
+    public void toJson_serializesMultipleSkillsInOrder() {
         RuneAlyticsXpSyncPayload p = new RuneAlyticsXpSyncPayload(
                 "A", null, "regular", "normal", 1L, 1L, 3L, true,
                 Arrays.asList(

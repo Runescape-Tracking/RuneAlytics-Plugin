@@ -1,8 +1,6 @@
 package com.runealytics;
 
 import net.runelite.api.Skill;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -38,10 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * @see RuneAlyticsPlugin#shutDown       (calls {@link #flushImmediate})
  */
 @Singleton
-public class XpTrackerManager
-{
-    private static final Logger log = LoggerFactory.getLogger(XpTrackerManager.class);
-
+public class XpTrackerManager {
     /** Length of one accumulation window in seconds */
     private static final int BATCH_WINDOW_SECONDS = 30;
 
@@ -81,8 +76,7 @@ public class XpTrackerManager
     // ── Constructor ───────────────────────────────────────────────────────────
 
     @Inject
-    public XpTrackerManager(RunealyticsApiClient apiClient, ScheduledExecutorService executor)
-    {
+    public XpTrackerManager(RunealyticsApiClient apiClient, ScheduledExecutorService executor) {
         this.apiClient = apiClient;
         this.executor  = executor;
     }
@@ -103,8 +97,7 @@ public class XpTrackerManager
      * @param skill     the skill that gained XP (must not be {@link Skill#OVERALL})
      * @param xpGained  the raw XP amount gained this tick (must be &gt; 0)
      */
-    public void onXpGained(Skill skill, int xpGained)
-    {
+    public void onXpGained(Skill skill, int xpGained) {
         if (xpGained <= 0 || skill == Skill.OVERALL) return;
 
         // Thread-safe accumulation: atomically adds xpGained to the existing value
@@ -113,9 +106,7 @@ public class XpTrackerManager
 
         // Open a new window on the first gain — compareAndSet is atomic,
         // so only one caller ever transitions false → true and schedules the task.
-        if (windowOpen.compareAndSet(false, true))
-        {
-            log.debug("[XP] Batch window opened — flushing in {}s", BATCH_WINDOW_SECONDS);
+        if (windowOpen.compareAndSet(false, true)) {
             flushTask = executor.schedule(this::flushBatch, BATCH_WINDOW_SECONDS, TimeUnit.SECONDS);
         }
     }
@@ -133,11 +124,9 @@ public class XpTrackerManager
      * @return skill-name (lowercase) → XP gained so far in the open window;
      *         empty map if no window is currently open
      */
-    public Map<String, Integer> peekPendingGains()
-    {
+    public Map<String, Integer> peekPendingGains() {
         Map<String, Integer> snapshot = new HashMap<>();
-        for (Map.Entry<Skill, Integer> e : xpBuffer.entrySet())
-        {
+        for (Map.Entry<Skill, Integer> e : xpBuffer.entrySet()) {
             if (e.getValue() != null && e.getValue() > 0)
                 snapshot.put(e.getKey().getName().toLowerCase(), e.getValue());
         }
@@ -150,19 +139,15 @@ public class XpTrackerManager
      * <p>Cancels the scheduled flush task (if any) and calls {@link #flushBatch()}
      * synchronously on the <em>calling</em> thread.  Safe to call from any thread.</p>
      */
-    public void flushImmediate()
-    {
+    public void flushImmediate() {
         // Cancel the 30-second task so it does not double-send
         ScheduledFuture<?> task = flushTask;
-        if (task != null && !task.isDone())
-        {
+        if (task != null && !task.isDone()) {
             task.cancel(false);
             flushTask = null;
         }
 
-        if (!xpBuffer.isEmpty())
-        {
-            log.debug("[XP] Immediate flush on shutdown ({} skill(s))", xpBuffer.size());
+        if (!xpBuffer.isEmpty()) {
             flushBatch();
         }
     }
@@ -176,16 +161,13 @@ public class XpTrackerManager
      * <p>Runs on the {@link ScheduledExecutorService} thread — never on the
      * RuneLite client thread — so blocking I/O here is safe.</p>
      */
-    private void flushBatch()
-    {
+    private void flushBatch() {
         // Reset the window flag BEFORE draining the buffer so that any XP events
         // that arrive while we are building `toSend` open a new window rather than
         // being silently dropped.
         windowOpen.set(false);
 
-        if (xpBuffer.isEmpty())
-        {
-            log.debug("[XP] Flush triggered but buffer is empty — nothing to send");
+        if (xpBuffer.isEmpty()) {
             return;
         }
 
@@ -195,21 +177,13 @@ public class XpTrackerManager
         // Convert Skill enum keys to lowercase name strings so RunealyticsApiClient
         // has no dependency on the RuneLite API Skill type.
         Map<String, Integer> toSend = new HashMap<>();
-        for (Skill skill : Skill.values())
-        {
+        for (Skill skill : Skill.values()) {
             Integer gained = xpBuffer.remove(skill);
             if (gained != null && gained > 0)
                 toSend.put(skill.getName().toLowerCase(), gained);
         }
 
         if (toSend.isEmpty()) return;
-
-        log.debug("[XP] Sending batch: {} skill(s) — {}",
-                toSend.size(),
-                toSend.entrySet().stream()
-                        .map(e -> e.getKey() + "+" + e.getValue())
-                        .reduce((a, b) -> a + ", " + b)
-                        .orElse(""));
 
         apiClient.syncXpBatch(toSend);
     }

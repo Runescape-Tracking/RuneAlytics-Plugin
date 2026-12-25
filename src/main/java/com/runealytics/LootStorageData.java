@@ -6,8 +6,7 @@ import lombok.Data;
 import java.util.*;
 
 @Data
-public class LootStorageData
-{
+public class LootStorageData {
     @SerializedName("username")
     private String username;
 
@@ -57,9 +56,15 @@ public class LootStorageData
     @SerializedName("last_game_kc_by_boss")
     private Map<String, Integer> lastGameKcByBoss = new HashMap<>();
 
+    /** Finished runs the website has not confirmed yet, oldest first. */
+    @SerializedName("pending_completions")
+    private List<CompletionTracker.Completion> pendingCompletions = new ArrayList<>();
+
+    static final String KC_GAME = "game";
+    static final String KC_CLAIM = "claim";
+
     @Data
-    public static class BossKillData
-    {
+    public static class BossKillData {
         @SerializedName("npc_name")
         private String npcName;
 
@@ -83,8 +88,22 @@ public class LootStorageData
     }
 
     @Data
-    public static class KillRecord
-    {
+    public static class KillRecord {
+        /** Identifies this record to the website, so a repeated upload is never a second kill. */
+        @SerializedName("event_id")
+        private String eventId;
+
+        /**
+         * How the record relates to the kill count: {@code null} is one more kill;
+         * {@link #KC_GAME} is the kill the game counted as {@link #killNumber};
+         * {@link #KC_CLAIM} is a reward collected later, which is no kill at all.
+         */
+        @SerializedName("kc_mode")
+        private String kcMode;
+
+        /** A claim whose kill the game may still be about to count. */
+        private transient boolean unlinked;
+
         @SerializedName("timestamp")
         private long timestamp;
 
@@ -130,8 +149,7 @@ public class LootStorageData
     }
 
     @Data
-    public static class DropRecord
-    {
+    public static class DropRecord {
         @SerializedName("item_id")
         private int itemId;
 
@@ -160,8 +178,7 @@ public class LootStorageData
     }
 
     @Data
-    public static class AggregatedDrop
-    {
+    public static class AggregatedDrop {
         @SerializedName("item_id")
         private int itemId;
 

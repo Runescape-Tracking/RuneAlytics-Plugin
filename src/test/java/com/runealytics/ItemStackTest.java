@@ -9,33 +9,28 @@ import static org.junit.Assert.assertNotEquals;
  * Value-object contract for the loot-pipeline item pair, including the
  * Lombok-generated equality/hashCode used when stacks are deduplicated.
  */
-public class ItemStackTest
-{
+public class ItemStackTest {
     @Test
-    public void gettersReturnConstructorValues()
-    {
+    public void gettersReturnConstructorValues() {
         ItemStack stack = new ItemStack(4151, 3);
         assertEquals(4151, stack.getId());
         assertEquals(3, stack.getQuantity());
     }
 
     @Test
-    public void equality_matchesOnIdAndQuantity()
-    {
+    public void equality_matchesOnIdAndQuantity() {
         assertEquals(new ItemStack(995, 100), new ItemStack(995, 100));
         assertEquals(new ItemStack(995, 100).hashCode(), new ItemStack(995, 100).hashCode());
     }
 
     @Test
-    public void equality_differsOnIdOrQuantity()
-    {
+    public void equality_differsOnIdOrQuantity() {
         assertNotEquals(new ItemStack(995, 100), new ItemStack(996, 100));
         assertNotEquals(new ItemStack(995, 100), new ItemStack(995, 101));
     }
 
     @Test
-    public void allowsBoundaryAndNonPositiveValues()
-    {
+    public void allowsBoundaryAndNonPositiveValues() {
         ItemStack zero = new ItemStack(0, 0);
         assertEquals(0, zero.getId());
         assertEquals(0, zero.getQuantity());

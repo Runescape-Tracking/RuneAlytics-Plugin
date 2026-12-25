@@ -63,6 +63,7 @@ A RuneLite plugin that automatically syncs your loot, drops, bank value, and wea
 This plugin collects and transmits the following gameplay data to `https://runealytics.com`:
 
 - **Loot events** — NPC name, item IDs, quantities, and approximate GE values
+- **Finished kills, raids and laps** — the kill count, time, personal best, mode and team size the game itself shows in chat (never player chat or teammates' names)
 - **Bank contents** — item IDs and quantities when the bank interface is opened
 - **Inventory and equipped items** — captured at the same time as bank syncs for accurate total wealth calculation
 - **XP gains** — skill and XP delta per session
@@ -86,6 +87,10 @@ Data is only sent when:
 - You open your bank interface (bank sync)
 - You gain XP in a skill
 
+The plugin also asks for news of players you follow and clan members, and shows it in your chat box.
+The "Friends & Clan News" settings choose what you see. They are shared with your notification settings on RuneAlytics.com: change them in either place.
+The website only returns what each player shares: by default with their clan and friends who follow them.
+
 All syncs happen in a background thread and do not affect game performance.
 
 ---
@@ -100,6 +105,9 @@ All syncs happen in a background thread and do not affect game performance.
 
 **Loot not appearing on the website**  
 → Confirm "Enable Loot Tracking" is on and your account is verified. There may be a short delay before drops appear on the site.
+
+**Raid, clue or chest loot missing (monsters and bosses are fine)**  
+→ Keep RuneLite's own "Loot Tracker" plugin switched on. RuneAlytics uses it to recognise chests, caskets and other rewards; with it off, only the main raid chests, Barrows, Moons, Colosseum and clue caskets are read.
 
 **DiskLruCache warnings in the console**  
 → These are harmless warnings from a corrupted RuneLite HTTP cache file. Delete the folder at `%USERPROFILE%\.runelite\cache\okhttp` and restart RuneLite to clear them permanently.

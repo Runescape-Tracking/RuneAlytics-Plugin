@@ -14,17 +14,14 @@ import static org.junit.Assert.assertTrue;
  * Coverage for {@link PlayerLocationSnapshot}: the privacy decoy, the private
  * visibility substitution, null-safe capture, and JSON wire shape.
  */
-public class PlayerLocationSnapshotTest
-{
+public class PlayerLocationSnapshotTest {
     @Test
-    public void capture_nullClient_returnsNull()
-    {
+    public void capture_nullClient_returnsNull() {
         assertNull(PlayerLocationSnapshot.capture(null));
     }
 
     @Test
-    public void privacyDecoy_isTaggedGrandExchange()
-    {
+    public void privacyDecoy_isTaggedGrandExchange() {
         PlayerLocationSnapshot decoy = PlayerLocationSnapshot.privacyDecoy();
         assertEquals(PlayerLocationSnapshot.PRIVACY_DECOY_WORLD, decoy.getWorld());
         assertEquals("Grand Exchange", decoy.getAreaName());
@@ -34,16 +31,14 @@ public class PlayerLocationSnapshotTest
     }
 
     @Test
-    public void captureRespectingPrivacy_private_returnsDecoyWithoutTouchingClient()
-    {
+    public void captureRespectingPrivacy_private_returnsDecoyWithoutTouchingClient() {
         PlayerLocationSnapshot loc =
                 PlayerLocationSnapshot.captureRespectingPrivacy(null, PrivacySetting.PRIVATE);
         assertEquals(PlayerLocationSnapshot.PRIVACY_DECOY_WORLD, loc.getWorld());
     }
 
     @Test
-    public void toJson_emitsAllFieldsAndNullsUnresolvedNames()
-    {
+    public void toJson_emitsAllFieldsAndNullsUnresolvedNames() {
         PlayerLocationSnapshot snap = new PlayerLocationSnapshot(
                 1, 3200, 3200,
                 12850, 10, 20,
@@ -65,8 +60,7 @@ public class PlayerLocationSnapshotTest
     }
 
     @Test
-    public void toJson_keepsLegacyInstancedKillsUnlabelled()
-    {
+    public void toJson_keepsLegacyInstancedKillsUnlabelled() {
         PlayerLocationSnapshot legacy = new Gson().fromJson(
                 "{\"instanced\":true,\"world_x\":7000,\"world_y\":8000,\"world\":330}",
                 PlayerLocationSnapshot.class);
@@ -77,8 +71,7 @@ public class PlayerLocationSnapshotTest
     }
 
     @Test
-    public void toJson_stillLabelsAnEntranceSavedBeforeLocationSourceExisted()
-    {
+    public void toJson_stillLabelsAnEntranceSavedBeforeLocationSourceExisted() {
         PlayerLocationSnapshot saved = new Gson().fromJson(
                 "{\"instanced\":true,\"instance_entrance\":true,\"instance_name\":\"Cerberus\",\"world_x\":2873}",
                 PlayerLocationSnapshot.class);

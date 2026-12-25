@@ -21,8 +21,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class ProgressOutboxTest
-{
+public class ProgressOutboxTest {
     private static final String COMPLETE = ProgressCoverage.COMPLETE;
     private final Gson gson = new Gson();
     private final Random random = new Random(42);
@@ -30,32 +29,27 @@ public class ProgressOutboxTest
     private int batchIds;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         box = new ProgressOutbox("progress-abc-standard", "STANDARD");
         batchIds = 0;
     }
 
-    private ProgressOutbox.Batch prepare(long now)
-    {
+    private ProgressOutbox.Batch prepare(long now) {
         return box.prepare(now, "session-1", "rl_install1", "progress-1", gson, () -> "batch-" + (++batchIds));
     }
 
-    private ProgressDiffer.Result applyObservation(ProgressObservation o, boolean catchUp)
-    {
+    private ProgressDiffer.Result applyObservation(ProgressObservation o, boolean catchUp) {
         ProgressDiffer.Result r = ProgressDiffer.diff(box.getBaseline(), o, catchUp, ids());
         box.apply(r, "regular");
         return r;
     }
 
-    private JsonObject body(ProgressOutbox.Batch b)
-    {
+    private JsonObject body(ProgressOutbox.Batch b) {
         return gson.fromJson(b.getBody(), JsonObject.class);
     }
 
     @Test
-    public void nothingIsSentUntilCredentialsAreBound()
-    {
+    public void nothingIsSentUntilCredentialsAreBound() {
         applyObservation(obs(1_000, quests(1, QuestStatus.COMPLETED), COMPLETE, diaries(), null), true);
         box.requestSnapshot();
         assertNull(prepare(2_000));
@@ -64,8 +58,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void snapshotContainsEverythingAndHistoricalImportHasNoEvents()
-    {
+    public void snapshotContainsEverythingAndHistoricalImportHasNoEvents() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.COMPLETED, 2, QuestStatus.NOT_STARTED), COMPLETE,
                 diaries(diary("VARROCK", "EASY", 1, 0, 14)), combat(3, 3116, Integer.MIN_VALUE)), true);
@@ -91,8 +84,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void retryResendsTheIdenticalBatch()
-    {
+    public void retryResendsTheIdenticalBatch() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true);
         box.requestSnapshot();
@@ -107,8 +99,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void changesDuringAnInflightBatchAreNotLostAndGetAHigherSequence()
-    {
+    public void changesDuringAnInflightBatchAreNotLostAndGetAHigherSequence() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true);
         box.requestSnapshot();
@@ -136,8 +127,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void staleResponseForAnOldBatchIsIgnored()
-    {
+    public void staleResponseForAnOldBatchIsIgnored() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true);
         box.requestSnapshot();
@@ -148,8 +138,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void rejectedBatchIsDroppedAndASnapshotIsQueued()
-    {
+    public void rejectedBatchIsDroppedAndASnapshotIsQueued() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true);
         box.requestSnapshot();
@@ -168,8 +157,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void authFailureUnbindsAndWaitsForReverification()
-    {
+    public void authFailureUnbindsAndWaitsForReverification() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true);
         box.requestSnapshot();
@@ -184,13 +172,11 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void manyTransitionsAreSplitAcrossBatches()
-    {
+    public void manyTransitionsAreSplitAcrossBatches() {
         box.bind("zezima", "token-a");
         int[] before = new int[20];
         int[] after = new int[20];
-        for (int i = 0; i < 10; i++)
-        {
+        for (int i = 0; i < 10; i++) {
             before[2 * i] = 7000 + i;
             after[2 * i] = 7000 + i;
             after[2 * i + 1] = -1; // 320 new task bits
@@ -209,8 +195,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void olderScanNeverOverwritesNewerBaseline()
-    {
+    public void olderScanNeverOverwritesNewerBaseline() {
         ProgressDiffer.Result older = ProgressDiffer.diff(ProgressBaseline.empty(),
                 obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE, diaries(), null), true, ids());
         ProgressDiffer.Result newer = ProgressDiffer.diff(older.getBaseline(),
@@ -221,8 +206,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void persistenceRoundTripKeepsPendingInflightAndSequence()
-    {
+    public void persistenceRoundTripKeepsPendingInflightAndSequence() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.NOT_STARTED), COMPLETE,
                 diaries(diary("DESERT", "HARD", 0, 0, 2)), combat(0, 3116, -1)), true);
@@ -252,8 +236,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void fileForAnotherAccountIsNeverLoaded()
-    {
+    public void fileForAnotherAccountIsNeverLoaded() {
         box.bind("zezima", "token-a");
         applyObservation(obs(1_000, quests(1, QuestStatus.COMPLETED), COMPLETE, diaries(), null), true);
         String json = box.serializeIfDirty(gson);
@@ -263,17 +246,14 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void corruptOrEmptyFilesStartFresh()
-    {
+    public void corruptOrEmptyFilesStartFresh() {
         assertTrue(ProgressOutbox.restore("k", "STANDARD", null, gson).getBaseline().isEmpty());
         assertTrue(ProgressOutbox.restore("k", "STANDARD", "", gson).getBaseline().isEmpty());
     }
 
     @Test
-    public void backoffIsBoundedWithJitter()
-    {
-        for (int attempt = 1; attempt < 30; attempt++)
-        {
+    public void backoffIsBoundedWithJitter() {
+        for (int attempt = 1; attempt < 30; attempt++) {
             long d = ProgressOutbox.backoffMs(attempt, random);
             assertTrue(d >= 1_000L);
             assertTrue(d <= ProgressOutbox.BACKOFF_MAX_MS);
@@ -283,8 +263,7 @@ public class ProgressOutboxTest
     }
 
     @Test
-    public void nothingToSendBeforeAnyObservation()
-    {
+    public void nothingToSendBeforeAnyObservation() {
         box.bind("zezima", "token-a");
         box.requestSnapshot();
         assertNull(prepare(1_000));

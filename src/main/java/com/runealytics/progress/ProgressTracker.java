@@ -51,8 +51,7 @@ import java.util.function.Supplier;
  * </ul>
  */
 @Singleton
-public class ProgressTracker
-{
+public class ProgressTracker {
     private static final Logger log = LoggerFactory.getLogger(ProgressTracker.class);
 
     /** Sent as {@code client.plugin_progress_version}; bump when capture semantics change. */
@@ -107,7 +106,6 @@ public class ProgressTracker
     private volatile long generation;
     private long tick;
     private String currentKey;
-    private String currentProfileType;
     private boolean currentSkipped;
     private ProgressOutbox currentOutbox;
     private ProgressBaseline baseline;
@@ -126,7 +124,6 @@ public class ProgressTracker
 
     // Instrumentation (client thread).
     private int scans;
-    private long scanNanosTotal;
     private long scanNanosMax;
 
     // ── Flush scheduling (executor) ──────────────────────────────────────────
@@ -139,8 +136,7 @@ public class ProgressTracker
 
     @Inject
     public ProgressTracker(Client client, ClientThread clientThread, ScheduledExecutorService executor, Gson gson,
-                           RuneAlyticsState state, CurrentPlayerIdentityService identity, OkHttpClient okHttpClient)
-    {
+                           RuneAlyticsState state, CurrentPlayerIdentityService identity, OkHttpClient okHttpClient) {
         this.client = client;
         this.clientThread = clientThread;
         this.executor = executor;
@@ -163,8 +159,7 @@ public class ProgressTracker
      * @param upload         whether uploads are allowed (config toggle + server feature flag)
      */
     public synchronized void start(ProgressStore store, Supplier<String> apiUrl, String installationId,
-                                   Supplier<String> worldMode, BooleanSupplier capture, BooleanSupplier upload)
-    {
+                                   Supplier<String> worldMode, BooleanSupplier capture, BooleanSupplier upload) {
         if (running) return; // idempotent: a repeated start must not duplicate schedules
         this.store = store;
         this.api = new ProgressApiClient(okHttpClient, apiUrl);
@@ -176,33 +171,27 @@ public class ProgressTracker
         this.catalogVersion = ProgressReader.catalogVersion();
         this.running = true;
         clientThread.invokeLater(this::resetClientState);
-        log.debug("[Progress] started (catalog {})", catalogVersion);
     }
 
-    public synchronized void stop()
-    {
+    public synchronized void stop() {
         if (!running) return;
         running = false;
         generation++;
-        if (flushFuture != null)
-        {
+        if (flushFuture != null) {
             flushFuture.cancel(false);
             flushFuture = null;
         }
         final Map<String, ProgressOutbox> toPersist = outboxes;
-        executor.execute(() ->
-        {
+        executor.execute(() -> {
             for (ProgressOutbox box : toPersist.values()) persist(box);
             toPersist.clear();
         });
-        clientThread.invokeLater(() ->
-        {
+        clientThread.invokeLater(() -> {
             gate.suspend();
             currentKey = null;
             currentOutbox = null;
             baseline = null;
         });
-        log.debug("[Progress] stopped");
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -210,11 +199,9 @@ public class ProgressTracker
     // ═════════════════════════════════════════════════════════════════════════
 
     /** GameState LOGGED_IN. Also fires after every region load, so only (re)arms the gate when needed. */
-    public void onLoggedIn()
-    {
+    public void onLoggedIn() {
         if (!running) return;
-        if (needsGate || !gate.isActive())
-        {
+        if (needsGate || !gate.isActive()) {
             needsGate = false;
             gate.begin(tick);
         }
@@ -222,8 +209,7 @@ public class ProgressTracker
     }
 
     /** World hop or connection loss: same account, but variables are re-sent. */
-    public void onHopping()
-    {
+    public void onHopping() {
         if (!running) return;
         gate.suspend();
         needsGate = true;
@@ -231,14 +217,12 @@ public class ProgressTracker
     }
 
     /** LOGIN_SCREEN: forget the account on this thread; flush what was captured. */
-    public void onLogout()
-    {
+    public void onLogout() {
         if (!running) return;
         generation++;
         gate.suspend();
         needsGate = true;
         currentKey = null;
-        currentProfileType = null;
         currentSkipped = false;
         currentOutbox = null;
         baseline = null;
@@ -250,21 +234,17 @@ public class ProgressTracker
     }
 
     /** Account hash or world changed (RuneLite AccountHashChanged / WorldChanged). */
-    public void onIdentityMaybeChanged()
-    {
+    public void onIdentityMaybeChanged() {
         if (!running || !gate.isActive()) return;
         resolveAccount();
     }
 
     /** VarbitChanged: invalidation only. No reads, no scripts. */
-    public void onVarChanged()
-    {
+    public void onVarChanged() {
         if (!running || !gate.isActive()) return;
         gate.onVarChanged(tick);
-        if (gate.isReady())
-        {
-            if (!dirty)
-            {
+        if (gate.isReady()) {
+            if (!dirty) {
                 dirty = true;
                 firstDirtyTick = tick;
             }
@@ -273,16 +253,14 @@ public class ProgressTracker
     }
 
     /** Verification state changed (verified, rejected or switched). */
-    public void onVerificationChanged()
-    {
+    public void onVerificationChanged() {
         if (!running) return;
         bindIfVerified();
         scheduleFlush(SNAPSHOT_DEBOUNCE_MS);
     }
 
     /** Upload gate (config or server feature flag) may have changed. */
-    public void onUploadSettingsChanged()
-    {
+    public void onUploadSettingsChanged() {
         uploadsOffLogged = false;
         if (running) scheduleFlush(SNAPSHOT_DEBOUNCE_MS);
     }
@@ -295,17 +273,14 @@ public class ProgressTracker
      *
      * @return {@code true} if a resync was queued, {@code false} while cooling down
      */
-    public boolean requestResync()
-    {
+    public boolean requestResync() {
         if (!running) return false;
-        synchronized (this)
-        {
+        synchronized (this) {
             long now = System.currentTimeMillis();
             if (lastManualResyncMs != 0 && now - lastManualResyncMs < RESYNC_COOLDOWN_MS) return false;
             lastManualResyncMs = now;
         }
-        clientThread.invokeLater(() ->
-        {
+        clientThread.invokeLater(() -> {
             snapshotRequested = true;
             dirty = true;
         });
@@ -313,14 +288,12 @@ public class ProgressTracker
     }
 
     /** Milliseconds until "Resync Achievements" can be used again; 0 when available. */
-    public synchronized long resyncCooldownRemainingMs()
-    {
+    public synchronized long resyncCooldownRemainingMs() {
         if (lastManualResyncMs == 0) return 0;
         return Math.max(0, lastManualResyncMs + RESYNC_COOLDOWN_MS - System.currentTimeMillis());
     }
 
-    public void onGameTick()
-    {
+    public void onGameTick() {
         if (!running) return;
         tick++;
         if (!captureEnabled.getAsBoolean()) return;
@@ -331,8 +304,7 @@ public class ProgressTracker
         if (tick % 5 == 0) bindIfVerified();
 
         ProgressReadinessGate.Status status = gate.evaluate(tick, identityKnown(), baselineLoaded);
-        switch (status)
-        {
+        switch (status) {
             case ATTEMPT:
                 scan(true, false);
                 break;
@@ -351,8 +323,7 @@ public class ProgressTracker
     //  INTERNALS (client thread)
     // ═════════════════════════════════════════════════════════════════════════
 
-    private void resetClientState()
-    {
+    private void resetClientState() {
         generation++;
         currentKey = null;
         currentOutbox = null;
@@ -362,20 +333,17 @@ public class ProgressTracker
         catchUpPending = true;
         dirty = false;
         // Plugin enabled while already logged in: arm the gate immediately.
-        if (client.getGameState() == net.runelite.api.GameState.LOGGED_IN)
-        {
+        if (client.getGameState() == net.runelite.api.GameState.LOGGED_IN) {
             onLoggedIn();
         }
     }
 
-    private boolean identityKnown()
-    {
+    private boolean identityKnown() {
         Player p = client.getLocalPlayer();
         return p != null && p.getName() != null && client.getAccountHash() != -1 && currentKey != null;
     }
 
-    private void resolveAccount()
-    {
+    private void resolveAccount() {
         long hash = client.getAccountHash();
         if (hash == -1) return; // not known yet; retried on the next tick
 
@@ -386,7 +354,6 @@ public class ProgressTracker
         generation++;
         final long gen = generation;
         currentKey = key;
-        currentProfileType = type.name();
         currentOutbox = null;
         baseline = null;
         baselineLoaded = false;
@@ -395,22 +362,18 @@ public class ProgressTracker
         dirty = false;
         sessionId = UUID.randomUUID().toString();
 
-        if (type == RuneScapeProfileType.BETA)
-        {
+        if (type == RuneScapeProfileType.BETA) {
             // Beta / no-save worlds: progress there is not real account progress.
             currentSkipped = true;
-            log.debug("[Progress] beta world — progress capture skipped");
             return;
         }
         currentSkipped = false;
 
         final Map<String, ProgressOutbox> boxes = outboxes;
         final String profile = type.name();
-        executor.execute(() ->
-        {
+        executor.execute(() -> {
             ProgressOutbox box = boxes.computeIfAbsent(key, k -> load(k, profile));
-            clientThread.invokeLater(() ->
-            {
+            clientThread.invokeLater(() -> {
                 if (gen != generation || !key.equals(currentKey)) return; // stale load
                 currentOutbox = box;
                 baseline = box.getBaseline();
@@ -421,13 +384,11 @@ public class ProgressTracker
     }
 
     /** Storage key: account hash + profile type. Local only; never uploaded. */
-    static String accountKey(long accountHash, RuneScapeProfileType type)
-    {
+    static String accountKey(long accountHash, RuneScapeProfileType type) {
         return "progress-" + Long.toHexString(accountHash) + "-" + type.name().toLowerCase();
     }
 
-    private void bindIfVerified()
-    {
+    private void bindIfVerified() {
         ProgressOutbox box = currentOutbox;
         if (box == null) return;
 
@@ -435,23 +396,18 @@ public class ProgressTracker
         String current = identity.getCurrentNormalizedUsername();
         String token = state.getVerificationCode();
 
-        if (state.isVerified() && verified != null && verified.equals(current) && token != null && !token.isEmpty())
-        {
+        if (state.isVerified() && verified != null && verified.equals(current) && token != null && !token.isEmpty()) {
             box.bind(verified, token);
-        }
-        else if (current != null)
-        {
+        } else if (current != null) {
             // Not linked, linked to a different account, or verification still
             // pending/failed: never upload this account's data.
             box.unbind();
         }
     }
 
-    private boolean shouldRescan(long nowMs)
-    {
+    private boolean shouldRescan(long nowMs) {
         if (snapshotRequested) return true;
-        if (dirty)
-        {
+        if (dirty) {
             boolean quiet = tick - lastVarTick >= QUIET_TICKS;
             boolean gapOk = tick - lastScanTick >= MIN_SCAN_GAP_TICKS;
             if ((quiet && gapOk) || tick - firstDirtyTick >= MAX_DEFER_TICKS) return true;
@@ -459,35 +415,29 @@ public class ProgressTracker
         return nowMs - lastScanMs >= RECONCILE_INTERVAL_MS;
     }
 
-    private void scan(boolean initial, boolean timedOut)
-    {
+    private void scan(boolean initial, boolean timedOut) {
         final ProgressOutbox box = currentOutbox;
         if (box == null || baseline == null) return;
 
         long nowMs = System.currentTimeMillis();
         ProgressObservation obs;
-        try
-        {
+        try {
             obs = ProgressReader.read(client, nowMs, catalogVersion, timing);
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             log.debug("[Progress] scan failed: {}", e.getMessage());
             lastScanTick = tick;
             return;
         }
         recordTiming();
 
-        if (initial && !timedOut && !allComplete(obs))
-        {
+        if (initial && !timedOut && !allComplete(obs)) {
             // Variables may still be loading; try again next tick until the gate times out.
             return;
         }
 
         ProgressDiffer.Result diff = ProgressDiffer.diff(baseline, obs, catchUpPending, () -> UUID.randomUUID().toString());
         baseline = diff.getBaseline();
-        if (initial)
-        {
+        if (initial) {
             gate.markReady();
             logReadySummary(obs, timedOut, diff);
         }
@@ -503,14 +453,8 @@ public class ProgressTracker
         if (!diff.hasChanges() && !snapshot && !touch) return;
         lastBaselinePushMs = nowMs;
 
-        for (ProgressTransition t : diff.getTransitions())
-        {
-            log.debug("[Progress] CHANGE ({}): {}", t.getDetection(), describe(t));
-        }
-
         final String worldMode = safeWorldMode();
-        executor.execute(() ->
-        {
+        executor.execute(() -> {
             box.apply(diff, worldMode);
             if (snapshot) box.requestSnapshot();
             scheduleFlush(snapshot ? SNAPSHOT_DEBOUNCE_MS : DELTA_DEBOUNCE_MS);
@@ -518,21 +462,18 @@ public class ProgressTracker
     }
 
     /** One line after the first usable scan, so capture is visible in the log even while uploads are off. */
-    private void logReadySummary(ProgressObservation obs, boolean timedOut, ProgressDiffer.Result diff)
-    {
+    private void logReadySummary(ProgressObservation obs, boolean timedOut, ProgressDiffer.Result diff) {
         int done = 0;
         int started = 0;
         int notStarted = 0;
-        for (QuestRecord q : obs.getQuests().values())
-        {
+        for (QuestRecord q : obs.getQuests().values()) {
             if (q.getStatus() == QuestStatus.COMPLETED) done++;
             else if (q.getStatus() == QuestStatus.IN_PROGRESS) started++;
             else if (q.getStatus() == QuestStatus.NOT_STARTED) notStarted++;
         }
         int diaryComplete = 0;
         int diaryRewards = 0;
-        for (DiaryRecord d : obs.getDiaries().values())
-        {
+        for (DiaryRecord d : obs.getDiaries().values()) {
             if (d.getCompleteVar() != 0) diaryComplete++;
             if (d.getRewardVar() != 0) diaryRewards++;
         }
@@ -548,116 +489,62 @@ public class ProgressTracker
                 diff.getTransitions().size(), uploadEnabled.getAsBoolean() ? "ON" : "OFF");
     }
 
-    private static boolean allComplete(ProgressObservation obs)
-    {
+    private static boolean allComplete(ProgressObservation obs) {
         return ProgressCoverage.COMPLETE.equals(obs.getQuestCoverage())
                 && ProgressCoverage.COMPLETE.equals(obs.getDiaryCoverage())
                 && ProgressCoverage.COMPLETE.equals(obs.getCombatCoverage());
     }
 
-    private String safeWorldMode()
-    {
-        try
-        {
+    private String safeWorldMode() {
+        try {
             return worldModeSupplier.get();
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             return "unknown";
         }
     }
 
-    private void recordTiming()
-    {
+    private void recordTiming() {
         scans++;
-        scanNanosTotal += timing.totalNanos;
         scanNanosMax = Math.max(scanNanosMax, timing.totalNanos);
-        if (timing.totalNanos > SLOW_SCAN_NANOS)
-        {
+        if (timing.totalNanos > SLOW_SCAN_NANOS) {
             // Logged even with debug logging off (see RuneAlyticsLogGate): the scan runs on the client thread.
             log.debug("[Progress] performance warning: scan #{} took {} µs (quests {} µs)",
                     scans, timing.totalNanos / 1_000, timing.questNanos / 1_000);
         }
-        else if (scans % 100 == 0)
-        {
-            log.debug("[Progress] scan #{} took {} µs (quests {} µs); avg {} µs, max {} µs",
-                    scans, timing.totalNanos / 1_000, timing.questNanos / 1_000,
-                    scanNanosTotal / scans / 1_000, scanNanosMax / 1_000);
-        }
     }
-
-    /** Human-readable one-liner for a detected change. */
-    static String describe(ProgressTransition t)
-    {
-        switch (t.getCategory())
-        {
-            case ProgressTransition.CATEGORY_QUEST:
-                return "quest '" + t.getName() + "' (id " + t.getKey() + "): " + t.getFrom() + " -> " + t.getTo();
-            case ProgressTransition.CATEGORY_DIARY:
-                return "diary " + t.getName() + " " + diaryField(t.getField()) + ": " + t.getFrom() + " -> " + t.getTo();
-            case ProgressTransition.CATEGORY_CA_TASK:
-                return "combat achievement task completed (varp:bit " + t.getKey() + ")";
-            case ProgressTransition.CATEGORY_CA_TIER:
-                return "combat achievement tier " + t.getKey() + " " + t.getField() + ": " + t.getFrom() + " -> " + t.getTo();
-            default:
-                return t.getCategory() + " " + t.getKey() + " " + t.getField() + ": " + t.getFrom() + " -> " + t.getTo();
-        }
-    }
-
-    private static String diaryField(String field)
-    {
-        switch (field)
-        {
-            case "complete":   return "tasks complete flag";
-            case "reward":     return "reward claimed flag";
-            case "task_count": return "tasks done";
-            default:           return field;
-        }
-    }
-
 
     // ═════════════════════════════════════════════════════════════════════════
     //  STORAGE + UPLOAD (executor)
     // ═════════════════════════════════════════════════════════════════════════
 
-    private ProgressOutbox load(String key, String profileType)
-    {
+    private ProgressOutbox load(String key, String profileType) {
         ProgressStore s = store;
         if (s == null) return new ProgressOutbox(key, profileType);
-        try
-        {
+        try {
             return ProgressOutbox.restore(key, profileType, s.read(key + ".json"), gson);
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             log.debug("[Progress] could not read local progress file: {}", e.getMessage());
             return new ProgressOutbox(key, profileType);
         }
     }
 
-    private void persist(ProgressOutbox box)
-    {
+    private void persist(ProgressOutbox box) {
         ProgressStore s = store;
         if (s == null) return;
         String json = box.serializeIfDirty(gson);
         if (json == null) return;
-        try
-        {
+        try {
             s.write(box.getAccountKey() + ".json", json);
-        }
-        catch (Exception e)
-        {
+        } catch (Exception e) {
             box.markDirty();
             log.debug("[Progress] could not write local progress file: {}", e.getMessage());
         }
     }
 
-    private synchronized void scheduleFlush(long delayMs)
-    {
+    private synchronized void scheduleFlush(long delayMs) {
         if (!running) return;
         long target = System.currentTimeMillis() + delayMs;
-        if (flushFuture != null && !flushFuture.isDone())
-        {
+        if (flushFuture != null && !flushFuture.isDone()) {
             if (flushAtMs <= target) return;
             flushFuture.cancel(false);
         }
@@ -665,69 +552,47 @@ public class ProgressTracker
         flushFuture = executor.schedule(this::flush, Math.max(0, delayMs), TimeUnit.MILLISECONDS);
     }
 
-    private void flush()
-    {
-        synchronized (this)
-        {
+    private void flush() {
+        synchronized (this) {
             flushFuture = null;
         }
         if (!flushing.compareAndSet(false, true)) return;
         long nextDue = Long.MAX_VALUE;
-        try
-        {
+        try {
             final boolean upload = running && uploadEnabled.getAsBoolean();
-            for (ProgressOutbox box : outboxes.values())
-            {
-                if (!upload && box.hasWork() && !uploadsOffLogged)
-                {
+            for (ProgressOutbox box : outboxes.values()) {
+                if (!upload && box.hasWork() && !uploadsOffLogged) {
                     uploadsOffLogged = true;
-                    log.debug("[Progress] changes saved locally; uploads are OFF (needs the server 'achievements' "
-                            + "feature flag and 'Enable Achievement Sync'). They will be sent once both are on.");
                 }
-                else if (upload && box.hasWork() && !box.isBound())
-                {
-                    log.debug("[Progress] changes queued for {}; not uploading because that account is not the "
-                            + "verified RuneAlytics account (or verification is pending)", box.getProfileType());
-                }
-                if (upload)
-                {
+                if (upload) {
                     sendDue(box);
-                    if (box.isBound() && box.hasWork())
-                    {
+                    if (box.isBound() && box.hasWork()) {
                         nextDue = Math.min(nextDue, box.nextDueAtMs(System.currentTimeMillis()));
                     }
                 }
                 persist(box);
             }
-        }
-        catch (RuntimeException e)
-        {
+        } catch (RuntimeException e) {
             log.debug("[Progress] flush failed: {}", e.getMessage());
-        }
-        finally
-        {
+        } finally {
             flushing.set(false);
         }
-        if (nextDue != Long.MAX_VALUE)
-        {
+        if (nextDue != Long.MAX_VALUE) {
             scheduleFlush(Math.max(1_000L, nextDue - System.currentTimeMillis()));
         }
     }
 
-    private void sendDue(ProgressOutbox box)
-    {
+    private void sendDue(ProgressOutbox box) {
         ProgressApiClient client = api;
         if (client == null) return;
-        for (int i = 0; i < MAX_BATCHES_PER_FLUSH; i++)
-        {
+        for (int i = 0; i < MAX_BATCHES_PER_FLUSH; i++) {
             long now = System.currentTimeMillis();
             ProgressOutbox.Batch batch = box.prepare(now, sessionId, installationId, CLIENT_VERSION, gson,
                     () -> UUID.randomUUID().toString());
             if (batch == null) return;
             ProgressOutbox.Outcome outcome = client.send(batch);
             int lost = box.onResult(batch.getBatchId(), outcome, System.currentTimeMillis(), random);
-            if (lost > 0)
-            {
+            if (lost > 0) {
                 log.debug("[Progress] batch seq={} rejected by server; {} event(s) dropped, full snapshot queued",
                         batch.getSequence(), lost);
             }

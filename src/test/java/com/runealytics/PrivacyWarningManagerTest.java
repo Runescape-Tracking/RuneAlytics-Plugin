@@ -24,8 +24,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-public class PrivacyWarningManagerTest
-{
+public class PrivacyWarningManagerTest {
     private Client client;
     private RunealyticsConfig config;
     private ChatMessageManager chat;
@@ -45,8 +44,7 @@ public class PrivacyWarningManagerTest
     private static final PrivacyWarningManager.WildPanel W_NONE = PrivacyWarningManager.WildPanel.NONE;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         client = mock(Client.class);
         config = mock(RunealyticsConfig.class);
         chat = mock(ChatMessageManager.class);
@@ -62,15 +60,13 @@ public class PrivacyWarningManagerTest
         when(config.playerVisibility()).thenAnswer(i -> visibility);
         when(config.showPublicStatusWarnings()).thenAnswer(i -> warnings);
         when(config.privacyWarningDismissedAccounts()).thenAnswer(i -> rememberedCsv);
-        doAnswer(i ->
-        {
+        doAnswer(i -> {
             visibility = i.getArgument(0);
             privacy.reloadConfig();                 // RuneLite posts ConfigChanged → plugin reloads + syncs
             sync();
             return null;
         }).when(config).playerVisibility(any(PrivacySetting.class));
-        doAnswer(i ->
-        {
+        doAnswer(i -> {
             rememberedCsv = i.getArgument(0);
             return null;
         }).when(config).privacyWarningDismissedAccounts(anyString());
@@ -81,8 +77,7 @@ public class PrivacyWarningManagerTest
         privacy = newManager();
     }
 
-    private PrivacyWarningManager newManager()
-    {
+    private PrivacyWarningManager newManager() {
         PrivacyWarningManager m = new PrivacyWarningManager(client, config, chat);
         m.setClock(() -> now);
         privacy = m;
@@ -91,31 +86,26 @@ public class PrivacyWarningManagerTest
     }
 
     /** What RuneAlyticsPlugin.syncPrivacySettings does: send the effective visibility. */
-    private void sync()
-    {
+    private void sync() {
         syncs.add(privacy.syncStarted(privacy.effectiveVisibility()));
     }
 
-    private PrivacyWarningManager.SyncTicket lastSync()
-    {
+    private PrivacyWarningManager.SyncTicket lastSync() {
         return syncs.get(syncs.size() - 1);
     }
 
-    private void ticks(int n)
-    {
+    private void ticks(int n) {
         for (int i = 0; i < n; i++) privacy.onGameTick();
     }
 
-    private String chatText(int times)
-    {
+    private String chatText(int times) {
         ArgumentCaptor<QueuedMessage> msg = ArgumentCaptor.forClass(QueuedMessage.class);
         verify(chat, times(times)).queue(msg.capture());
         return msg.getValue().getRuneLiteFormattedMessage();
     }
 
     @Test
-    public void outsideTheWildernessOnlyTheChatLineShows()
-    {
+    public void outsideTheWildernessOnlyTheChatLineShows() {
         ticks(1);
         assertFalse("no eye outside the Wilderness", privacy.showEyeAbovePlayer());
         assertFalse(privacy.showCornerEye());
@@ -134,8 +124,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void nothingShowsWhileLoggedOut()
-    {
+    public void nothingShowsWhileLoggedOut() {
         name = null;
         ticks(1);
         assertFalse(privacy.showEyeAbovePlayer());
@@ -144,8 +133,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void switchingToPublicSendsTheChatLineAgain()
-    {
+    public void switchingToPublicSendsTheChatLineAgain() {
         visibility = PrivacySetting.PRIVATE;
         privacy.reloadConfig();
         ticks(1);
@@ -156,8 +144,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void inTheWildernessTheEyeAndWarningsShow()
-    {
+    public void inTheWildernessTheEyeAndWarningsShow() {
         ticks(1);
         wilderness = 1;
         ticks(1);
@@ -174,10 +161,8 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void privateOrFriendsShowsNothing()
-    {
-        for (PrivacySetting s : new PrivacySetting[]{PrivacySetting.PRIVATE, PrivacySetting.FRIENDS})
-        {
+    public void privateOrFriendsShowsNothing() {
+        for (PrivacySetting s : new PrivacySetting[]{PrivacySetting.PRIVATE, PrivacySetting.FRIENDS}) {
             visibility = s;
             privacy.reloadConfig();
             wilderness = 1;
@@ -193,8 +178,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void warningsOffHidesEverythingButKeepsOnlineStatus()
-    {
+    public void warningsOffHidesEverythingButKeepsOnlineStatus() {
         warnings = false;
         privacy.reloadConfig();
         wilderness = 1;
@@ -213,8 +197,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void hideSavesPrivateAndWaitsForTheWebsite()
-    {
+    public void hideSavesPrivateAndWaitsForTheWebsite() {
         wilderness = 1;
         ticks(1);
         privacy.makePrivate();
@@ -231,8 +214,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void failedSyncShowsRetry()
-    {
+    public void failedSyncShowsRetry() {
         wilderness = 1;
         ticks(1);
         privacy.makePrivate();
@@ -247,8 +229,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void staleOrOtherAccountResultsAreIgnored()
-    {
+    public void staleOrOtherAccountResultsAreIgnored() {
         wilderness = 1;
         ticks(1);
         privacy.makePrivate();
@@ -267,8 +248,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void dismissAndCloseLastForThisTripRememberIsPerAccount()
-    {
+    public void dismissAndCloseLastForThisTripRememberIsPerAccount() {
         ticks(1);
         wilderness = 1;
         ticks(1);
@@ -314,8 +294,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void rememberedDismissalSurvivesRestartAndCanBeReset()
-    {
+    public void rememberedDismissalSurvivesRestartAndCanBeReset() {
         rememberedCsv = "rune alytics";
         PrivacyWarningManager restarted = newManager();
         wilderness = 1;
@@ -332,8 +311,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void wildernessTripHidesUntilAConfirmedExit()
-    {
+    public void wildernessTripHidesUntilAConfirmedExit() {
         ticks(1);
         wilderness = 1;
         ticks(1);
@@ -368,8 +346,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void tripEndDoesNotResumeIfSavedChangedMeanwhile()
-    {
+    public void tripEndDoesNotResumeIfSavedChangedMeanwhile() {
         ticks(1);
         wilderness = 1;
         ticks(1);
@@ -385,8 +362,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void restorePublicAndMakePrivateFromTheWilderness()
-    {
+    public void restorePublicAndMakePrivateFromTheWilderness() {
         ticks(1);
         wilderness = 1;
         ticks(1);
@@ -404,8 +380,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void accountSwitchClearsTheTrip()
-    {
+    public void accountSwitchClearsTheTrip() {
         ticks(1);
         wilderness = 1;
         ticks(1);
@@ -419,8 +394,7 @@ public class PrivacyWarningManagerTest
     }
 
     @Test
-    public void parsesRememberedAccounts()
-    {
+    public void parsesRememberedAccounts() {
         assertEquals(2, PrivacyWarningManager.parseAccounts(" Rune Alytics ,zezima,, ").size());
         assertTrue(PrivacyWarningManager.parseAccounts("Rune Alytics").contains("rune alytics"));
         assertTrue(PrivacyWarningManager.parseAccounts(null).isEmpty());

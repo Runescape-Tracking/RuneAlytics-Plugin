@@ -15,32 +15,27 @@ import java.awt.image.BufferedImage;
  * any game background; the crossed-out variant (hidden) has a grey iris and a
  * slash.
  */
-final class PrivacyEyeIcon
-{
+final class PrivacyEyeIcon {
     static final Color AMBER = new Color(255, 176, 32);
     private static final Color IRIS_HIDDEN = new Color(140, 140, 140);
     private static final Color SLASH = new Color(235, 235, 235);
     private static final Color OUTLINE = new Color(0, 0, 0, 210);
 
-    private PrivacyEyeIcon()
-    {
+    private PrivacyEyeIcon() {
     }
 
     /** An amber eye {@code width} pixels wide (height is about 60% of that). */
-    static BufferedImage create(int width)
-    {
+    static BufferedImage create(int width) {
         return create(width, false);
     }
 
     /** As {@link #create(int)}; {@code crossed} draws the "hidden" eye with a slash. */
-    static BufferedImage create(int width, boolean crossed)
-    {
+    static BufferedImage create(int width, boolean crossed) {
         int w = Math.max(12, width);
         int h = Math.max(8, Math.round(w * 0.6f));
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
-        try
-        {
+        try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             float pad = Math.max(1.5f, w / 16f);
@@ -69,8 +64,7 @@ final class PrivacyEyeIcon
             g.setStroke(new BasicStroke(Math.max(1.5f, w / 14f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(almond);
 
-            if (crossed)
-            {
+            if (crossed) {
                 float sw = Math.max(1.5f, w / 12f);
                 g.setStroke(new BasicStroke(sw + 2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.setColor(OUTLINE);
@@ -79,9 +73,7 @@ final class PrivacyEyeIcon
                 g.setColor(SLASH);
                 g.draw(new Line2D.Float(left + pad, h - pad, right - pad, pad));
             }
-        }
-        finally
-        {
+        } finally {
             g.dispose();
         }
         return img;

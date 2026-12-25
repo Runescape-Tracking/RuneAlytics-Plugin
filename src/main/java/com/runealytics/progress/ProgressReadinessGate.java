@@ -18,10 +18,8 @@ package com.runealytics.progress;
  * After {@link #MAX_TICKS} the gate reports {@link Status#TIMED_OUT} and the tracker
  * accepts whatever categories passed, marking the rest unavailable.</p>
  */
-public final class ProgressReadinessGate
-{
-    public enum Status
-    {
+public final class ProgressReadinessGate {
+    public enum Status {
         /** Not logged in / suspended (e.g. hopping). */
         INACTIVE,
         /** Logged in, conditions not met yet. */
@@ -44,8 +42,7 @@ public final class ProgressReadinessGate
     private long lastVarChangeTick = Long.MIN_VALUE;
 
     /** Called on LOGGED_IN (including after a world hop). */
-    public void begin(long tick)
-    {
+    public void begin(long tick) {
         active = true;
         ready = false;
         loggedInTick = tick;
@@ -53,30 +50,25 @@ public final class ProgressReadinessGate
     }
 
     /** Called on logout, hop or shutdown. */
-    public void suspend()
-    {
+    public void suspend() {
         active = false;
         ready = false;
     }
 
-    public void onVarChanged(long tick)
-    {
+    public void onVarChanged(long tick) {
         lastVarChangeTick = tick;
     }
 
     /** Marks the first usable scan as applied. */
-    public void markReady()
-    {
+    public void markReady() {
         if (active) ready = true;
     }
 
-    public boolean isReady()
-    {
+    public boolean isReady() {
         return active && ready;
     }
 
-    public boolean isActive()
-    {
+    public boolean isActive() {
         return active;
     }
 
@@ -85,14 +77,12 @@ public final class ProgressReadinessGate
      * @param identityKnown  local player present and account hash available
      * @param baselineLoaded the account's local baseline has been loaded from disk
      */
-    public Status evaluate(long tick, boolean identityKnown, boolean baselineLoaded)
-    {
+    public Status evaluate(long tick, boolean identityKnown, boolean baselineLoaded) {
         if (!active) return Status.INACTIVE;
         if (ready) return Status.READY;
 
         long elapsed = tick - loggedInTick;
-        if (!identityKnown || !baselineLoaded)
-        {
+        if (!identityKnown || !baselineLoaded) {
             // Without identity we cannot scope data to an account; keep waiting
             // (no time-out: nothing may be captured for an unknown account).
             return Status.WAITING;

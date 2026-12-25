@@ -31,8 +31,7 @@ import static org.mockito.Mockito.when;
  * the client thread without racing {@code ClientThread.invoke} when the caller
  * is already on a background executor.
  */
-public class LootTrackerManagerLootPathTest
-{
+public class LootTrackerManagerLootPathTest {
     private Client client;
     private ClientThread clientThread;
     private ItemManager itemManager;
@@ -42,8 +41,7 @@ public class LootTrackerManagerLootPathTest
     private LootTrackerManager manager;
 
     @Before
-    public void setUp()
-    {
+    public void setUp() {
         client = mock(Client.class);
         clientThread = mock(ClientThread.class);
         itemManager = mock(ItemManager.class);
@@ -87,29 +85,24 @@ public class LootTrackerManagerLootPathTest
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 executor,
-                new Gson(),
-                mock(DoomEncounterTracker.class),
-                mock(GroundItemAttributor.class));
+                new Gson());
     }
 
-    private void runInvokeInline()
-    {
+    private void runInvokeInline() {
         doAnswer(inv -> {
             ((Runnable) inv.getArgument(0)).run();
             return true;
         }).when(clientThread).invoke(any(Runnable.class));
     }
 
-    private static List<ItemStack> whip()
-    {
+    private static List<ItemStack> whip() {
         return Collections.singletonList(new ItemStack(4151, 1));
     }
 
     // ── processNpcLootDeferred ──────────────────────────────────────────────
 
     @Test
-    public void processNpcLootDeferred_recordsBossKillWhenInvokeRunsInline()
-    {
+    public void processNpcLootDeferred_recordsBossKillWhenInvokeRunsInline() {
         manager.processNpcLootDeferred("Zulrah", 2042, 725, 330, whip(), null);
 
         LootStorageData.BossKillData b = storage.getCurrentData().getBossKills().get("Zulrah");
@@ -120,8 +113,7 @@ public class LootTrackerManagerLootPathTest
     }
 
     @Test
-    public void processNpcLootDeferred_queuedInvoke_doesNotRecordUntilCallbackRuns()
-    {
+    public void processNpcLootDeferred_queuedInvoke_doesNotRecordUntilCallbackRuns() {
         AtomicReference<Runnable> queued = new AtomicReference<>();
         doAnswer(inv -> {
             queued.set(inv.getArgument(0));
@@ -139,8 +131,7 @@ public class LootTrackerManagerLootPathTest
     }
 
     @Test
-    public void processNpcLootDeferred_filtersNonBossWhenTrackAllNpcsOff()
-    {
+    public void processNpcLootDeferred_filtersNonBossWhenTrackAllNpcsOff() {
         manager.processNpcLootDeferred("Goblin", 1, 2, 330, whip(), null);
 
         assertNull(storage.getCurrentData().getBossKills().get("Goblin"));
@@ -148,8 +139,7 @@ public class LootTrackerManagerLootPathTest
     }
 
     @Test
-    public void processNpcLootDeferred_disabledTracking_isNoOp()
-    {
+    public void processNpcLootDeferred_disabledTracking_isNoOp() {
         when(config.enableLootTracking()).thenReturn(false);
 
         manager.processNpcLootDeferred("Zulrah", 2042, 725, 330, whip(), null);
@@ -159,8 +149,7 @@ public class LootTrackerManagerLootPathTest
     }
 
     @Test
-    public void processNpcLootDeferred_nullItems_recordsEmptyKill()
-    {
+    public void processNpcLootDeferred_nullItems_recordsEmptyKill() {
         manager.processNpcLootDeferred("Zulrah", 2042, 725, 330, null, null);
 
         LootStorageData.BossKillData b = storage.getCurrentData().getBossKills().get("Zulrah");
@@ -171,8 +160,7 @@ public class LootTrackerManagerLootPathTest
     // ── upgradeRecentZeroLootKillDeferred ───────────────────────────────────
 
     @Test
-    public void upgradeRecentZeroLootKill_attachesDropsToEmptyLastKill()
-    {
+    public void upgradeRecentZeroLootKill_attachesDropsToEmptyLastKill() {
         manager.processNpcLootDeferred("Zulrah", 2042, 725, 330, Collections.emptyList(), null);
 
         assertTrue(manager.upgradeRecentZeroLootKillDeferred("Zulrah", whip()));
@@ -184,8 +172,7 @@ public class LootTrackerManagerLootPathTest
     }
 
     @Test
-    public void upgradeRecentZeroLootKill_rejectsWhenLastKillAlreadyHasDrops()
-    {
+    public void upgradeRecentZeroLootKill_rejectsWhenLastKillAlreadyHasDrops() {
         manager.processNpcLootDeferred("Zulrah", 2042, 725, 330, whip(), null);
 
         assertFalse(manager.upgradeRecentZeroLootKillDeferred("Zulrah", whip()));
@@ -194,50 +181,13 @@ public class LootTrackerManagerLootPathTest
     }
 
     @Test
-    public void upgradeRecentZeroLootKill_normalizesRawNpcName()
-    {
+    public void upgradeRecentZeroLootKill_normalizesRawNpcName() {
         manager.processNpcLootDeferred("Duke Sucellus", 12191, 1207, 330,
                 Collections.emptyList(), null);
 
-        assertTrue(manager.upgradeRecentZeroLootKillDeferred("duke", whip()));
+        assertTrue(manager.upgradeRecentZeroLootKillDeferred("Duke Sucellus (awakened)", whip()));
 
         assertEquals(1, storage.getCurrentData().getBossKills()
                 .get("Duke Sucellus").getKills().get(0).getDrops().size());
-    }
-
-    // ── Araxxor: loot comes from harvesting the corpse ──────────────────────
-
-    private static net.runelite.api.NPC araxxor()
-    {
-        net.runelite.api.NPC npc = mock(net.runelite.api.NPC.class);
-        when(npc.getName()).thenReturn("Araxxor");
-        when(npc.getId()).thenReturn(13668);
-        when(npc.getCombatLevel()).thenReturn(890);
-        return npc;
-    }
-
-    @Test
-    public void araxxorHarvestFillsTheZeroDropKill()
-    {
-        manager.processZeroLootKill(araxxor());          // the death: no drops yet
-        LootStorageData.BossKillData b = storage.getCurrentData().getBossKills().get("Araxxor");
-        assertEquals(1, b.getKills().size());
-        assertTrue(b.getKills().get(0).getDrops().isEmpty());
-
-        manager.processAraxxorHarvest(whip());          // "Harvest" on the corpse
-
-        b = storage.getCurrentData().getBossKills().get("Araxxor");
-        assertEquals("same kill, not a second one", 1, b.getKills().size());
-        assertEquals(1, b.getKills().get(0).getDrops().size());
-        assertEquals(4151, b.getKills().get(0).getDrops().get(0).getItemId());
-    }
-
-    @Test
-    public void araxxorHarvestWithoutASeenDeathRecordsTheKill()
-    {
-        manager.processAraxxorHarvest(whip());
-        LootStorageData.BossKillData b = storage.getCurrentData().getBossKills().get("Araxxor");
-        assertEquals(1, b.getKills().size());
-        assertEquals(1, b.getKills().get(0).getDrops().size());
     }
 }

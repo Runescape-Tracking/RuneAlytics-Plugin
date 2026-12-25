@@ -63,8 +63,7 @@ import java.util.function.LongSupplier;
  */
 @Slf4j
 @Singleton
-public class PrivacyWarningManager
-{
+public class PrivacyWarningManager {
     static final String CHAT_WARNING =
             "RuneAlytics — Your online status is public. Open RuneAlytics → Privacy to change it.";
     static final Color WARNING_RED = new Color(255, 70, 70);
@@ -82,14 +81,12 @@ public class PrivacyWarningManager
     private enum Update { NONE, APPLYING, HIDDEN, FAILED }
 
     /** One privacy sync request; results of older tickets are ignored. */
-    static final class SyncTicket
-    {
+    static final class SyncTicket {
         final long seq;
         final String account;
         final PrivacySetting sent;
 
-        SyncTicket(long seq, String account, PrivacySetting sent)
-        {
+        SyncTicket(long seq, String account, PrivacySetting sent) {
             this.seq = seq;
             this.account = account;
             this.sent = sent;
@@ -123,15 +120,13 @@ public class PrivacyWarningManager
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     @Inject
-    public PrivacyWarningManager(Client client, RunealyticsConfig config, ChatMessageManager chatMessageManager)
-    {
+    public PrivacyWarningManager(Client client, RunealyticsConfig config, ChatMessageManager chatMessageManager) {
         this.client = client;
         this.config = config;
         this.chatMessageManager = chatMessageManager;
     }
 
-    void setClock(LongSupplier clock)
-    {
+    void setClock(LongSupplier clock) {
         this.clock = clock;
     }
 
@@ -143,8 +138,7 @@ public class PrivacyWarningManager
      * @param openSettings opens the RuneAlytics sidebar on Settings (run on the EDT)
      * @param resync       re-sends the privacy settings using {@link #effectiveVisibility()}
      */
-    public synchronized void start(Runnable openSettings, Runnable resync)
-    {
+    public synchronized void start(Runnable openSettings, Runnable resync) {
         this.openSettings = openSettings != null ? openSettings : () -> { };
         this.resync = resync != null ? resync : () -> { };
         chatWarnedThisSession.clear();
@@ -161,22 +155,19 @@ public class PrivacyWarningManager
     }
 
     /** Plugin shutDown. */
-    public void stop()
-    {
+    public void stop() {
         listeners.clear();
         openSettings = () -> { };
         resync = () -> { };
     }
 
     /** GameState LOGGED_IN (also fires on region loads). */
-    public synchronized void onLoggedIn()
-    {
+    public synchronized void onLoggedIn() {
         if (account == null) loginPending = true;
     }
 
     /** GameState LOGIN_SCREEN. Pending results for this account are dropped; a trip survives a relog. */
-    public synchronized void onLoggedOut()
-    {
+    public synchronized void onLoggedOut() {
         account = null;
         inWilderness = false;
         update = Update.NONE;
@@ -186,8 +177,7 @@ public class PrivacyWarningManager
     }
 
     /** Client thread, once per game tick. */
-    public void onGameTick()
-    {
+    public void onGameTick() {
         Player me = client.getLocalPlayer();
         String name = me != null ? CurrentPlayerIdentityService.normalizeUsername(me.getName()) : null;
         boolean rawWild = client.getVarbitValue(VarbitID.INSIDE_WILDERNESS) == 1;
@@ -195,62 +185,48 @@ public class PrivacyWarningManager
         boolean needResync = false;
         String chat = null;
 
-        synchronized (this)
-        {
-            if (name != null && !name.equals(account))
-            {
+        synchronized (this) {
+            if (name != null && !name.equals(account)) {
                 account = name;
                 changed = true;
                 update = Update.NONE;
                 wildPanelClosed = false;
-                if (tripHidden && !name.equals(tripAccount))
-                {
+                if (tripHidden && !name.equals(tripAccount)) {
                     endTrip();
                     needResync = true;
                 }
             }
-            if (account != null && loginPending)
-            {
+            if (account != null && loginPending) {
                 loginPending = false;
                 if (warningsOn && isSavedPublic() && !remembered.contains(account)
-                        && chatWarnedThisSession.add(account))
-                {
+                        && chatWarnedThisSession.add(account)) {
                     chat = CHAT_WARNING;
                 }
             }
 
-            if (account != null)
-            {
-                if (rawWild)
-                {
+            if (account != null) {
+                if (rawWild) {
                     ticksOutside = 0;
-                    if (!inWilderness)
-                    {
+                    if (!inWilderness) {
                         inWilderness = true;
                         wildPanelClosed = false;
                         changed = true;
                     }
-                }
-                else if (++ticksOutside >= EXIT_CONFIRM_TICKS)
-                {
-                    if (inWilderness)
-                    {
+                } else if (++ticksOutside >= EXIT_CONFIRM_TICKS) {
+                    if (inWilderness) {
                         inWilderness = false;
                         changed = true;
                     }
-                    if (tripHidden)
-                    {
+                    if (tripHidden) {
                         endTrip();
                         if (update != Update.FAILED) update = Update.NONE;
                         needResync = isSavedPublic();
                         changed = true;
-                        log.debug("[Privacy] left the Wilderness: trip override ended");
                     }
                 }
             }
 
-            if (update == Update.HIDDEN && clock.getAsLong() - hiddenAt >= HIDDEN_SHOW_MS)
-            {
+            if (update == Update.HIDDEN && clock.getAsLong() - hiddenAt >= HIDDEN_SHOW_MS) {
                 update = Update.NONE;
                 changed = true;
             }
@@ -262,16 +238,13 @@ public class PrivacyWarningManager
     }
 
     /** A RuneAlytics config key changed (Online Status, warnings toggle, remembered dismissals). */
-    public void reloadConfig()
-    {
+    public void reloadConfig() {
         boolean switchedToPublic;
-        synchronized (this)
-        {
+        synchronized (this) {
             boolean wasPublic = isSavedPublic();
             loadConfig();
             switchedToPublic = !wasPublic && isSavedPublic() && account != null && warningsOn;
-            if (!isSavedPublic() && tripHidden)
-            {
+            if (!isSavedPublic() && tripHidden) {
                 endTrip();          // saved setting no longer public: nothing to override
             }
         }
@@ -279,8 +252,7 @@ public class PrivacyWarningManager
         fireChanged();
     }
 
-    private void loadConfig()
-    {
+    private void loadConfig() {
         PrivacySetting v = config.playerVisibility();
         saved = v != null ? v : PrivacySetting.PUBLIC;
         warningsOn = config.showPublicStatusWarnings();
@@ -293,36 +265,27 @@ public class PrivacyWarningManager
      * What the website should be told right now: the saved setting, or Private
      * while a Wilderness trip override is active.
      */
-    public PrivacySetting effectiveVisibility()
-    {
+    public PrivacySetting effectiveVisibility() {
         PrivacySetting s = saved;
         return tripHidden && s == PrivacySetting.PUBLIC ? PrivacySetting.PRIVATE : s;
     }
 
     /** The plugin is about to send {@code sent} to the website. */
-    public synchronized SyncTicket syncStarted(PrivacySetting sent)
-    {
+    public synchronized SyncTicket syncStarted(PrivacySetting sent) {
         return new SyncTicket(++syncSeq, account, sent);
     }
 
     /** Result of a privacy sync ({@code ok} = website accepted it). Any thread. */
-    public void syncFinished(SyncTicket t, boolean ok)
-    {
-        synchronized (this)
-        {
+    public void syncFinished(SyncTicket t, boolean ok) {
+        synchronized (this) {
             if (t == null || t.seq != syncSeq || !Objects.equals(t.account, account)) return;
             if (update != Update.APPLYING && update != Update.FAILED) return;
-            if (t.sent == PrivacySetting.PUBLIC)
-            {
+            if (t.sent == PrivacySetting.PUBLIC) {
                 update = Update.NONE;
-            }
-            else if (ok)
-            {
+            } else if (ok) {
                 update = Update.HIDDEN;
                 hiddenAt = clock.getAsLong();
-            }
-            else
-            {
+            } else {
                 update = Update.FAILED;
                 log.debug("[Privacy] could not confirm the private status with the website");
             }
@@ -333,29 +296,22 @@ public class PrivacyWarningManager
     // ── Actions (banner, overlay clicks / menus) ─────────────────────────────
 
     /** "Hide" (banner) / "Make private": saves Online Status = Private through the normal settings + sync. */
-    public void makePrivate()
-    {
-        synchronized (this)
-        {
+    public void makePrivate() {
+        synchronized (this) {
             update = Update.APPLYING;
             endTrip();
         }
         fireChanged();
-        if (saved == PrivacySetting.PRIVATE)
-        {
+        if (saved == PrivacySetting.PRIVATE) {
             resync.run();           // already saved: just confirm with the website
-        }
-        else
-        {
+        } else {
             config.playerVisibility(PrivacySetting.PRIVATE);   // ConfigChanged → plugin syncs
         }
     }
 
     /** "Hide for this trip": temporary Private until the player has left the Wilderness. */
-    public void hideForTrip()
-    {
-        synchronized (this)
-        {
+    public void hideForTrip() {
+        synchronized (this) {
             if (!inWilderness || !isSavedPublic() || account == null) return;
             tripHidden = true;
             tripAccount = account;
@@ -366,10 +322,8 @@ public class PrivacyWarningManager
     }
 
     /** "Restore public": ends the trip override now (sharing resumes only if saved is still Public). */
-    public void restorePublic()
-    {
-        synchronized (this)
-        {
+    public void restorePublic() {
+        synchronized (this) {
             if (!tripHidden) return;
             endTrip();
             update = Update.NONE;
@@ -379,10 +333,8 @@ public class PrivacyWarningManager
     }
 
     /** "Retry" after a failed sync. */
-    public void retry()
-    {
-        synchronized (this)
-        {
+    public void retry() {
+        synchronized (this) {
             update = Update.APPLYING;
         }
         fireChanged();
@@ -390,8 +342,7 @@ public class PrivacyWarningManager
     }
 
     /** Close (X) on the Wilderness panel: panel and sidebar box hidden until the player next enters. */
-    public void closeWildernessPanel()
-    {
+    public void closeWildernessPanel() {
         dismiss(false);
     }
 
@@ -400,21 +351,17 @@ public class PrivacyWarningManager
      * {@code remember} = "Remember dismissal" (saved for this account): from then on
      * only the small top-right eye shows in the Wilderness.
      */
-    public void dismiss(boolean remember)
-    {
+    public void dismiss(boolean remember) {
         String acct;
-        synchronized (this)
-        {
+        synchronized (this) {
             acct = account;
             if (acct == null) return;
             wildPanelClosed = true;
             if (update == Update.HIDDEN || update == Update.FAILED) update = Update.NONE;
         }
-        if (remember)
-        {
+        if (remember) {
             Set<String> next = new LinkedHashSet<>(remembered);
-            if (next.add(acct))
-            {
+            if (next.add(acct)) {
                 remembered = Collections.unmodifiableSet(next);
                 config.privacyWarningDismissedAccounts(String.join(",", next));
             }
@@ -423,10 +370,8 @@ public class PrivacyWarningManager
     }
 
     /** Settings → "Reset remembered dismissal": every account sees the warnings again. */
-    public void resetRememberedDismissals()
-    {
-        synchronized (this)
-        {
+    public void resetRememberedDismissals() {
+        synchronized (this) {
             remembered = Collections.emptySet();
             wildPanelClosed = false;
         }
@@ -435,65 +380,50 @@ public class PrivacyWarningManager
     }
 
     /** Opens the RuneAlytics sidebar on Settings (Privacy). */
-    public void openPrivacySettings()
-    {
+    public void openPrivacySettings() {
         SwingUtilities.invokeLater(openSettings);
     }
 
     // ── State read by the overlays / banner ──────────────────────────────────
 
-    private boolean active()
-    {
+    private boolean active() {
         return warningsOn && account != null;
     }
 
-    private boolean isSavedPublic()
-    {
+    private boolean isSavedPublic() {
         return saved == PrivacySetting.PUBLIC;
     }
 
-    private boolean effectivelyPublic()
-    {
+    private boolean effectivelyPublic() {
         return isSavedPublic() && !tripHidden;
     }
 
-    private boolean isRemembered()
-    {
+    private boolean isRemembered() {
         String a = account;
         return a != null && remembered.contains(a);
     }
 
-    public boolean hasRememberedDismissals()
-    {
+    public boolean hasRememberedDismissals() {
         return !remembered.isEmpty();
     }
 
-    public boolean isInWilderness()
-    {
-        return inWilderness;
-    }
-
-    public boolean isTripHidden()
-    {
+    public boolean isTripHidden() {
         return tripHidden;
     }
 
     /** Amber eye above the local player: in the Wilderness, until Remember dismissal. */
-    public boolean showEyeAbovePlayer()
-    {
+    public boolean showEyeAbovePlayer() {
         return active() && inWilderness && effectivelyPublic() && !isRemembered();
     }
 
     /** Top-right "Public status" eye: in the Wilderness after Remember dismissal (when the panel isn't up). */
-    public boolean showCornerEye()
-    {
+    public boolean showCornerEye() {
         return active() && inWilderness && effectivelyPublic() && isRemembered()
                 && wildernessPanel() == WildPanel.NONE;
     }
 
     /** The top-right Wilderness panel (nothing outside the Wilderness). */
-    public WildPanel wildernessPanel()
-    {
+    public WildPanel wildernessPanel() {
         if (!active() || !inWilderness || wildPanelClosed) return WildPanel.NONE;
         Update u = update;
         if (u == Update.APPLYING) return WildPanel.APPLYING;
@@ -504,8 +434,7 @@ public class PrivacyWarningManager
     }
 
     /** The sidebar banner (nothing outside the Wilderness). */
-    public Banner banner()
-    {
+    public Banner banner() {
         if (!active() || !inWilderness) return Banner.NONE;
         Update u = update;
         if (u == Update.APPLYING) return Banner.APPLYING;
@@ -517,36 +446,30 @@ public class PrivacyWarningManager
     }
 
     /** Called (on any thread) whenever what should be shown may have changed. */
-    public void addListener(Runnable r)
-    {
+    public void addListener(Runnable r) {
         listeners.add(r);
     }
 
-    private void endTrip()
-    {
+    private void endTrip() {
         tripHidden = false;
         tripAccount = null;
     }
 
-    private void fireChanged()
-    {
+    private void fireChanged() {
         for (Runnable r : listeners) r.run();
     }
 
-    private void sendChat(String text)
-    {
+    private void sendChat(String text) {
         chatMessageManager.queue(QueuedMessage.builder()
                 .type(ChatMessageType.CONSOLE)
                 .runeLiteFormattedMessage(ColorUtil.wrapWithColorTag(text, WARNING_RED))
                 .build());
     }
 
-    static Set<String> parseAccounts(String csv)
-    {
+    static Set<String> parseAccounts(String csv) {
         if (csv == null || csv.trim().isEmpty()) return Collections.emptySet();
         Set<String> out = new LinkedHashSet<>();
-        for (String part : csv.split(","))
-        {
+        for (String part : csv.split(",")) {
             String n = CurrentPlayerIdentityService.normalizeUsername(part);
             if (n != null) out.add(n);
         }

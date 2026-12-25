@@ -1,7 +1,6 @@
 package com.runealytics;
 
-public enum PrivacySetting
-{
+public enum PrivacySetting {
     PUBLIC("Public"),
     FRIENDS("Friends"),
     PRIVATE("Private");

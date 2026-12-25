@@ -13,14 +13,12 @@ import java.util.Map;
  * differences across client versions (e.g. skills that may not exist yet simply
  * fall through to the neutral default).</p>
  */
-final class SkillColors
-{
+final class SkillColors {
     private static final Color DEFAULT = new Color(148, 163, 184); // slate
 
     private static final Map<String, Color> BY_NAME = new HashMap<>();
 
-    static
-    {
+    static {
         put("attack",       0xef4444);
         put("strength",     0x22c55e);
         put("defence",      0x3b82f6);
@@ -49,14 +47,12 @@ final class SkillColors
 
     private SkillColors() {}
 
-    private static void put(String name, int rgb)
-    {
+    private static void put(String name, int rgb) {
         BY_NAME.put(name, new Color(rgb));
     }
 
     /** Accent colour for a skill; a neutral slate for anything unmapped. */
-    static Color of(Skill skill)
-    {
+    static Color of(Skill skill) {
         if (skill == null) return DEFAULT;
         Color c = BY_NAME.get(skill.getName().toLowerCase());
         return c != null ? c : DEFAULT;

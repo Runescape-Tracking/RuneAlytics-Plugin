@@ -1,55 +1,31 @@
 package com.runealytics;
 
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.InventoryID;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
-/**
- * Coverage for the {@link RewardSources} widget-to-source lookup table, the
- * single source of truth for reward-chest reading.
- */
-public class RewardSourcesTest
-{
+/** The reward interfaces read while RuneLite's Loot Tracker is off. */
+public class RewardSourcesTest {
     @Test
-    public void containerBackedSource_hasNameAndContainer()
-    {
-        RewardSources.Source cox = RewardSources.BY_WIDGET.get(RewardSources.WIDGET_COX);
-        assertEquals("Chambers of Xeric", cox.displayName);
-        assertEquals(Integer.valueOf(RewardSources.CONTAINER_COX), cox.containerId);
-        assertEquals(0, cox.widgetMaxChildren);
+    public void raidsReadTheirOwnChest() {
+        RewardSources.Source toa = RewardSources.BY_WIDGET.get(InterfaceID.TOA_CHESTS);
+        assertEquals("Tombs of Amascut", toa.displayName);
+        assertEquals(InventoryID.TOA_CHESTS, toa.containerId);
     }
 
     @Test
-    public void widgetWalkedSource_hasNullContainerAndChildBudget()
-    {
-        RewardSources.Source titans = RewardSources.BY_WIDGET.get(RewardSources.WIDGET_ROYAL_TITANS);
-        assertNull(titans.containerId);
-        assertEquals(100, titans.widgetMaxChildren);
+    public void clueCasketsAreNamedAfterTheirTier() {
+        assertNull(RewardSources.BY_WIDGET.get(InterfaceID.TRAIL_REWARDSCREEN).displayName);
     }
 
     @Test
-    public void sourcesHandledInline_areNotInTheMap()
-    {
-        // The clue-scroll reward interface is handled inline, not via BY_WIDGET.
-        assertFalse(RewardSources.BY_WIDGET.containsKey(RewardSources.WIDGET_CLUE));
-        assertNull(RewardSources.BY_WIDGET.get(RewardSources.WIDGET_CLUE));
-    }
-
-    @Test
-    public void mapIsPopulatedWithExpectedSources()
-    {
-        assertTrue(RewardSources.BY_WIDGET.containsKey(RewardSources.WIDGET_BARROWS));
-        assertTrue(RewardSources.BY_WIDGET.containsKey(RewardSources.WIDGET_TOA));
-        assertTrue(RewardSources.BY_WIDGET.containsKey(RewardSources.WIDGET_GAUNTLET));
-        assertEquals("Corrupted Gauntlet",
-                RewardSources.BY_WIDGET.get(RewardSources.WIDGET_CORRUPTED_GAUNTLET).displayName);
-        assertTrue(RewardSources.BY_WIDGET.containsKey(RewardSources.WIDGET_DOOM));
-        RewardSources.Source doom = RewardSources.BY_WIDGET.get(RewardSources.WIDGET_DOOM);
-        assertEquals("Doom of Mokhaiotl", doom.displayName);
-        assertNull(doom.containerId);
-        assertEquals(100, doom.widgetMaxChildren);
+    public void unrelatedScreensAreNotRewards() {
+        // These were once listed as reward screens: a fade effect, the world map, a message box.
+        for (int id : new int[] {InterfaceID.FADE_OVERLAY, InterfaceID.WORLDMAP, InterfaceID.MESSAGEBOX})
+            assertFalse(RewardSources.BY_WIDGET.containsKey(id));
     }
 }
