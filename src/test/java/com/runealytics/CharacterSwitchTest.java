@@ -199,4 +199,102 @@ public class CharacterSwitchTest {
         assertEquals("RuneAlytics-Web", name);
         assertEquals(Collections.emptyList(), w.shutdownNow());
     }
+
+    @Test
+    public void earlyLoggedInDoesNotFetchPreviousCharacterFlags() throws Exception {
+        when(verification.loadAccountToken("zezima")).thenReturn("CODE");
+        when(apiClient.verifyToken("CODE", "zezima")).thenReturn(true);
+        when(apiClient.fetchFeatureFlags("zezima")).thenReturn(flags(true));
+        login("Zezima");
+        verify(apiClient, times(1)).fetchFeatureFlags("zezima");
+
+        gameState(GameState.LOGIN_SCREEN);
+        when(client.getLocalPlayer()).thenReturn(null);
+        gameState(GameState.LOGGED_IN);
+
+        // Must not re-fetch Zezima's flags before the new character has spawned.
+        verify(apiClient, times(1)).fetchFeatureFlags("zezima");
+    }
+
+    @Test
+    public void loggedInFollowedByPlayerSpawnedDoesNotVerifyTwice() throws Exception {
+        when(verification.loadAccountToken("zezima")).thenReturn("CODE");
+        when(apiClient.verifyToken("CODE", "zezima")).thenReturn(true);
+        Player p = mock(Player.class);
+        when(p.getName()).thenReturn("Zezima");
+        when(client.getLocalPlayer()).thenReturn(p);
+
+        gameState(GameState.LOGGED_IN);
+        plugin.onPlayerSpawned(new PlayerSpawned(p));
+
+        verify(apiClient, times(1)).verifyToken("CODE", "zezima");
+    }
+
+    @Test
+    public void lateVerifyAfterResetDoesNotRelink() {
+        state.playing("zezima");
+        state.reset();
+        assertFalse(state.link("zezima", "CODE"));
+        assertFalse(state.isVerified());
+    }
+
+    @Test
+    public void manualAccountLinkFetchesFlagsAndUploadsSavedLoot() throws Exception {
+        when(config.syncLootToServer()).thenReturn(true);
+        when(apiClient.fetchFeatureFlags("zezima")).thenReturn(flags(true));
+        login("Zezima");
+        assertTrue(state.link("zezima", "CODE"));
+
+        plugin.onManualAccountLinked();
+        swing();
+
+        verify(apiClient).fetchFeatureFlags("zezima");
+        verify(lootTrackerPanel).setSyncEnabled(true);
+        verify(lootManager).uploadUnsyncedKills();
+    }
+
+    @Test
+    public void nullNamePlayerSpawnedOnReloginDoesNotSkipVerification() throws Exception {
+        when(verification.loadAccountToken("zezima")).thenReturn("CODE");
+        when(apiClient.verifyToken("CODE", "zezima")).thenReturn(true);
+        when(apiClient.fetchFeatureFlags("zezima")).thenReturn(flags(true));
+        login("Zezima");
+        verify(apiClient, times(1)).verifyToken("CODE", "zezima");
+
+        // Re-login: an early PlayerSpawned arrives before the player's name is populated.
+        gameState(GameState.LOGIN_SCREEN);
+        when(client.getLocalPlayer()).thenReturn(null);
+        gameState(GameState.LOGGED_IN);
+
+        Player unnamed = mock(Player.class);
+        when(unnamed.getName()).thenReturn(null);
+        when(client.getLocalPlayer()).thenReturn(unnamed);
+        plugin.onPlayerSpawned(new PlayerSpawned(unnamed));
+
+        // Subsequent spawn with the real name must still verify and refresh flags.
+        Player named = mock(Player.class);
+        when(named.getName()).thenReturn("Zezima");
+        when(client.getLocalPlayer()).thenReturn(named);
+        plugin.onPlayerSpawned(new PlayerSpawned(named));
+
+        verify(apiClient, times(2)).verifyToken("CODE", "zezima");
+        verify(apiClient, times(2)).fetchFeatureFlags("zezima");
+    }
+
+    @Test
+    public void reloginViaPlayerSpawnedSchedulesLoginLootReconcileOnce() throws Exception {
+        when(config.syncLootToServer()).thenReturn(true);
+        when(verification.loadAccountToken("zezima")).thenReturn("CODE");
+        when(apiClient.verifyToken("CODE", "zezima")).thenReturn(true);
+        when(apiClient.fetchFeatureFlags("zezima")).thenReturn(flags(true));
+
+        login("Zezima");
+        gameState(GameState.LOGIN_SCREEN);
+        login("Zezima");
+
+        verify(executorService, times(2)).schedule(
+                any(Runnable.class),
+                org.mockito.ArgumentMatchers.eq(6_000L),
+                org.mockito.ArgumentMatchers.eq(TimeUnit.MILLISECONDS));
+    }
 }

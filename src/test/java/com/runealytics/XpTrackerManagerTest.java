@@ -230,4 +230,30 @@ public class XpTrackerManagerTest {
         manager.flushImmediate();
         sentInTotal(0);
     }
+
+    @Test
+    public void shutdownCancelsRetryAndStopsLateAnswersFromRescheduling() {
+        window();
+        lastSent().answer.accept(XpBatchResult.COUNTED_ONCE);
+
+        // First unanswered batch schedules a 60s retry; shutdown cancels it.
+        window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(1)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
+
+        // A flush sent right before shutdown whose answer arrives after shutdown must not reschedule.
+        window();
+        Sent shutdownFlush = lastSent();
+        manager.shutdown();
+        verify(future, atLeastOnce()).cancel(false);
+
+        shutdownFlush.answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(1)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
+
+        // Re-enabling re-arms retries cleanly.
+        manager.start();
+        window();
+        lastSent().answer.accept(XpBatchResult.NO_ANSWER);
+        verify(executor, times(2)).schedule(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS));
+    }
 }

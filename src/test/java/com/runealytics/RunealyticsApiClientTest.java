@@ -106,6 +106,20 @@ public class RunealyticsApiClientTest {
     }
 
     @Test
+    public void verifyToken_htmlFirewallPage_isNotARejectedCode() throws Exception {
+        server.enqueue(new MockResponse()
+                .setResponseCode(403)
+                .addHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody("<html><body>Access denied</body></html>"));
+        try {
+            client.verifyToken("abc", "rsn");
+            org.junit.Assert.fail("HTML firewall 403 must not count as a wrong code");
+        } catch (java.io.IOException e) {
+            assertTrue(e.getMessage().contains("403"));
+        }
+    }
+
+    @Test
     public void refusedUpload_isShownOncePerLogin() throws Exception {
         java.util.List<String> shown = new java.util.ArrayList<>();
         state.setLoggedIn(true);

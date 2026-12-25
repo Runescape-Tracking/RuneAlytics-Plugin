@@ -196,8 +196,10 @@ public class RunealyticsApiClient {
             public void onResponse(Call call, Response response) {
                 try {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful())
+                    if (!response.isSuccessful()) {
+                        state.uploadRefused(response.code(), responseBody);
                         log.debug("[XP Session] FAILED HTTP {} — {}", response.code(), responseBody);
+                    }
                 } catch (IOException e) {
                     log.debug("[XP Session] Could not read response body: {}", e.getMessage());
                 } finally {
@@ -277,8 +279,10 @@ public class RunealyticsApiClient {
                 boolean ok = response.isSuccessful();
                 try {
                     String responseBody = response.body() != null ? response.body().string() : "";
-                    if (!ok)
+                    if (!ok) {
+                        state.uploadRefused(response.code(), responseBody);
                         log.debug("[Privacy] FAILED HTTP {} — {}", response.code(), responseBody);
+                    }
                 } catch (IOException e) {
                     log.debug("[Privacy] Could not read response body: {}", e.getMessage());
                 } finally {
@@ -410,6 +414,7 @@ public class RunealyticsApiClient {
                         RuneAlyticsLogGate.setVerbose(RuneAlyticsLogGate.parseDebugLogging(gson, responseBody));
                         followedNews.accept(responseBody);
                     } else {
+                        state.uploadRefused(response.code(), responseBody);
                         log.debug("[Heartbeat] FAILED HTTP {} — {}", response.code(), responseBody);
                     }
                 } catch (IOException | RuntimeException e) {
@@ -559,7 +564,11 @@ public class RunealyticsApiClient {
             String error = (serverMsg != null && !serverMsg.isEmpty())
                     ? serverMsg
                     : "Verification failed (HTTP " + response.code() + ").";
-            if (RuneAlyticsHttp.isTemporary(response.code())) throw new IOException(error);
+            String contentType = response.header("Content-Type", "");
+            boolean htmlPage = (contentType != null
+                    && contentType.toLowerCase(java.util.Locale.ROOT).contains("text/html"))
+                    || responseBody.trim().startsWith("<");
+            if (RuneAlyticsHttp.isTemporary(response.code()) || htmlPage) throw new IOException(error);
             return error;
         }
     }
@@ -630,7 +639,11 @@ public class RunealyticsApiClient {
                 .addHeader("Accept",        "application/json")
                 .build();
         try (Response response = httpClient.newCall(request).execute()) {
-            if (!response.isSuccessful()) log.debug("[Clan] {} FAILED HTTP {}", path, response.code());
+            if (!response.isSuccessful()) {
+                String body = response.body() != null ? response.body().string() : "";
+                state.uploadRefused(response.code(), body);
+                log.debug("[Clan] {} FAILED HTTP {}", path, response.code());
+            }
             return response.isSuccessful();
         } catch (IOException e) {
             log.debug("[Clan] {} network failure: {}", path, e.getMessage());

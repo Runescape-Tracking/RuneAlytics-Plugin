@@ -63,6 +63,11 @@ public class RuneAlyticsSettingsPanel extends JPanel {
     private JLabel     connectionBodyLabel;
 
     private final PrivacyWarningManager privacyWarnings;
+    private volatile Runnable           onAccountLinked;
+
+    void setOnAccountLinked(Runnable onAccountLinked) {
+        this.onAccountLinked = onAccountLinked;
+    }
 
     @Inject
     public RuneAlyticsSettingsPanel(
@@ -721,7 +726,11 @@ public class RuneAlyticsSettingsPanel extends JPanel {
             SwingUtilities.invokeLater(() -> {
                 if (verified) {
                     verificationPanel.saveAccountToken(rsn, code);
-                    if (state.link(rsn, code)) config.authToken(code);
+                    if (state.link(rsn, code)) {
+                        config.authToken(code);
+                        Runnable callback = onAccountLinked;
+                        if (callback != null) callback.run();
+                    }
 
                     rebuild();
                 } else {

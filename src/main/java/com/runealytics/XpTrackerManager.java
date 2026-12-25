@@ -88,11 +88,13 @@ public class XpTrackerManager {
     private static final long MAX_HELD_MS = TimeUnit.DAYS.toMillis(1);
     private static final int RETRY_SECONDS = 60;
 
-    /** Batches without an answer, oldest first. Also guards the two flags below. */
+    /** Batches without an answer, oldest first. Also guards the fields below. */
     private final Deque<XpBatch> held = new ArrayDeque<>();
     /** The website has shown that it recognises a repeated batch. */
     private boolean repeatsAreSafe;
     private boolean retryScheduled;
+    private ScheduledFuture<?> retryTask;
+    private boolean stopped;
 
     // ── Constructor ───────────────────────────────────────────────────────────
 
@@ -173,6 +175,35 @@ public class XpTrackerManager {
         }
     }
 
+    /** Re-arms retry scheduling when the plugin is enabled again. */
+    public void start() {
+        synchronized (held) {
+            stopped = false;
+        }
+    }
+
+    /**
+     * Stops background retry scheduling and discards held batches on plugin
+     * shutdown so nothing fires on RuneLite's shared executor after disable.
+     */
+    public void shutdown() {
+        ScheduledFuture<?> task = flushTask;
+        if (task != null && !task.isDone()) {
+            task.cancel(false);
+            flushTask = null;
+        }
+        windowOpen.set(false);
+        synchronized (held) {
+            stopped = true;
+            if (retryTask != null) {
+                retryTask.cancel(false);
+                retryTask = null;
+            }
+            retryScheduled = false;
+            held.clear();
+        }
+    }
+
     // ── Internal ──────────────────────────────────────────────────────────────
 
     /**
@@ -216,6 +247,7 @@ public class XpTrackerManager {
     private void onAnswer(XpBatch batch, XpBatchResult result) {
         XpBatch next = null;
         synchronized (held) {
+            if (stopped) return;
             if (result == XpBatchResult.COUNTED_ONCE) repeatsAreSafe = true;
             if (result == XpBatchResult.COUNTED) {
                 repeatsAreSafe = false;
@@ -226,7 +258,7 @@ public class XpTrackerManager {
                 if (held.size() > MAX_HELD) held.pollFirst();
                 if (repeatsAreSafe && !retryScheduled) {
                     retryScheduled = true;
-                    executor.schedule(this::retry, RETRY_SECONDS, TimeUnit.SECONDS);
+                    retryTask = executor.schedule(this::retry, RETRY_SECONDS, TimeUnit.SECONDS);
                 }
             } else {
                 next = nextHeld();
@@ -239,6 +271,8 @@ public class XpTrackerManager {
         XpBatch next;
         synchronized (held) {
             retryScheduled = false;
+            retryTask = null;
+            if (stopped) return;
             next = nextHeld();
         }
         send(next);

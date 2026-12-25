@@ -117,9 +117,10 @@ public class RuneAlyticsState {
      * Marks {@code rsn} as linked with {@code token}.
      *
      * @return {@code false}, changing nothing, when another character has logged in meanwhile
+     *         or the plugin has been reset
      */
     public synchronized boolean link(String rsn, String token) {
-        if (playerName != null && !playerName.equals(rsn)) return false;
+        if (playerName == null || !playerName.equals(rsn)) return false;
         verifiedUsername = rsn;
         verificationCode = token;
         verified = true;
@@ -144,7 +145,7 @@ public class RuneAlyticsState {
         }
     }
 
-    public void reset() {
+    public synchronized void reset() {
         loggedIn = false;
         verified = false;
         verifiedUsername = null;
