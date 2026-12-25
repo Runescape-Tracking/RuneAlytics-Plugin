@@ -201,4 +201,50 @@ public class LootStorageManagerFileTest {
             legacy.setReadable(true);
         }
     }
+
+    @Test
+    public void save_concurrentSavesAndClearNeverCorruptOrResurrectData() throws Exception {
+        LootStorageManager manager = managerFor("player");
+        manager.setDataDirectory(pluginPath);
+        manager.loadData();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<?>> tasks = new java.util.ArrayList<>();
+        for (int t = 0; t < 3; t++) {
+            final int id = t;
+            tasks.add(pool.submit((java.util.concurrent.Callable<Void>) () -> {
+                start.await();
+                for (int i = 0; i < 20; i++) {
+                    manager.addKill("Vorkath", 8059, 732, id * 20 + i + 1, 301, 0, java.util.Collections.emptyList());
+                    manager.saveData();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (int i = 0; i < 10; i++) manager.flushNow();
+        for (java.util.concurrent.Future<?> f : tasks) f.get(10, java.util.concurrent.TimeUnit.SECONDS);
+
+        // Clear while another save is triggered; the cleared state must win on disk.
+        java.util.concurrent.Future<?> bgSave = pool.submit(manager::saveData);
+        manager.clearData();
+        bgSave.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        pool.shutdownNow();
+
+        LootStorageManager reloaded = managerFor("player");
+        reloaded.setDataDirectory(pluginPath);
+        LootStorageData data = reloaded.loadData();
+        assertEquals("player", data.getUsername());
+        assertTrue("cleared data must not be resurrected by an older save", data.getBossKills().isEmpty());
+        assertFalse(new File(pluginDir, "runealytics/loot-player.json.tmp").exists());
+    }
+
+    @Test
+    public void completionsSent_handlesNullPendingList() {
+        LootStorageManager manager = managerFor("player");
+        manager.setDataDirectory(pluginPath);
+        manager.loadData().setPendingCompletions(null);
+        manager.completionsSent(java.util.Collections.singletonList(new CompletionTracker.Completion()));
+    }
 }

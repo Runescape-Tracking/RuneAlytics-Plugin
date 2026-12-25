@@ -42,6 +42,8 @@ public class LootStorageManager {
     private volatile boolean loadedFromLegacy;
 
     private java.util.concurrent.ScheduledExecutorService saveExecutor = newSaveExecutor();
+    /** Serializes disk writes across the background save thread and synchronous flushes without holding {@code this}. */
+    private final Object saveLock = new Object();
     /** How long the last save took to prepare. */
     private volatile long saveMs;
     private java.util.concurrent.ScheduledFuture<?> pendingSave = null;
@@ -190,71 +192,73 @@ public class LootStorageManager {
      * temp file first, so a crash leaves the previous file intact.</p>
      */
     public void saveData() {
-        String username;
-        String json;
-        boolean fromLegacy;
+        synchronized (saveLock) {
+            String username;
+            String json;
+            boolean fromLegacy;
 
-        long started = System.currentTimeMillis();
-        LootStorageData copy;
-        synchronized (this) {
-            pendingSave = null;   // a change made from here on needs another save
-            if (currentData == null) {
-                return;
-            }
-
-            username = state.getVerifiedUsername();
-            if (username == null || username.isEmpty()) {
-                log.debug("No verified username, cannot save loot data");
-                return;
-            }
-
-            copy       = shallowCopy(currentData);
-            fromLegacy = loadedFromLegacy;
-        }
-        try {
-            json = gson.toJson(copy);
-        } catch (java.util.ConcurrentModificationException e) {
-            // A drop was added to a kill mid-way: that change has its own save coming.
+            long started = System.currentTimeMillis();
+            LootStorageData copy;
             synchronized (this) {
-                json = gson.toJson(copy);
+                pendingSave = null;   // a change made from here on needs another save
+                if (currentData == null) {
+                    return;
+                }
+
+                username = state.getVerifiedUsername();
+                if (username == null || username.isEmpty()) {
+                    log.debug("No verified username, cannot save loot data");
+                    return;
+                }
+
+                copy       = shallowCopy(currentData);
+                fromLegacy = loadedFromLegacy;
             }
-        }
-        saveMs = System.currentTimeMillis() - started;
+            try {
+                json = gson.toJson(copy);
+            } catch (java.util.ConcurrentModificationException e) {
+                // A drop was added to a kill mid-way: that change has its own save coming.
+                synchronized (this) {
+                    json = gson.toJson(copy);
+                }
+            }
+            saveMs = System.currentTimeMillis() - started;
 
-        Filepath file = getStorageFile(username);
-        if (file == null) {
-            log.debug("No plugin data directory, cannot save loot data");
-            return;
-        }
+            Filepath file = getStorageFile(username);
+            if (file == null) {
+                log.debug("No plugin data directory, cannot save loot data");
+                return;
+            }
 
-        // A new file must not appear while the legacy file is still in place.
-        // Otherwise the next startup skips migration ("destination exists")
-        // and the old history is orphaned.
-        if (!file.exists() && !legacyClearedForWrite(username, fromLegacy)) {
-            return;
-        }
-
-        try {
-            file.getParent().createDirectories();
-
-            // Write to a temp file, then atomically swap it into place so a
-            // crash mid-write leaves the previous good file intact.
-            Filepath tmp = file.getParent().joinSegment(file.getFileName() + ".tmp");
-            try (Writer writer = tmp.openBufferedWriter()) {
-                writer.write(json);
+            // A new file must not appear while the legacy file is still in place.
+            // Otherwise the next startup skips migration ("destination exists")
+            // and the old history is orphaned.
+            if (!file.exists() && !legacyClearedForWrite(username, fromLegacy)) {
+                return;
             }
 
             try {
-                tmp.moveTo(file,
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException atomicEx) {
-                // Some filesystems don't support atomic moves — fall back to a
-                // plain replace.
-                tmp.moveTo(file, StandardCopyOption.REPLACE_EXISTING);
+                file.getParent().createDirectories();
+
+                // Write to a temp file, then atomically swap it into place so a
+                // crash mid-write leaves the previous good file intact.
+                Filepath tmp = file.getParent().joinSegment(file.getFileName() + ".tmp");
+                try (Writer writer = tmp.openBufferedWriter()) {
+                    writer.write(json);
+                }
+
+                try {
+                    tmp.moveTo(file,
+                            StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException atomicEx) {
+                    // Some filesystems don't support atomic moves — fall back to a
+                    // plain replace.
+                    tmp.moveTo(file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (Exception e) {
+                log.debug("Failed to save loot data for {}", username, e);
             }
-        } catch (Exception e) {
-            log.debug("Failed to save loot data for {}", username, e);
         }
     }
 
@@ -560,7 +564,8 @@ public class LootStorageManager {
     }
 
     synchronized void completionsSent(List<CompletionTracker.Completion> sent) {
-        if (getCurrentData().getPendingCompletions().removeAll(sent)) scheduleSave();
+        List<CompletionTracker.Completion> queue = getCurrentData().getPendingCompletions();
+        if (queue != null && queue.removeAll(sent)) scheduleSave();
     }
 
     /**
@@ -809,10 +814,12 @@ public class LootStorageManager {
      * {@link RuneAlyticsState#getVerifiedUsername()} still refers to the account
      * whose data is in memory, so nothing is lost before {@link #dropCache()}.
      */
-    public synchronized void flushNow() {
-        if (pendingSave != null && !pendingSave.isDone()) {
-            pendingSave.cancel(false);
-            pendingSave = null;
+    public void flushNow() {
+        synchronized (this) {
+            if (pendingSave != null && !pendingSave.isDone()) {
+                pendingSave.cancel(false);
+                pendingSave = null;
+            }
         }
         saveData();
     }
@@ -833,24 +840,30 @@ public class LootStorageManager {
     /**
      * Flushes any pending save and stops the background save executor.
      */
-    public synchronized void shutdown() {
-        if (pendingSave != null && !pendingSave.isDone()) {
-            pendingSave.cancel(false);
-            pendingSave = null;
+    public void shutdown() {
+        synchronized (this) {
+            if (pendingSave != null && !pendingSave.isDone()) {
+                pendingSave.cancel(false);
+                pendingSave = null;
+            }
         }
         saveData();
-        saveExecutor.shutdown();
+        synchronized (this) {
+            saveExecutor.shutdown();
+        }
     }
 
     /**
      * Clear all data for current user
      */
-    public synchronized void clearData() {
-        String username = state.getVerifiedUsername();
-        if (username == null || username.isEmpty()) return;
+    public void clearData() {
+        synchronized (this) {
+            String username = state.getVerifiedUsername();
+            if (username == null || username.isEmpty()) return;
 
-        currentData = new LootStorageData();
-        currentData.setUsername(username);
+            currentData = new LootStorageData();
+            currentData.setUsername(username);
+        }
         saveData();
     }
 
