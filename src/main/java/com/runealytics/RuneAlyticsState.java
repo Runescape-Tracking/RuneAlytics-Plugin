@@ -21,6 +21,8 @@ public class RuneAlyticsState {
     private volatile boolean verified;
     private volatile String verifiedUsername;
     private volatile String verificationCode;
+    /** The character playing now, or last played: trimmed and lowercase. Set whether or not it is linked. */
+    private volatile String playerName;
     private int prestige;
 
     // Additional state for loot tracking
@@ -111,11 +113,43 @@ public class RuneAlyticsState {
                 : Collections.unmodifiableList(new ArrayList<>(players));
     }
 
+    /**
+     * Marks {@code rsn} as linked with {@code token}.
+     *
+     * @return {@code false}, changing nothing, when another character has logged in meanwhile
+     */
+    public synchronized boolean link(String rsn, String token) {
+        if (playerName != null && !playerName.equals(rsn)) return false;
+        verifiedUsername = rsn;
+        verificationCode = token;
+        verified = true;
+        return true;
+    }
+
+    /** Forgets the linked character, so nothing more is sent for it. */
+    public synchronized void unlink() {
+        verified = false;
+        verifiedUsername = null;
+        verificationCode = null;
+    }
+
+    /** Notes who is playing; a link of another character ends at once. */
+    public synchronized void playing(String rsn) {
+        playerName = rsn;
+        if (verifiedUsername != null && !verifiedUsername.equals(rsn)) {
+            unlink();
+            // What the website allows is per character: ask again for this one.
+            xpSessionSyncEnabled = false;
+            achievementSyncEnabled = false;
+        }
+    }
+
     public void reset() {
         loggedIn = false;
         verified = false;
         verifiedUsername = null;
         verificationCode = null;
+        playerName = null;
         syncInProgress = false;
         lastSyncTime = 0;
         xpSessionSyncEnabled = false;

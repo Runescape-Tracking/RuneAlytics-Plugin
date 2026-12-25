@@ -85,6 +85,7 @@ public class LootTrackerManagerLootPathTest {
                 mock(LootTrackerApiClient.class),
                 mock(ConfigManager.class),
                 executor,
+                mock(WebWorker.class),
                 new Gson());
     }
 

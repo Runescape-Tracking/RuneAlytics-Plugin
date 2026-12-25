@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.runealytics.CurrentPlayerIdentityService;
 import com.runealytics.RuneAlyticsState;
+import com.runealytics.WebWorker;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
@@ -26,7 +27,6 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -88,7 +88,7 @@ public class ProgressTrackerTest {
             return null;
         }).when(clientThread).invokeLater(any(Runnable.class));
 
-        ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+        WebWorker executor = mock(WebWorker.class);
         doAnswer(inv -> {
             ((Runnable) inv.getArgument(0)).run();
             return null;

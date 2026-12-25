@@ -458,10 +458,10 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
     }
 
     private void onImportFromRuneLiteClicked() {
-        String username = runeAlyticsState.getVerifiedUsername();
-        if (username == null || username.isEmpty() || !runeAlyticsState.isVerified()) {
-            JOptionPane.showMessageDialog(this, "Log in and verify your account before importing.",
-                    "Not Verified", JOptionPane.WARNING_MESSAGE);
+        String username = runeAlyticsState.getPlayerName();
+        if (username == null || !runeAlyticsState.isLoggedIn()) {
+            JOptionPane.showMessageDialog(this, "Log in to the game before importing.",
+                    "Not Logged In", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
@@ -586,10 +586,19 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
      * default.
      */
     public void setSyncChecking() {
+        disableSync("Checking loot sync availability…");
+    }
+
+    /** Loot is still tracked and saved on this computer; only the website part is off. */
+    public void setSyncNotLinked() {
+        disableSync("Your loot is saved on this computer. Link this character in Settings to also keep it on RuneAlytics.com");
+    }
+
+    private void disableSync(String tooltip) {
         SwingUtilities.invokeLater(() -> {
             if (syncButton == null) return;
             syncButton.setEnabled(false);
-            syncButton.setToolTipText("Checking loot sync availability…");
+            syncButton.setToolTipText(tooltip);
             syncButton.setBackground(new Color(35, 35, 35));
             syncButton.setForeground(new Color(100, 100, 100));
             syncButton.setBorder(BorderFactory.createLineBorder(new Color(55, 55, 55), 1));

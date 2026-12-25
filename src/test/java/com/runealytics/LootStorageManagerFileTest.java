@@ -247,4 +247,46 @@ public class LootStorageManagerFileTest {
         manager.loadData().setPendingCompletions(null);
         manager.completionsSent(java.util.Collections.singletonList(new CompletionTracker.Completion()));
     }
+
+    // ── characters ───────────────────────────────────────────────────────────
+
+    private void kill(LootStorageManager m) {
+        m.addKill("Zulrah", 2042, 100, 1, 330, 0, Collections.emptyList());
+    }
+
+    @Test
+    public void lootIsKeptForACharacterThatIsNotLinked() {
+        RuneAlyticsState state = new RuneAlyticsState();
+        LootStorageManager m = new LootStorageManager(state, new Gson());
+        m.setDataDirectory(pluginPath);
+        state.playing("iron man");
+        kill(m);
+        m.flushNow();
+        m.dropCache();   // logout
+        assertEquals(1, m.getCurrentData().getBossKills().get("Zulrah").getKillCount());
+
+        // Linking later keeps the same loot, still marked as not on the website.
+        state.link("iron man", "CODE");
+        assertTrue(m.isFor("Iron Man"));
+        assertEquals(1, m.getAllUnsyncedKills().get("Zulrah").size());
+    }
+
+    @Test
+    public void aLateSaveGoesToTheCharacterItBelongsTo() {
+        RuneAlyticsState state = new RuneAlyticsState();
+        LootStorageManager m = new LootStorageManager(state, new Gson());
+        m.setDataDirectory(pluginPath);
+        state.playing("first");
+        kill(m);
+        state.playing("second");   // switched before the save
+        assertTrue(m.isFor("first"));
+        assertFalse(m.isFor("second"));
+        m.flushNow();
+        assertTrue(new File(pluginDir, "runealytics/loot-first.json").isFile());
+        assertFalse(new File(pluginDir, "runealytics/loot-second.json").exists());
+
+        m.dropCache();
+        assertTrue(m.isFor("second"));
+        assertTrue(m.getCurrentData().getBossKills().isEmpty());
+    }
 }

@@ -16,7 +16,6 @@ import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DocumentFilter;
 import java.awt.*;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -44,11 +43,14 @@ public class RuneAlyticsSettingsPanel extends JPanel {
     private static final Color BODY_TEXT        = new Color(220, 220, 220);
     private static final Color DIM_TEXT         = new Color(190, 190, 190);
 
+    /** The same as in build.gradle. */
+    static final String VERSION = "2.1.1";
+
     private final RuneAlyticsVerificationPanel verificationPanel;
     private final RunealyticsConfig            config;
     private final RuneAlyticsState             state;
     private final RunealyticsApiClient         apiClient;
-    private final ScheduledExecutorService     executorService;
+    private final WebWorker                    webWorker;
     private final Client                       client;
     private final ProgressTracker              progressTracker;
 
@@ -68,7 +70,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
             RunealyticsConfig            config,
             RuneAlyticsState             state,
             RunealyticsApiClient         apiClient,
-            ScheduledExecutorService     executorService,
+            WebWorker                    webWorker,
             Client                       client,
             ProgressTracker              progressTracker,
             PrivacyWarningManager        privacyWarnings
@@ -77,7 +79,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
         this.config            = config;
         this.state             = state;
         this.apiClient         = apiClient;
-        this.executorService   = executorService;
+        this.webWorker         = webWorker;
         this.client            = client;
         this.progressTracker   = progressTracker;
         this.privacyWarnings   = privacyWarnings;
@@ -166,9 +168,9 @@ public class RuneAlyticsSettingsPanel extends JPanel {
         bankCard.add(vSpace(6));
 
         bankCard.add(compactLabel(
-                "<i><b><u>Public:</u></b> bank value and contents will be seen by anyone. <br /> <br />"
+                "<i><b><u>Public:</u></b> bank value and contents will be seen by anyone. This also has to be chosen on RuneAlytics.com. <br /> <br />"
                         + "<b><u>Friends:</u></b> only people on your OSRS friends list can view your bank value and contents. <br /> <br />"
-                        + "<b><u>Private <default>:</u></b> bank data used only for gear crafting and your personal view.</i>",
+                        + "<b><u>Private (default):</u></b> bank data used only for gear crafting and your personal view.</i>",
                 DIM_TEXT,
                 cf(Font.ITALIC, 12f)
         ));
@@ -697,7 +699,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
         verifyButton.setText("Verifying...");
         updateConnectionStatus(false, "Verifying with server...");
 
-        executorService.submit(() -> {
+        webWorker.submit(() -> {
             String errorMsg = null;
             boolean checked = true;
 
@@ -719,10 +721,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
             SwingUtilities.invokeLater(() -> {
                 if (verified) {
                     verificationPanel.saveAccountToken(rsn, code);
-                    config.authToken(code);
-                    state.setVerified(true);
-                    state.setVerifiedUsername(rsn);
-                    state.setVerificationCode(code);
+                    if (state.link(rsn, code)) config.authToken(code);
 
                     rebuild();
                 } else {
@@ -733,10 +732,10 @@ public class RuneAlyticsSettingsPanel extends JPanel {
 
                     if (rejected) {
                         verificationPanel.clearAccountToken(rsn);
-                        config.authToken("");
-                        state.setVerified(false);
-                        state.setVerifiedUsername(null);
-                        state.setVerificationCode(null);
+                        if (rsn.equals(state.getPlayerName())) {
+                            config.authToken("");
+                            state.unlink();
+                        }
                     }
 
                     updateConnectionStatus(false, finalError);
@@ -835,7 +834,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
     }
 
     private JLabel buildVersionLabel() {
-        JLabel lbl = new JLabel("RuneAlytics v1.0.0");
+        JLabel lbl = new JLabel("RuneAlytics v" + VERSION);
 
         lbl.setFont(cf(Font.PLAIN, 11f));
         lbl.setForeground(new Color(115, 115, 115));

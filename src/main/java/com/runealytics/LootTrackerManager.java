@@ -135,6 +135,7 @@ public class LootTrackerManager {
     private final LootTrackerApiClient     apiClient;
     private final ConfigManager            configManager;
     private final ScheduledExecutorService executorService;
+    private final WebWorker                webWorker;
     private final Gson                     gson;
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -267,6 +268,7 @@ public class LootTrackerManager {
             LootTrackerApiClient     apiClient,
             ConfigManager            configManager,
             ScheduledExecutorService executorService,
+            WebWorker                webWorker,
             Gson                     gson
     ) {
         this.client                  = client;
@@ -278,6 +280,7 @@ public class LootTrackerManager {
         this.apiClient               = apiClient;
         this.configManager           = configManager;
         this.executorService         = executorService;
+        this.webWorker               = webWorker;
         this.gson                    = gson.newBuilder().setPrettyPrinting().create();
     }
 
@@ -826,7 +829,7 @@ public class LootTrackerManager {
         log.debug("[Loot] {} {} #{} with {} drops{}", effectiveClaim ? "Reward claimed:" : "Recorded", npcName, killNumber, drops.size(),
                 drops.isEmpty() ? " (counted here only)"
                 : !config.syncLootToServer() ? " (not sent: Sync to Server is off)"
-                : state.getVerifiedUsername() == null ? " (not sent: account not verified)" : "");
+                : state.getVerifiedUsername() == null ? " (kept here: character not linked)" : "");
 
         // Kick off a debounced live sync so the website updates within a few
         // seconds.  Multiple kills inside the debounce window batch into one
@@ -881,7 +884,7 @@ public class LootTrackerManager {
             Map<String, LootStorageData.BossKillData> serverData =
                     apiClient.fetchKillHistoryFromServer(username, userInitiated);
 
-            if (serverData != null && !serverData.isEmpty()) {
+            if (serverData != null && !serverData.isEmpty() && storageManager.isFor(username)) {
                 storageManager.mergeServerData(serverData, userInitiated);
                 refreshLootDisplay(userInitiated);
             }
@@ -896,9 +899,7 @@ public class LootTrackerManager {
         // can't both upload and double-count on the server.
         if (!state.tryStartSync()) return;
 
-        // Run off the client thread on the shared executor so rapid kills can't
-        // spawn unbounded threads.
-        executorService.execute(() -> {
+        webWorker.execute(() -> {
             try     { uploadUnsyncedKillsBlocking(username); }
             finally { state.endSync(); }
         });
@@ -911,7 +912,7 @@ public class LootTrackerManager {
      * alongside a live sync. Runs inline on the calling (background) thread.
      */
     void uploadUnsyncedKillsBlocking(String username) {
-        if (username == null || username.isEmpty()) return;
+        if (username == null || username.isEmpty() || !storageManager.isFor(username)) return;
         try {
             uploadCompletions();
             Map<String, List<LootStorageData.KillRecord>> unsynced =
@@ -1007,11 +1008,13 @@ public class LootTrackerManager {
     }
 
     private void processBatch(String username, Map<String, List<LootStorageData.KillRecord>> byBoss) throws IOException {
+        if (!storageManager.isFor(username)) return;   // another character logged in
         LootStorageData data = storageManager.getCurrentData();
         Map<String, LootStorageData.BossKillData> bossLookup =
                 data != null ? data.getBossKills() : Collections.emptyMap();
 
         boolean ok = apiClient.bulkSyncKills(username, byBoss, bossLookup);
+        if (ok && !storageManager.isFor(username)) return;
         if (ok) {
             for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet()) {
                 long min = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).min().orElse(0);
@@ -1028,8 +1031,8 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     public void loadFromStorage() {
-        String username = state.getVerifiedUsername();
-        String norm = (username == null || username.isEmpty()) ? null : username.toLowerCase();
+        String username = storageManager.account();
+        String norm = username == null ? null : username.toLowerCase();
 
         // Already showing this exact account's data — nothing to do (guards the
         // repeated local-player spawns within one session).
@@ -1040,7 +1043,10 @@ public class LootTrackerManager {
         // First load this session, or a different account just logged in: drop
         // any cached copy belonging to the previous account before reloading so
         // we never display or sync one account's loot under another.
-        storageManager.dropCache();
+        if (norm == null || !storageManager.isFor(norm)) {
+            storageManager.flushNow();
+            storageManager.dropCache();
+        }
         refreshLootDisplay(false);
         loadedAccount = norm;
     }
@@ -1049,8 +1055,7 @@ public class LootTrackerManager {
      * Clears the in-memory + on-screen loot when the player logs out, so the
      * panel resets to empty and the next login reloads that account's own data.
      *
-     * <p>The current account's data is flushed to disk first (while the verified
-     * username still points at it), then the cache is dropped. Safe to call from
+     * <p>The current account's data is flushed to disk first, then the cache is dropped. Safe to call from
      * the client thread.</p>
      */
     public void resetForLogout() {
@@ -2213,7 +2218,7 @@ public class LootTrackerManager {
 
     /** A run the game reported as finished, with its time when it gave one. */
     void addCompletion(CompletionTracker.Completion c) {
-        if (state.getVerifiedUsername() == null) return;   // no account to keep it for
+        if (storageManager.account() == null) return;   // no character to keep it for
         c.gameMode = state.getCurrentGameMode();
         c.world = client.getWorld();
         String boss = normalizeBossName(c.source);

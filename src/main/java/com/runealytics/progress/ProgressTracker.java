@@ -1,6 +1,7 @@
 package com.runealytics.progress;
 
 import com.google.gson.Gson;
+import com.runealytics.WebWorker;
 import com.runealytics.CurrentPlayerIdentityService;
 import com.runealytics.RuneAlyticsState;
 import net.runelite.api.Client;
@@ -135,7 +136,7 @@ public class ProgressTracker {
     private long flushAtMs;
 
     @Inject
-    public ProgressTracker(Client client, ClientThread clientThread, ScheduledExecutorService executor, Gson gson,
+    public ProgressTracker(Client client, ClientThread clientThread, WebWorker executor, Gson gson,
                            RuneAlyticsState state, CurrentPlayerIdentityService identity, OkHttpClient okHttpClient) {
         this.client = client;
         this.clientThread = clientThread;

@@ -12,10 +12,10 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.io.IOException;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -48,24 +48,37 @@ public class RunealyticsApiClient {
     //  XP BATCH SYNC
     // ═════════════════════════════════════════════════════════════════════════
 
+    /** XP ready to send. Character, login and time are the ones it was gained with, however late it arrives. */
+    static final class XpBatch {
+        final String  id = UUID.randomUUID().toString();
+        final long    madeAt = System.currentTimeMillis();
+        final Request request;
+
+        XpBatch(java.util.function.Function<XpBatch, Request> request) {
+            this.request = request.apply(this);
+        }
+    }
+
+    enum XpBatchResult {
+        /** Saved, and the website recognises this batch if it is ever sent again. */
+        COUNTED_ONCE,
+        /** Saved by a website that doesn't know batch ids: sending again would count twice. */
+        COUNTED,
+        REFUSED,
+        /** No usable answer: it may or may not have been saved. */
+        NO_ANSWER
+    }
+
     /**
-     * Sends a batched XP payload to {@code /xp/batch}.
+     * Prepares a {@code /xp/batch} upload.
      *
      * @param xpGains skill-name (lowercase) → total XP gained in the window
+     * @return {@code null} when this character isn't linked or there is nothing to send
      */
-    public void syncXpBatch(Map<String, Integer> xpGains) {
+    XpBatch xpBatch(Map<String, Integer> xpGains) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
-
-        if (token == null || token.isEmpty()) {
-            return;
-        }
-        if (username == null || username.isEmpty()) {
-            return;
-        }
-        if (xpGains.isEmpty()) {
-            return;
-        }
+        if (token == null || token.isEmpty() || username == null || username.isEmpty() || xpGains.isEmpty()) return null;
 
         JsonObject skillsObj = new JsonObject();
         xpGains.forEach(skillsObj::addProperty);
@@ -73,50 +86,52 @@ public class RunealyticsApiClient {
         JsonObject payload = new JsonObject();
         payload.addProperty("username",     username);
         payload.add("xp_gains",             skillsObj);
-        payload.addProperty("timestamp",    System.currentTimeMillis() / 1000);
         payload.addProperty("game_mode",    state.getCurrentGameMode()    != null ? state.getCurrentGameMode()    : "regular");
         payload.addProperty("account_type", state.getCurrentAccountSubtype() != null ? state.getCurrentAccountSubtype() : "normal");
 
         // Optional shared location object for the batch; omitted when unavailable.
         PlayerLocationSnapshot location = state.getCurrentLocation();
-        if (location != null) {
-            JsonObject locationJson = location.toJson();
-            payload.add("location", locationJson);
-        }
+        if (location != null) payload.add("location", location.toJson());
 
-        String payloadJson = gson.toJson(payload);
-        String url         = config.apiUrl() + "/xp/batch";
+        return new XpBatch(batch -> {
+            payload.addProperty("batch_id",  batch.id);
+            payload.addProperty("timestamp", batch.madeAt / 1000);
+            return new Request.Builder()
+                    .url(config.apiUrl() + "/xp/batch")
+                    .post(RequestBody.create(JSON, gson.toJson(payload)))
+                    .addHeader("Authorization", "Bearer " + token)
+                    .addHeader("Accept",        "application/json")
+                    .build();
+        });
+    }
 
-        RequestBody body    = RequestBody.create(JSON, payloadJson);
-        Request     request = new Request.Builder()
-                .url(url)
-                .post(body)
-                .addHeader("Authorization", "Bearer " + token)
-                .addHeader("Content-Type",  "application/json")
-                .addHeader("Accept",        "application/json")
-                .build();
-
-        httpClient.newCall(request).enqueue(new Callback() {
+    /** Sends {@code batch}; {@code done} gets the outcome on an OkHttp thread. */
+    void sendXpBatch(XpBatch batch, Consumer<XpBatchResult> done) {
+        httpClient.newCall(batch.request).enqueue(new Callback() {
             @Override
             @SuppressWarnings("NullableProblems")
             public void onFailure(Call call, IOException e) {
                 log.debug("[XP Batch] Network failure: {}", e.getMessage());
+                done.accept(XpBatchResult.NO_ANSWER);
             }
 
             @Override
             @SuppressWarnings("NullableProblems")
             public void onResponse(Call call, Response response) {
-                try {
-                    String body = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful()) {
-                        state.uploadRefused(response.code(), body);
-                        log.debug("[XP Batch] FAILED HTTP {} — {}", response.code(), body);
+                XpBatchResult result = XpBatchResult.NO_ANSWER;
+                try (Response r = response) {
+                    String body = r.body() != null ? r.body().string() : "";
+                    if (r.isSuccessful()) {
+                        result = body.contains(batch.id) ? XpBatchResult.COUNTED_ONCE : XpBatchResult.COUNTED;
+                    } else {
+                        if (!RuneAlyticsHttp.isTemporary(r.code())) result = XpBatchResult.REFUSED;
+                        state.uploadRefused(r.code(), body);
+                        log.debug("[XP Batch] FAILED HTTP {} — {}", r.code(), body);
                     }
                 } catch (IOException e) {
                     log.debug("[XP Batch] Could not read response body: {}", e.getMessage());
-                } finally {
-                    response.close();
                 }
+                done.accept(result);
             }
         });
     }
@@ -135,18 +150,22 @@ public class RunealyticsApiClient {
      * header (same token used for the heartbeat and loot sync), never logged.</p>
      *
      * @param payload the session snapshot to send
+     * @param done    told whether the website saved it (on an OkHttp thread)
      */
-    public void syncXpSession(RuneAlyticsXpSyncPayload payload) {
+    public void syncXpSession(RuneAlyticsXpSyncPayload payload, Consumer<Boolean> done) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
 
         if (token == null || token.isEmpty()) {
+            done.accept(false);
             return;
         }
         if (username == null || username.isEmpty()) {
+            done.accept(false);
             return;
         }
         if (payload == null || payload.skills.isEmpty()) {
+            done.accept(false);
             return;
         }
 
@@ -169,6 +188,7 @@ public class RunealyticsApiClient {
             @SuppressWarnings("NullableProblems")
             public void onFailure(Call call, IOException e) {
                 log.debug("[XP Session] Network failure: {}", e.getMessage());
+                done.accept(false);
             }
 
             @Override
@@ -183,6 +203,7 @@ public class RunealyticsApiClient {
                 } finally {
                     response.close();
                 }
+                done.accept(response.isSuccessful());
             }
         });
     }
@@ -440,6 +461,11 @@ public class RunealyticsApiClient {
     //  FEATURE FLAGS
     // ═════════════════════════════════════════════════════════════════════════
 
+    /**
+     * What the website has switched on for this player. Blocking.
+     *
+     * @return {@code null} when the website gave no usable answer; keep the last known flags then
+     */
     public Map<String, Boolean> fetchFeatureFlags(String username) {
         HttpUrl url = Objects.requireNonNull(HttpUrl.parse(config.apiUrl() + "/plugin/features"))
                 .newBuilder()
@@ -456,7 +482,7 @@ public class RunealyticsApiClient {
         try (Response response = httpClient.newCall(request).execute()) {
             if (!response.isSuccessful()) {
                 log.debug("Feature-flag request failed: HTTP {}", response.code());
-                return new HashMap<>();
+                return null;
             }
 
             String     body = response.body() != null ? response.body().string() : "";
@@ -464,21 +490,21 @@ public class RunealyticsApiClient {
 
             if (json == null || !json.has("flags") || !json.get("flags").isJsonObject()) {
                 log.debug("Feature-flag response missing or invalid 'flags' object");
-                return new HashMap<>();
+                return null;
             }
 
             Type                 mapType = new TypeToken<Map<String, Boolean>>() {}.getType();
             Map<String, Boolean> flags   = gson.fromJson(json.get("flags"), mapType);
 
-            return flags != null ? flags : new HashMap<>();
+            return flags;
         } catch (IOException e) {
             log.debug("Failed to fetch feature flags for {}: {}", username, e.getMessage());
-            return new HashMap<>();
+            return null;
         } catch (com.google.gson.JsonSyntaxException e) {
             // Malformed body / unexpected JSON shape must not bubble out of the
             // 60s feature-flag poll or the login executor task.
             log.debug("Feature-flag response was not valid JSON for {}: {}", username, e.getMessage());
-            return new HashMap<>();
+            return null;
         }
     }
 

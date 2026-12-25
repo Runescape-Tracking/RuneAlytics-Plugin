@@ -156,21 +156,21 @@ public class RunealyticsApiClientTest {
     }
 
     @Test
-    public void fetchFeatureFlags_nonSuccess_returnsEmpty() throws Exception {
+    public void fetchFeatureFlags_nonSuccess_returnsNull() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(500).setBody("{}"));
-        assertTrue(client.fetchFeatureFlags("Zezima").isEmpty());
+        assertNull(client.fetchFeatureFlags("Zezima"));
     }
 
     @Test
-    public void fetchFeatureFlags_missingFlagsObject_returnsEmpty() throws Exception {
+    public void fetchFeatureFlags_missingFlagsObject_returnsNull() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"other\":1}"));
-        assertTrue(client.fetchFeatureFlags("Zezima").isEmpty());
+        assertNull(client.fetchFeatureFlags("Zezima"));
     }
 
     @Test
-    public void fetchFeatureFlags_malformedJson_returnsEmpty() throws Exception {
+    public void fetchFeatureFlags_malformedJson_returnsNull() throws Exception {
         server.enqueue(new MockResponse().setResponseCode(200).setBody("not json at all"));
-        assertTrue(client.fetchFeatureFlags("Zezima").isEmpty());
+        assertNull(client.fetchFeatureFlags("Zezima"));
     }
 
     // ── syncBankData ─────────────────────────────────────────────────────────
@@ -189,12 +189,21 @@ public class RunealyticsApiClientTest {
 
     // ── async: XP batch ──────────────────────────────────────────────────────
 
+    private RunealyticsApiClient.XpBatchResult send(RunealyticsApiClient.XpBatch batch) throws Exception {
+        java.util.concurrent.BlockingQueue<RunealyticsApiClient.XpBatchResult> got = new java.util.concurrent.LinkedBlockingQueue<>();
+        client.sendXpBatch(batch, got::add);
+        return got.poll(5, TimeUnit.SECONDS);
+    }
+
     @Test
-    public void syncXpBatch_sendsAuthorizedPayload() throws Exception {
+    public void xpBatch_keepsTheCharacterAndLoginItWasGainedWith() throws Exception {
+        RunealyticsApiClient.XpBatch batch = client.xpBatch(Collections.singletonMap("attack", 25));
+        // Another character logs in before it is sent.
+        state.playing("someone else");
+        state.link("someone else", "OTHER");
+
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
-        Map<String, Integer> gains = new HashMap<>();
-        gains.put("attack", 25);
-        client.syncXpBatch(gains);
+        assertEquals(RunealyticsApiClient.XpBatchResult.COUNTED, send(batch));
 
         RecordedRequest req = awaitRequest();
         assertTrue(req.getPath().endsWith("/api/xp/batch"));
@@ -202,17 +211,49 @@ public class RunealyticsApiClientTest {
         JsonObject sent = new Gson().fromJson(req.getBody().readUtf8(), JsonObject.class);
         assertEquals(25, sent.getAsJsonObject("xp_gains").get("attack").getAsInt());
         assertEquals("Zezima", sent.get("username").getAsString());
+        assertEquals(batch.id, sent.get("batch_id").getAsString());
+        assertEquals(batch.madeAt / 1000, sent.get("timestamp").getAsLong());
     }
 
     @Test
-    public void syncXpBatch_skipsWhenNoTokenOrEmptyGains() throws Exception {
-        state.setVerificationCode(null);
-        client.syncXpBatch(Collections.singletonMap("attack", 10));
+    public void sendXpBatch_tellsApartWhatTheWebsiteDidWithIt() throws Exception {
+        RunealyticsApiClient.XpBatch batch = client.xpBatch(Collections.singletonMap("attack", 25));
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"batch_id\":\"" + batch.id + "\"}"));
+        assertEquals(RunealyticsApiClient.XpBatchResult.COUNTED_ONCE, send(batch));
+        for (int code : new int[]{500, 503, 429}) {
+            server.enqueue(new MockResponse().setResponseCode(code).setBody("{}"));
+            assertEquals(RunealyticsApiClient.XpBatchResult.NO_ANSWER, send(batch));
+        }
+        for (int code : new int[]{403, 422}) {
+            server.enqueue(new MockResponse().setResponseCode(code).setBody("{}"));
+            assertEquals(RunealyticsApiClient.XpBatchResult.REFUSED, send(batch));
+        }
+        server.shutdown();
+        assertEquals(RunealyticsApiClient.XpBatchResult.NO_ANSWER, send(batch));
+    }
 
-        state.setVerificationCode("TOKEN");
-        client.syncXpBatch(new HashMap<>());
+    @Test
+    public void xpBatch_isNullWhenNotLinkedOrEmpty() {
+        assertNull(client.xpBatch(new HashMap<>()));
+        state.unlink();
+        assertNull(client.xpBatch(Collections.singletonMap("attack", 10)));
+    }
 
-        assertEquals(0, server.getRequestCount());
+    @Test
+    public void syncXpSession_reportsOnlyWhatTheWebsiteAnswered() throws Exception {
+        RuneAlyticsXpSyncPayload payload = new RuneAlyticsXpSyncPayload("zezima", null, "regular", "normal", 1, 2, 3, false,
+                Collections.singletonList(new RuneAlyticsXpSyncPayload.SkillEntry("attack", 3, 3, 1, 3)));
+        java.util.concurrent.BlockingQueue<Boolean> got = new java.util.concurrent.LinkedBlockingQueue<>();
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
+        client.syncXpSession(payload, got::add);
+        assertEquals(Boolean.TRUE, got.poll(5, TimeUnit.SECONDS));
+        server.enqueue(new MockResponse().setResponseCode(500).setBody("{}"));
+        client.syncXpSession(payload, got::add);
+        assertEquals(Boolean.FALSE, got.poll(5, TimeUnit.SECONDS));
+        state.unlink();
+        client.syncXpSession(payload, got::add);
+        assertEquals(Boolean.FALSE, got.poll(5, TimeUnit.SECONDS));
+        assertEquals(2, server.getRequestCount());
     }
 
     // ── async: privacy ───────────────────────────────────────────────────────
