@@ -1820,7 +1820,11 @@ public class RuneAlyticsPlugin extends Plugin {
      * <p>Also sends the clan roster when it has changed (see {@link ClanRosterSync}).</p>
      */
     private void sendHeartbeatTick() {
-        if (!state.isLoggedIn() || !state.isVerified()) return;
+        if (!state.isLoggedIn()) return;
+        if (!state.isVerified()) {
+            clanRosterSync.note("Nothing to send: this character isn't verified in the RuneAlytics panel");
+            return;
+        }
 
         clientThread.invokeLater(() -> {
             if (client.getGameState() != GameState.LOGGED_IN) return;
@@ -1848,6 +1852,7 @@ public class RuneAlyticsPlugin extends Plugin {
             final Integer membershipDays = gameTickCount - varsResetTick >= MEMBERSHIP_SETTLE_TICKS
                     ? client.getVarpValue(VarPlayerID.ACCOUNT_CREDIT) : null;
 
+            if (!config.shareClanRoster()) clanRosterSync.note("Nothing to send: \"Share clan roster\" is off in the settings");
             final JsonObject clanRoster = config.shareClanRoster()
                     ? clanRosterSync.next(client.getClanSettings(), state.getVerifiedUsername(), System.currentTimeMillis()) : null;
 
