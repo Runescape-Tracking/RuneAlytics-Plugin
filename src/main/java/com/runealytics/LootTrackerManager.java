@@ -326,7 +326,7 @@ public class LootTrackerManager {
             List<LootStorageData.DropRecord> drops = convertToDropRecords(itemList);
             executorService.execute(() ->
                     recordKill(name, npcId, combatLevel, world, drops, location,
-                            killCountResolver.consume(name, System.currentTimeMillis()), false));
+                            KillCountResolver.CONSUME_WINDOW_MS, false, false));
         });
     }
 
@@ -419,11 +419,8 @@ public class LootTrackerManager {
         // this source but nothing is waiting for loot, a reward for an earlier one.
         Matcher label = CLAIM_LABEL.matcher(source);
         boolean claim = label.matches() && name.equals(normalizeBossName(label.group(1)));
-        Integer gameKC = claim ? null : killCountResolver.consume(name, System.currentTimeMillis(), CHEST_WINDOW_MS);
-        boolean unlinked = !claim && gameKC == null && isGameCounted(name);
-        LootStorageData.KillRecord record = recordKill(name, stats == null ? 0 : stats.getNpcId(), 0,
-                client.getWorld(), drops, null, gameKC, claim || unlinked);
-        record.setUnlinked(unlinked);   // its count may still be on the way, a moment after the loot
+        recordKill(name, stats == null ? 0 : stats.getNpcId(), 0,
+                client.getWorld(), drops, null, CHEST_WINDOW_MS, claim, true);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -774,21 +771,21 @@ public class LootTrackerManager {
             String npcName, int npcId, int combatLevel, int world,
             List<LootStorageData.DropRecord> drops) {
         recordKill(npcName, npcId, combatLevel, world, drops, null,
-                killCountResolver.consume(npcName, System.currentTimeMillis()), false);
+                KillCountResolver.CONSUME_WINDOW_MS, false, false);
     }
 
     /**
      * The single write path for all loot sources. Does not sync to the server;
      * unsynced kills are uploaded in batches by {@link #uploadUnsyncedKills()}.
      *
-     * @param gameKC the number this kill already got from the game's message (see
-     *               {@link #parseKillCountMessage}), or {@code null}: one more kill
-     * @param claim  a reward for kills counted earlier, so no kill at all
+     * @param kcWindowMs  how old a pending game KC observation may be and still match this kill
+     * @param claim       a reward for kills counted earlier, so no kill at all
+     * @param chestReward true for event/chest rewards whose count may arrive shortly after the loot
      */
     private LootStorageData.KillRecord recordKill(
             String npcName, int npcId, int combatLevel, int world,
             List<LootStorageData.DropRecord> drops, PlayerLocationSnapshot capturedLocation,
-            Integer gameKC, boolean claim) {
+            long kcWindowMs, boolean claim, boolean chestReward) {
         // 1. Get or create the UI statistics container
         BossKillStats stats = bossKillStats.computeIfAbsent(
                 npcName, k -> new BossKillStats(npcName, npcId));
@@ -806,13 +803,18 @@ public class LootTrackerManager {
         killRecord.setGameMode(state.getCurrentGameMode());
         killRecord.setAccountType(state.getCurrentAccountSubtype());
         killRecord.setLocation(location);
-        killRecord.setKcMode(claim ? LootStorageData.KC_CLAIM : gameKC != null ? LootStorageData.KC_GAME : null);
 
-        // 2. Update the in-memory UI stats and persistent storage. The lock keeps a
-        //    kill count message on the client thread from landing in between.
+        // 2. Consume any pending game KC and update the in-memory UI stats and persistent
+        //    storage atomically so a kill count message on the client thread cannot race in between.
         int killNumber;
+        boolean effectiveClaim;
         synchronized (killCountResolver) {
-            killNumber = claim ? stats.getKillCount() : gameKC != null ? gameKC : stats.getKillCount() + 1;
+            Integer gameKC = claim ? null : killCountResolver.consume(npcName, System.currentTimeMillis(), kcWindowMs);
+            boolean unlinked = chestReward && !claim && gameKC == null && isGameCounted(npcName);
+            effectiveClaim = claim || unlinked;
+            killRecord.setKcMode(effectiveClaim ? LootStorageData.KC_CLAIM : gameKC != null ? LootStorageData.KC_GAME : null);
+            killRecord.setUnlinked(unlinked);
+            killNumber = effectiveClaim ? stats.getKillCount() : gameKC != null ? gameKC : stats.getKillCount() + 1;
             killRecord.setKillNumber(killNumber);
             stats.addKill(killRecord);
             storageManager.addKill(
@@ -821,7 +823,7 @@ public class LootTrackerManager {
         }
 
         notifyListeners(stats, killRecord);
-        log.debug("[Loot] {} {} #{} with {} drops{}", claim ? "Reward claimed:" : "Recorded", npcName, killNumber, drops.size(),
+        log.debug("[Loot] {} {} #{} with {} drops{}", effectiveClaim ? "Reward claimed:" : "Recorded", npcName, killNumber, drops.size(),
                 drops.isEmpty() ? " (counted here only)"
                 : !config.syncLootToServer() ? " (not sent: Sync to Server is off)"
                 : state.getVerifiedUsername() == null ? " (not sent: account not verified)" : "");
@@ -2159,46 +2161,48 @@ public class LootTrackerManager {
      */
     public void parseKillCountMessage(String message) {
         try {
-            long now = System.currentTimeMillis();
-            KillCountResolver.KcObservation obs = killCountResolver.observe(message, now);
-            if (obs == null) return;
+            BossKillStats stats;
+            LootStorageData.KillRecord last;
+            synchronized (killCountResolver) {
+                long now = System.currentTimeMillis();
+                KillCountResolver.KcObservation obs = killCountResolver.observe(message, now);
+                if (obs == null) return;
 
-            String name = obs.getBossName();
-            int gameKC = obs.getKillCount();
-            // Counts are per announced name and game mode; the same or a lower one is not a new kill.
-            String mode = state.getCurrentGameMode();
-            String key = (mode == null || mode.equals("regular") ? "" : mode + ":") + obs.getRawName().toLowerCase();
-            boolean seen = storageManager.lastGameKc(key) >= gameKC;
-            storageManager.recordLastGameKc(key, gameKC);
+                String name = obs.getBossName();
+                int gameKC = obs.getKillCount();
+                // Counts are per announced name and game mode; the same or a lower one is not a new kill.
+                String mode = state.getCurrentGameMode();
+                String key = (mode == null || mode.equals("regular") ? "" : mode + ":") + obs.getRawName().toLowerCase();
+                boolean seen = storageManager.lastGameKc(key) >= gameKC;
+                storageManager.recordLastGameKc(key, gameKC);
 
-            BossKillStats stats = bossKillStats.get(name);
-            List<LootStorageData.KillRecord> kills = stats == null ? Collections.emptyList() : stats.getKillHistory();
-            LootStorageData.KillRecord last = kills.isEmpty() ? null : kills.get(kills.size() - 1);
-            boolean itsLootCameFirst = last != null && !last.isSyncedToServer()
-                    && (last.getKcMode() == null || last.isUnlinked())
-                    && now - last.getTimestamp() <= LATE_KC_APPLY_WINDOW_MS;
-            if (seen || itsLootCameFirst) killCountResolver.consume(name, now);
-            if (seen) return;
-            storageManager.recordLastGameKc(name, gameKC);
+                stats = bossKillStats.get(name);
+                List<LootStorageData.KillRecord> kills = stats == null ? Collections.emptyList() : stats.getKillHistory();
+                last = kills.isEmpty() ? null : kills.get(kills.size() - 1);
+                boolean itsLootCameFirst = last != null && !last.isSyncedToServer()
+                        && (last.getKcMode() == null || last.isUnlinked())
+                        && now - last.getTimestamp() <= LATE_KC_APPLY_WINDOW_MS;
+                if (seen || itsLootCameFirst) killCountResolver.consume(name, now);
+                if (seen) return;
+                storageManager.recordLastGameKc(name, gameKC);
 
-            if (itsLootCameFirst) {
-                // Relabel only: skipped when the record is ahead or already uploaded.
-                int number = last.isUnlinked() ? Math.max(gameKC, stats.getKillCount() + 1) : gameKC;
-                if (last.getKillNumber() > number || !storageManager.relabelLastKill(name, number)) return;
-                last.setKillNumber(number);
-                last.setKcMode(LootStorageData.KC_GAME);
-                last.setUnlinked(false);
-                stats.setKillCount(Math.max(number, stats.getKillCount()));
-            } else {
-                if (!isTracked(name)) return;
-                synchronized (killCountResolver) {
+                if (itsLootCameFirst) {
+                    // Relabel only: skipped when the record is ahead or already uploaded.
+                    int number = last.isUnlinked() ? Math.max(gameKC, stats.getKillCount() + 1) : gameKC;
+                    if (last.getKillNumber() > number || !storageManager.relabelLastKill(name, number)) return;
+                    last.setKillNumber(number);
+                    last.setKcMode(LootStorageData.KC_GAME);
+                    last.setUnlinked(false);
+                    stats.setKillCount(Math.max(number, stats.getKillCount()));
+                } else {
+                    if (!isTracked(name)) return;
                     stats = bossKillStats.computeIfAbsent(name, k -> new BossKillStats(name, 0));
                     int count = Math.max(gameKC, stats.getKillCount() + 1);
                     stats.setKillCount(count);
                     obs.countAs(count);
                     storageManager.countKill(name, count, state.getPrestige());
+                    log.debug("[Loot] The game counted {} #{}", name, gameKC);
                 }
-                log.debug("[Loot] The game counted {} #{}", name, gameKC);
             }
             notifyListeners(stats, last);
         } catch (Exception e) {

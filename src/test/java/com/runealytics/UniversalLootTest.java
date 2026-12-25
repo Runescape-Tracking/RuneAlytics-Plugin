@@ -476,4 +476,24 @@ public class UniversalLootTest {
         assertEquals("kept while the website refuses", 1, storage.pendingCompletions(100).size());
     }
 
+    @Test
+    public void concurrentLootAndKillCountMessagesNeverDoubleCount() throws Exception {
+        java.util.concurrent.ScheduledExecutorService async = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        try {
+            LootTrackerManager concurrent = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
+                    mock(LootTrackerApiClient.class), mock(ConfigManager.class), async, new Gson());
+            List<ItemStack> drop = Collections.singletonList(new ItemStack(4151, 1));
+            for (int kc = 1; kc <= 50; kc++) {
+                concurrent.processNpcLootDeferred("Vorkath", 8059, 732, 301, drop, null);
+                concurrent.parseKillCountMessage("Your Vorkath kill count is: " + kc + ".");
+                // Wait for the background task for this kill to finish before starting the next kill
+                async.submit(() -> null).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            assertEquals(50, concurrent.getBossKillStats("Vorkath").getKillCount());
+            assertEquals(50, storage.getCurrentData().getBossKills().get("Vorkath").getKillCount());
+        } finally {
+            async.shutdownNow();
+        }
+    }
+
 }
