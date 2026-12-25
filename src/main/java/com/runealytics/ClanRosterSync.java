@@ -2,6 +2,7 @@ package com.runealytics;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.clan.ClanMember;
 import net.runelite.api.clan.ClanRank;
 import net.runelite.api.clan.ClanSettings;
@@ -21,6 +22,7 @@ import java.util.Set;
  * {@link ClanSettings} is read (every member, online or not), never the clan chat, which lists
  * online members only.</p>
  */
+@Slf4j
 @Singleton
 public class ClanRosterSync {
     /** An unchanged roster is confirmed this often, so the website knows it is still right. */
@@ -32,6 +34,7 @@ public class ClanRosterSync {
     private String sentRoster;
     private long sentAt;
     private long lastAttemptAt;
+    private String lastNote;
 
     /**
      * The roster to send now, or null when there is nothing to send: no clan, not loaded yet,
@@ -40,11 +43,17 @@ public class ClanRosterSync {
      * @param username the linked account, which has to be in the clan itself
      */
     public synchronized JsonObject next(ClanSettings clan, String username, long nowMs) {
-        if (clan == null || clan.getName() == null || username == null) return null;
+        if (clan == null || clan.getName() == null || username == null) {
+            note("Nothing to send: this character isn't in a clan, or the clan hasn't loaded yet");
+            return null;
+        }
         if (lastAttemptAt != 0 && nowMs - lastAttemptAt < MIN_GAP_MS) return null;
 
         JsonObject roster = build(clan, username);
-        if (roster == null) return null;
+        if (roster == null) {
+            note("Nothing to send: " + username + " isn't in the member list of " + clean(clan.getName()));
+            return null;
+        }
         if (roster.toString().equals(sentRoster) && nowMs - sentAt < REFRESH_MS) return null;
 
         lastAttemptAt = nowMs;
@@ -56,6 +65,14 @@ public class ClanRosterSync {
         if (lastAttemptAt == 0) return; // logged out while it was being sent
         sentRoster = roster.toString();
         sentAt = nowMs;
+        note("Sent " + roster.get("member_count") + " members of " + roster.get("clan_name"));
+    }
+
+    /** Says in the log what happened, once until it changes. */
+    synchronized void note(String text) {
+        if (text.equals(lastNote)) return;
+        lastNote = text;
+        log.debug("[Clan] {}", text);
     }
 
     /** Forget what was sent (logout: the next account may be in another clan). */

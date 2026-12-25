@@ -114,4 +114,27 @@ public class ClanRosterSyncTest {
         assertNotNull(sync.next(clan, "Zezima", T0 + 2));
         assertFalse(inFlight.has("username"));
     }
+
+    @Test
+    public void theLogSaysWhatHappenedOnceUntilItChanges() {
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ClanRosterSync.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines = new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        ch.qos.logback.classic.Level before = logger.getLevel();
+        logger.setLevel(ch.qos.logback.classic.Level.DEBUG);
+        logger.addAppender(lines);
+        try {
+            sync.next(null, "Zezima", T0);
+            sync.next(null, "Zezima", T0);
+            sync.next(clan, "Someone Else", T0);
+            sync.markSent(sync.next(clan, "Zezima", T0), T0);
+        } finally {
+            logger.detachAppender(lines);
+            logger.setLevel(before);
+        }
+
+        assertEquals(3, lines.list.size());
+        assertEquals("[Clan] Nothing to send: Someone Else isn't in the member list of Iron Legion", lines.list.get(1).getFormattedMessage());
+        assertEquals("[Clan] Sent 2 members of \"Iron Legion\"", lines.list.get(2).getFormattedMessage());
+    }
 }
