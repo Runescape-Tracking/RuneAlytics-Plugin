@@ -42,6 +42,8 @@ public class LootStorageManager {
     private volatile boolean loadedFromLegacy;
 
     private java.util.concurrent.ScheduledExecutorService saveExecutor = newSaveExecutor();
+    /** How long the last save took to prepare. */
+    private volatile long saveMs;
     private java.util.concurrent.ScheduledFuture<?> pendingSave = null;
 
     private static java.util.concurrent.ScheduledExecutorService newSaveExecutor() {
@@ -182,22 +184,20 @@ public class LootStorageManager {
     /**
      * Saves current loot data to disk.
      *
-     * <p>Only the in-memory JSON serialisation happens under the lock — that's
-     * CPU-only and stays fast even for a large history. The disk write (temp
-     * file + atomic rename) runs afterwards with no lock held, so a kill event
-     * on the client thread ({@link #addKill}) is never blocked waiting on disk
-     * I/O from a background save. Holding a monitor across a blocking file
-     * write is exactly what caused the client to stall during AOE kill bursts
-     * (several {@link #addKill} calls landing back-to-back on the client
-     * thread while a save was mid-write). The write is still atomic (temp
-     * file + rename) so a crash mid-write leaves the previous file intact.</p>
+     * <p>Only the copying of the lists happens under the lock. Turning a large
+     * history into JSON takes far longer than a game tick, and the client thread
+     * needs the same lock for every kill ({@link #addKill}). The write goes to a
+     * temp file first, so a crash leaves the previous file intact.</p>
      */
     public void saveData() {
         String username;
         String json;
         boolean fromLegacy;
 
+        long started = System.currentTimeMillis();
+        LootStorageData copy;
         synchronized (this) {
+            pendingSave = null;   // a change made from here on needs another save
             if (currentData == null) {
                 return;
             }
@@ -208,9 +208,18 @@ public class LootStorageManager {
                 return;
             }
 
-            json      = gson.toJson(currentData);
+            copy       = shallowCopy(currentData);
             fromLegacy = loadedFromLegacy;
         }
+        try {
+            json = gson.toJson(copy);
+        } catch (java.util.ConcurrentModificationException e) {
+            // A drop was added to a kill mid-way: that change has its own save coming.
+            synchronized (this) {
+                json = gson.toJson(copy);
+            }
+        }
+        saveMs = System.currentTimeMillis() - started;
 
         Filepath file = getStorageFile(username);
         if (file == null) {
@@ -249,19 +258,53 @@ public class LootStorageManager {
         }
     }
 
+    /** Copies the lists and maps, not the kills in them. Call with the lock held. */
+    private static LootStorageData shallowCopy(LootStorageData d) {
+        LootStorageData c = new LootStorageData();
+        c.setUsername(d.getUsername());
+        c.setRevision(d.getRevision());
+        c.setLastSyncTimestamp(d.getLastSyncTimestamp());
+        c.setHiddenDropsByBoss(copySets(d.getHiddenDropsByBoss()));
+        c.setDeletedDropsByBoss(copySets(d.getDeletedDropsByBoss()));
+        c.setHiddenBosses(d.getHiddenBosses() == null ? null : new HashSet<>(d.getHiddenBosses()));
+        c.setLastGameKcByBoss(d.getLastGameKcByBoss() == null ? null : new HashMap<>(d.getLastGameKcByBoss()));
+        c.setPendingCompletions(d.getPendingCompletions() == null ? null : new ArrayList<>(d.getPendingCompletions()));
+        for (Map.Entry<String, LootStorageData.BossKillData> e : d.getBossKills().entrySet()) {
+            LootStorageData.BossKillData from = e.getValue();
+            LootStorageData.BossKillData to = new LootStorageData.BossKillData();
+            to.setNpcName(from.getNpcName());
+            to.setNpcId(from.getNpcId());
+            to.setKillCount(from.getKillCount());
+            to.setPrestige(from.getPrestige());
+            to.setTotalLootValue(from.getTotalLootValue());
+            to.setKills(from.getKills() == null ? null : new ArrayList<>(from.getKills()));
+            to.setAggregatedDrops(from.getAggregatedDrops() == null ? null : new HashMap<>(from.getAggregatedDrops()));
+            c.getBossKills().put(e.getKey(), to);
+        }
+        return c;
+    }
+
+    private static Map<String, Set<Integer>> copySets(Map<String, Set<Integer>> from) {
+        if (from == null) return null;
+        Map<String, Set<Integer>> to = new HashMap<>();
+        from.forEach((k, v) -> to.put(k, v == null ? null : new HashSet<>(v)));
+        return to;
+    }
+
     /**
-     * Debounced save: coalesces rapid mutations into a single disk write 500ms
-     * later, off the calling thread.
+     * Saves soon, off the calling thread. Changes until then share the one write, and
+     * the wait grows with the time a save takes, so a large history is not rewritten
+     * back to back during a long run of kills (nor put off for as long as they last).
      */
     public synchronized void scheduleSave() {
+        if (pendingSave != null && !pendingSave.isDone()) return;
+
         // Recreate the executor if it was shut down, since this @Singleton is
         // reused across a disable→enable cycle.
         if (saveExecutor.isShutdown())
             saveExecutor = newSaveExecutor();
-
-        if (pendingSave != null && !pendingSave.isDone())
-            pendingSave.cancel(false);
-        pendingSave = saveExecutor.schedule(this::saveData, 500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        pendingSave = saveExecutor.schedule(this::saveData, Math.max(1_000, Math.min(30_000, saveMs * 20)),
+                java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -280,6 +323,12 @@ public class LootStorageManager {
     public void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
                         int prestige, List<LootStorageData.DropRecord> drops,
                         PlayerLocationSnapshot location) {
+        addKill(npcName, npcId, combatLevel, killNumber, world, prestige, drops, location, null);
+    }
+
+    void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
+                 int prestige, List<LootStorageData.DropRecord> drops,
+                 PlayerLocationSnapshot location, String kcMode) {
         // Snapshot first so a caller mutating the list cannot desync the
         // pre-computed totals from the stored kill, or throw CME mid-add.
         List<LootStorageData.DropRecord> snapshot =
@@ -331,6 +380,8 @@ public class LootStorageManager {
             killRecord.setDrops(snapshot);
             killRecord.setSyncedToServer(false);
             killRecord.setLocation(location);
+            killRecord.setEventId(UUID.randomUUID().toString());
+            killRecord.setKcMode(kcMode);
 
             // Add kill to list
             bossData.getKills().add(killRecord);
@@ -451,10 +502,11 @@ public class LootStorageManager {
         LootStorageData.KillRecord lastKill =
                 bossData.getKills().get(bossData.getKills().size() - 1);
 
-        if (lastKill.getKillNumber() >= killNumber) return false;
+        if (lastKill.getKillNumber() > killNumber) return false;
         if (lastKill.isSyncedToServer()) return false;
 
         lastKill.setKillNumber(killNumber);
+        lastKill.setKcMode(LootStorageData.KC_GAME);
         if (killNumber > bossData.getKillCount()) {
             bossData.setKillCount(killNumber);
         }
@@ -469,6 +521,46 @@ public class LootStorageManager {
 
         scheduleSave();
         return true;
+    }
+
+    /** The game counted a kill as number {@code count}; its loot may come later, or never. */
+    synchronized void countKill(String npcName, int count, int prestige) {
+        LootStorageData.BossKillData boss = getCurrentData().getBossKills().computeIfAbsent(npcName, k -> {
+            LootStorageData.BossKillData b = new LootStorageData.BossKillData();
+            b.setNpcName(npcName);
+            b.setPrestige(prestige);
+            return b;
+        });
+        boss.setKillCount(count);
+        recordLastGameKc(npcName, count);
+    }
+
+    /** The last count the game announced under this name, 0 if it never has. */
+    synchronized int lastGameKc(String name) {
+        Map<String, Integer> counts = getCurrentData().getLastGameKcByBoss();
+        return counts == null ? 0 : counts.getOrDefault(name, 0);
+    }
+
+    /** Runs kept for the website while it can't take them; the oldest are dropped past this. */
+    static final int MAX_COMPLETIONS = 2_000;
+
+    synchronized void addCompletion(CompletionTracker.Completion c) {
+        LootStorageData data = getCurrentData();
+        if (data.getPendingCompletions() == null) data.setPendingCompletions(new ArrayList<>());
+        List<CompletionTracker.Completion> queue = data.getPendingCompletions();
+        if (queue.size() >= MAX_COMPLETIONS) queue.remove(0);
+        queue.add(c);
+        scheduleSave();
+    }
+
+    /** Up to {@code max} unconfirmed runs, oldest first. */
+    synchronized List<CompletionTracker.Completion> pendingCompletions(int max) {
+        List<CompletionTracker.Completion> queue = getCurrentData().getPendingCompletions();
+        return queue == null ? new ArrayList<>() : new ArrayList<>(queue.subList(0, Math.min(max, queue.size())));
+    }
+
+    synchronized void completionsSent(List<CompletionTracker.Completion> sent) {
+        if (getCurrentData().getPendingCompletions().removeAll(sent)) scheduleSave();
     }
 
     /**
@@ -489,7 +581,7 @@ public class LootStorageManager {
         }
 
         if (syncedCount > 0) {
-            saveData();
+            scheduleSave();
         }
     }
 
@@ -697,7 +789,7 @@ public class LootStorageManager {
 
         if (killsAdded > 0 || dropsAdded > 0 || killCountOnlyUpdated) {
             currentData.setLastSyncTimestamp(System.currentTimeMillis());
-            saveData();
+            scheduleSave();
         }
     }
 

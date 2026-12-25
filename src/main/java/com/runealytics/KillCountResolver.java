@@ -61,42 +61,61 @@ public class KillCountResolver {
      */
     static final long CONSUME_WINDOW_MS = 120_000L;
 
-    /** Strips RuneScape chat markup ({@code <col=...>}, {@code <br>}, ...). */
-    private static final Pattern TAG_PATTERN = Pattern.compile("<[^>]*>");
+    private static final Pattern TAG_PATTERN = Pattern.compile("<[^>]*>|@[a-z_0-9]+@");
 
-    /**
-     * Ordered patterns; the first match wins. Group 1 = boss name,
-     * group 2 = count (may contain thousands separators).
-     */
-    private static final Pattern[] KC_PATTERNS = {
-            // "Your completed Chambers of Xeric count is: 57"
-            Pattern.compile("your completed (.+?) count is:?\\s*([\\d,]+)", Pattern.CASE_INSENSITIVE),
-            // "Your subdued Wintertodt count is: 245"
-            Pattern.compile("your subdued (.+?) count is:?\\s*([\\d,]+)", Pattern.CASE_INSENSITIVE),
-            // "Your Vorkath kill count is: 100" / "Your Barrows chest count is: 279"
-            // / "Your Gauntlet completion count is: 12" / harvest & success variants
-            Pattern.compile(
-                    "your (.+?) (?:kill count|chest count|completion count|success count|harvest count) is:?\\s*([\\d,]+)",
-                    Pattern.CASE_INSENSITIVE),
-            // Fallback for counts with no recognised suffix, e.g.
-            // "Your Lunar Chest count is: 11"
-            Pattern.compile("your (.+?) count is:?\\s*([\\d,]+)", Pattern.CASE_INSENSITIVE),
-    };
+    /** Every form above: group 1 or 3 marks it as a count, group 2 is the name, group 4 the number. */
+    private static final Pattern KC = Pattern.compile("(?i)your (completed |subdued |completion count for )?(.+?)"
+            + "( (?:kill |chest |completion |success |harvest |lap |total ticket )?count)? is: *([\\d,]+)");
+
+    /** A count the game announced: the name as written, and the number. */
+    static final class Count {
+        final String name;
+        final int count;
+        /** A lap or ticket count: an activity, not something that is killed or opened. */
+        final boolean lap;
+
+        Count(String name, int count, boolean lap) {
+            this.name = name;
+            this.count = count;
+            this.lap = lap;
+        }
+    }
+
+    /** @return the count in a chat message, or {@code null} */
+    static Count parse(String raw) {
+        if (raw == null || !raw.contains(" is:")) return null;
+        Matcher m = KC.matcher(TAG_PATTERN.matcher(raw).replaceAll("").trim());
+        if (!m.find() || m.group(1) == null && m.group(3) == null) return null;
+        try {
+            int kc = Integer.parseInt(m.group(4).replace(",", ""));
+            String kind = m.group(3) == null ? "" : m.group(3).toLowerCase();
+            return kc <= 0 ? null : new Count(m.group(2).trim(), kc, kind.contains("lap") || kind.contains("ticket"));
+        } catch (NumberFormatException e) {
+            return null; // too large: not a real count
+        }
+    }
 
     /** One authoritative-KC sighting parsed from chat. */
     public static final class KcObservation {
         private final String bossName;
-        private final int    killCount;
+        private final String rawName;
+        /** The game's count until {@link #countAs}; then the number the kill was given. */
+        private int          killCount;
         private final long   timestampMs;
 
-        KcObservation(String bossName, int killCount, long timestampMs) {
+        KcObservation(String bossName, String rawName, int killCount, long timestampMs) {
             this.bossName    = bossName;
+            this.rawName     = rawName;
             this.killCount   = killCount;
             this.timestampMs = timestampMs;
         }
 
         /** Normalised boss / source name (already passed through the name normaliser). */
         public String getBossName()    { return bossName; }
+        /** The name as the game writes it: modes of one raid have separate counts. */
+        String getRawName()            { return rawName; }
+        /** The kill was counted as number {@code n}; its loot takes that number when it comes. */
+        void countAs(int n)            { killCount = n; }
         /** The authoritative in-game kill count from the message. */
         public int    getKillCount()   { return killCount; }
         /** Wall-clock time the message was observed. */
@@ -114,6 +133,7 @@ public class KillCountResolver {
      * out-of-order KC messages. Cleared with {@link #clear()}.
      */
     private final Map<String, Integer> highestSeen = new HashMap<>();
+    private static final String RAW = "raw:";
 
     /**
      * @param nameNormalizer maps a raw boss name from chat to the canonical
@@ -134,38 +154,21 @@ public class KillCountResolver {
      *         carries no KC or the KC regressed below the highest seen value
      */
     public synchronized KcObservation observe(String rawMessage, long nowMs) {
-        if (rawMessage == null || rawMessage.isEmpty()) return null;
+        Count c = parse(rawMessage);
+        if (c == null || c.lap) return null;
+        String key = normalize(c.name);
+        if (key == null || key.isEmpty()) return null;
 
-        String stripped = TAG_PATTERN.matcher(rawMessage).replaceAll("").trim();
+        // Lower than before: a stale message. Counts are per announced name, since
+        // the modes of one raid share a storage key but not a count.
+        Integer highest = highestSeen.get(RAW + c.name.toLowerCase());
+        if (highest != null && c.count < highest) return null;
 
-        for (Pattern p : KC_PATTERNS) {
-            Matcher m = p.matcher(stripped);
-            if (!m.find()) continue;
-
-            String rawName = m.group(1).trim();
-            int kc;
-            try {
-                kc = Integer.parseInt(m.group(2).replace(",", ""));
-            } catch (NumberFormatException nfe) {
-                return null; // count too large / malformed — ignore safely
-            }
-            if (kc <= 0) return null;
-
-            String key = normalize(rawName);
-            if (key == null || key.isEmpty()) return null;
-
-            Integer highest = highestSeen.get(key);
-            if (highest != null && kc < highest) {
-                // Regression: stale message replay or cross-variant noise.
-                return null;
-            }
-
-            KcObservation obs = new KcObservation(key, kc, nowMs);
-            pending.put(key, obs);
-            highestSeen.put(key, kc);
-            return obs;
-        }
-        return null;
+        KcObservation obs = new KcObservation(key, c.name, c.count, nowMs);
+        pending.put(key, obs);
+        highestSeen.put(RAW + c.name.toLowerCase(), c.count);
+        highestSeen.merge(key, c.count, Math::max);
+        return obs;
     }
 
     /**
@@ -177,13 +180,17 @@ public class KillCountResolver {
      * @return the authoritative game KC, or {@code null} when none is pending
      */
     public synchronized Integer consume(String bossName, long nowMs) {
+        return consume(bossName, nowMs, CONSUME_WINDOW_MS);
+    }
+
+    synchronized Integer consume(String bossName, long nowMs, long windowMs) {
         String key = normalize(bossName);
         if (key == null) return null;
 
         KcObservation obs = pending.remove(key);
         if (obs == null) return null;
 
-        if (nowMs - obs.getTimestampMs() > CONSUME_WINDOW_MS) {
+        if (nowMs - obs.getTimestampMs() > windowMs) {
             return null; // too old to be this kill's KC — discarded
         }
         return obs.getKillCount();

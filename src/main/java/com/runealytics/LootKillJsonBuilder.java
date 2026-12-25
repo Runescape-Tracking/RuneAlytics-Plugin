@@ -54,6 +54,8 @@ public final class LootKillJsonBuilder {
         payload.addProperty("combat_level", kill.getCombatLevel());
         payload.addProperty("kill_count",   kill.getKillNumber());
         payload.addProperty("world",        kill.getWorld());
+        if (kill.getEventId() != null) payload.addProperty("event_id", kill.getEventId());
+        if (kill.getKcMode() != null) payload.addProperty("kc_mode", kill.getKcMode());
         payload.addProperty("timestamp",    kill.getTimestamp());
         payload.addProperty("prestige",     prestige);
         payload.addProperty("game_mode",    kill.getGameMode()    != null ? kill.getGameMode()    : "regular");

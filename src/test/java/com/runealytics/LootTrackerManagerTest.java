@@ -61,7 +61,7 @@ public class LootTrackerManagerTest {
         assertEquals("Theatre of Blood", LootTrackerManager.normalizeBossName("TOB"));
         assertEquals("Tombs of Amascut", LootTrackerManager.normalizeBossName("toa raid"));
         assertEquals("Zulrah", LootTrackerManager.normalizeBossName("Zulrah"));
-        assertEquals("Vet'ion", LootTrackerManager.normalizeBossName("vetion"));
+        assertEquals("Vet'ion", LootTrackerManager.normalizeBossName("Vet'ion"));
     }
 
     @Test
@@ -72,7 +72,7 @@ public class LootTrackerManagerTest {
 
     @Test
     public void normalizeBossName_nexIsExactMatchNotSubstring() {
-        assertEquals("Nex", LootTrackerManager.normalizeBossName("nex"));
+        assertEquals("Nex", LootTrackerManager.normalizeBossName("Nex"));
         // "next" must NOT be treated as Nex; it falls through to trimmed raw.
         assertEquals("next", LootTrackerManager.normalizeBossName("next"));
     }

@@ -127,6 +127,16 @@ public class LootTrackerApiClient {
         return ok;
     }
 
+    /** Sends finished runs. The website answers per run, so any 2xx means it has dealt with all of them. */
+    boolean sendCompletions(List<CompletionTracker.Completion> completions) {
+        JsonObject body = new JsonObject();
+        body.addProperty("schema_version", 1);
+        body.add("completions", gson.toJsonTree(completions));
+        boolean ok = postJson("/plugin/v1/accounts/me/completions", body, "completions " + completions.size());
+        if (ok) log.debug("[Loot] Website accepted {} finished run(s)", completions.size());
+        return ok;
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     //  SNAPSHOT  –  GET /runelite/loot/snapshot
     // ═════════════════════════════════════════════════════════════════════════

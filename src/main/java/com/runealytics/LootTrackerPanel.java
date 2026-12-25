@@ -1104,8 +1104,8 @@ public class LootTrackerPanel extends PluginPanel implements LootTrackerUpdateLi
         boolean hasItems = !drops.isEmpty();
         boolean hasValue = stats.getTotalLootValue() > 0;
 
-        // Only filter out if BOTH conditions are true: no items AND no value
-        return !hasItems && !hasValue;
+        // Kills the game counted show even before any reward is collected.
+        return !hasItems && !hasValue && !lootManager.isGameCounted(stats.getNpcName());
     }
 
     private String buildDisplayFingerprint(List<BossKillStats> sortedStats, String highlight) {

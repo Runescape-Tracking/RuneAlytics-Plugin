@@ -49,7 +49,7 @@ public class BossKillStats {
         if (kill == null) return;
 
         killHistory.add(kill);
-        this.killCount++;
+        if (kill.getKcMode() == null) this.killCount++;   // otherwise already counted, or not a kill
 
         long killValue = 0;
         for (LootStorageData.DropRecord drop : kill.getDrops()) {

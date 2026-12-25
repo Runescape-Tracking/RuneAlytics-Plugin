@@ -185,7 +185,7 @@ public class LootTrackerManagerLootPathTest {
         manager.processNpcLootDeferred("Duke Sucellus", 12191, 1207, 330,
                 Collections.emptyList(), null);
 
-        assertTrue(manager.upgradeRecentZeroLootKillDeferred("duke", whip()));
+        assertTrue(manager.upgradeRecentZeroLootKillDeferred("Duke Sucellus (awakened)", whip()));
 
         assertEquals(1, storage.getCurrentData().getBossKills()
                 .get("Duke Sucellus").getKills().get(0).getDrops().size());

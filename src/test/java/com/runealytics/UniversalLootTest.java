@@ -360,4 +360,130 @@ public class UniversalLootTest {
         reward("Barrows", LootRecordType.EVENT);
         assertTrue(storage.getCurrentData().getBossKills().isEmpty());
     }
+
+    // ── Kills the game counts, and rewards collected later ──────────────────
+
+    private void say(String message) {
+        plugin.onChatMessage(new ChatMessage(null, ChatMessageType.GAMEMESSAGE, "", message, null, 0));
+    }
+
+    /** The kill count, the same in the panel and on disk. */
+    private int counted(String source) {
+        int shown = manager.getBossKillStats(source).getKillCount();
+        assertEquals(shown, storage.getCurrentData().getBossKills().get(source).getKillCount());
+        return shown;
+    }
+
+    private long quantity(String source) {
+        return manager.getBossKillStats(source).getKillHistory().stream()
+                .flatMap(k -> k.getDrops().stream()).mapToLong(LootStorageData.DropRecord::getQuantity).sum();
+    }
+
+    @Test
+    public void roundsCountWhenWonAndTheirRewardsWhenCollected() {
+        String[][] sources = {{"Wintertodt", "Your subdued Wintertodt count is: %d.", "Reward cart (Wintertodt)"},
+                {"Tempoross", "Your Tempoross kill count is: %d.", "Reward pool (Tempoross)"}};
+        for (String[] s : sources) {
+            for (int kc = 246; kc < 256; kc++) {
+                say(String.format(s[1], kc));
+                ticks(100);
+            }
+            assertEquals("counted without any loot", 255, counted(s[0]));
+            assertEquals(0, quantity(s[0]));
+            assertTrue("and shown before any loot", manager.isGameCounted(s[0]));
+
+            reward(s[2], LootRecordType.EVENT);
+            reward(s[2], LootRecordType.EVENT);   // identical, but another roll
+            assertEquals("collecting is not a kill", 255, counted(s[0]));
+            assertEquals(2 * 40012, quantity(s[0]));
+
+            say(String.format(s[1], 256));
+            assertEquals(256, counted(s[0]));
+        }
+    }
+
+    @Test
+    public void rewardsEarnedBeforeThePluginWasInstalledAreNotKills() {
+        reward("Reward pool (Tempoross)", LootRecordType.EVENT);
+        assertEquals(0, counted("Tempoross"));
+        assertEquals(40012, quantity("Tempoross"));
+    }
+
+    @Test
+    public void rewardsThatComeWithSkillXpAreKept() {
+        when(config.enableXpTracking()).thenReturn(true);
+        when(state.isLoggedIn()).thenReturn(true);
+        when(state.isVerified()).thenReturn(true);
+        plugin.onStatChanged(new net.runelite.api.events.StatChanged(net.runelite.api.Skill.FISHING, 100, 1, 1));
+        reward("Reward pool (Tempoross)", LootRecordType.EVENT);
+        assertEquals(40012, quantity("Tempoross"));
+    }
+
+    @Test
+    public void aRaidChestOpenedLaterBelongsToThatRaid() {
+        say("Your completed Theatre of Blood count is: 73.");
+        assertEquals(73, counted("Theatre of Blood"));
+        reward("Theatre of Blood", LootRecordType.EVENT);
+        assertEquals(73, counted("Theatre of Blood"));
+        assertEquals(LootStorageData.KC_GAME, lastKill("Theatre of Blood").getKcMode());
+
+        reward("Theatre of Blood", LootRecordType.EVENT);   // nothing was finished since
+        assertEquals(73, counted("Theatre of Blood"));
+        assertEquals(LootStorageData.KC_CLAIM, lastKill("Theatre of Blood").getKcMode());
+    }
+
+    @Test
+    public void aChestWhoseCountComesJustAfterIsOneKill() {
+        say("Your Barrows chest count is: 5.");
+        reward("Barrows", LootRecordType.EVENT);
+        reward("Barrows", LootRecordType.EVENT);
+        say("Your Barrows chest count is: 6.");
+        assertEquals(6, counted("Barrows"));
+        assertEquals(LootStorageData.KC_GAME, lastKill("Barrows").getKcMode());
+    }
+
+    @Test
+    public void raidModesHaveTheirOwnCounts() {
+        say("Your completed Theatre of Blood count is: 73.");
+        say("Your completed Theatre of Blood: Entry Mode count is: 9.");
+        assertEquals(74, counted("Theatre of Blood"));
+        say("Your completed Theatre of Blood: Entry Mode count is: 9.");
+        assertEquals("the same count again is not another raid", 74, counted("Theatre of Blood"));
+    }
+
+    @Test
+    public void aCountedKillIsCountedOnceWhetherItDropsOrNot() {
+        serverLoot(1, "Vorkath");
+        say("Your Vorkath kill count is: 50.");
+        for (int kc = 51; kc < 60; kc++) {
+            say("Your Vorkath kill count is: " + kc + ".");
+            if (kc % 3 != 0) serverLoot(1, "Vorkath");
+            ticks(20);
+        }
+        assertEquals(59, counted("Vorkath"));
+    }
+
+    @Test
+    public void finishedRunsAreStoredUntilTheWebsiteHasThem() throws Exception {
+        when(state.getVerifiedUsername()).thenReturn("player");
+        say("Your Yama kill count is: 508.");
+        say("Fight duration: 2:31.80. Personal best: 2:20.40");
+        ticks(1);
+        List<CompletionTracker.Completion> waiting = storage.pendingCompletions(100);
+        assertEquals(1, waiting.size());
+        assertEquals(151_800L, (long) waiting.get(0).durationMs);
+        assertEquals("Yama", waiting.get(0).boss);
+        assertEquals(508, (int) waiting.get(0).killCount);
+
+        LootStorageData reloaded = new Gson().fromJson(new Gson().toJson(storage.getCurrentData()), LootStorageData.class);
+        assertEquals("a restart sends the same run, not a new one",
+                waiting.get(0).eventId, reloaded.getPendingCompletions().get(0).eventId);
+
+        LootTrackerApiClient api = mock(LootTrackerApiClient.class);
+        LootTrackerManager uploader = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
+                api, mock(ConfigManager.class), executorService, new Gson());
+        uploader.uploadUnsyncedKillsBlocking("player");
+        assertEquals("kept while the website refuses", 1, storage.pendingCompletions(100).size());
+    }
+
 }

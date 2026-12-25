@@ -11,13 +11,18 @@ import static org.junit.Assert.assertEquals;
  */
 public class BossNamesTest {
     @Test
+    public void minionsAreNotTheirBoss() {
+        for (String s : new String[]{"Scorpia's offspring", "Venenatis spiderling", "Brand New Boss"})
+            assertEquals(s, BossNames.normalize(s));
+        assertEquals("The Nightmare", BossNames.normalize("Nightmare"));
+    }
+
+    @Test
     public void newBossMappings() {
         assertEquals("Phantom Muspah", BossNames.normalize("Phantom Muspah"));
-        assertEquals("Phantom Muspah", BossNames.normalize("muspah"));
         assertEquals("Moons of Peril", BossNames.normalize("Lunar Chest"));
         assertEquals("Moons of Peril", BossNames.normalize("lunar"));
         assertEquals("Doom of Mokhaiotl", BossNames.normalize("Doom of Mokhaiotl"));
-        assertEquals("Doom of Mokhaiotl", BossNames.normalize("doom of mokhaiotl"));
     }
 
     @Test

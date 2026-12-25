@@ -14,6 +14,7 @@ import net.runelite.api.vars.AccountType;
 import java.util.EnumSet;
 import net.runelite.client.RuneLite;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -243,6 +244,7 @@ public class RuneAlyticsPlugin extends Plugin {
     private String          rowSnapshotBoss      = null;
     /** Absolute expiry time (ms) for the RoW snapshot window. */
     private long            rowSnapshotExpiry    = 0L;
+    private long            rowSnapshotTick      = -1L;
 
     /** Clue tier from the "you have completed N hard Treasure Trails" message. */
     private String lastClue = "Clue Scroll";
@@ -262,8 +264,8 @@ public class RuneAlyticsPlugin extends Plugin {
     private static final int FALLBACK_LOOT_TICKS = 5;
     /** Client tick of the last successful pickpocket: the game reports that as NPC loot too. */
     private int pickpocketTick = -1;
-    /** {@link #gameTickCount} of the last XP drop that opened a skilling session. */
-    private long skillXpTick = -10;
+    /** Runs the game reported as finished, with their times. */
+    private final CompletionTracker completions = new CompletionTracker(this::onCompletion);
 
     /**
      * Baseline XP snapshot per skill — updated on every {@link StatChanged} event.
@@ -616,13 +618,19 @@ public class RuneAlyticsPlugin extends Plugin {
     public void onLootReceived(LootReceived event) {
         if (!config.enableLootTracking() || event.getType() != LootRecordType.EVENT) return;
         if (event.getName() == null || event.getItems().isEmpty()) return;
-        if (event.getName().toLowerCase().endsWith("impling jar") || gameTickCount - skillXpTick <= 1) return;
+        if (event.getName().toLowerCase().endsWith("impling jar")) return;
 
-        // These items are not the product of a skill that was trained moments ago.
-        skillingSnapshot.replaceAll((skill, before) -> getCurrentInventory());
+        // These items are not the product of a skill, even when they came with XP
+        // (Tempoross' reward pool gives Fishing XP).
+        List<ItemStack> reward = toItems(event.getItems());
+        skillingSnapshot.replaceAll((skill, before) -> {
+            List<ItemStack> now = new ArrayList<>(before);
+            now.addAll(reward);
+            return now;
+        });
 
         updateCurrentGameMode();
-        lootManager.processEventLoot(event.getName(), toItems(event.getItems()));
+        lootManager.processEventLoot(event.getName(), reward);
     }
 
     /** True when RuneLite's Loot Tracker is on, so its events cover chests and rewards. */
@@ -638,18 +646,23 @@ public class RuneAlyticsPlugin extends Plugin {
         lastKilledBoss = name;
         lastKillTime   = System.currentTimeMillis();
 
-        // Snapshot inventory to diff against if Ring of Wealth auto-collects coins.
+        // Snapshot inventory to diff against if Ring of Wealth auto-collects coins:
+        // once per tick, however many NPCs died in it.
+        rowSnapshotBoss = name;
+        if (rowSnapshotTick == gameTickCount) return;
+        rowSnapshotTick = gameTickCount;
         clientThread.invokeLater(() -> {
             rowInventorySnapshot = getCurrentInventory();
-            rowSnapshotBoss      = name;
             rowSnapshotExpiry    = System.currentTimeMillis() + ROW_WINDOW_MS;
         });
     }
 
     private static boolean removeDeath(Collection<PendingDeath> deaths, String npcName) {
+        if (deaths.isEmpty()) return false;
+        String wanted = LootTrackerManager.normalizeBossName(npcName);
         for (Iterator<PendingDeath> it = deaths.iterator(); it.hasNext(); ) {
-            if (LootTrackerManager.normalizeBossName(it.next().name)
-                    .equals(LootTrackerManager.normalizeBossName(npcName))) {
+            String name = it.next().name;
+            if (Objects.equals(name, npcName) || LootTrackerManager.normalizeBossName(name).equals(wanted)) {
                 it.remove();
                 return true;
             }
@@ -1007,6 +1020,9 @@ public class RuneAlyticsPlugin extends Plugin {
         if (!config.enableLootTracking()) return;
 
         ChatMessageType type = event.getType();
+        if (type == ChatMessageType.GAMEMESSAGE || type == ChatMessageType.SPAM
+                || type == ChatMessageType.FRIENDSCHATNOTIFICATION)   // the Chambers' completion time
+            completions.onMessage(event.getMessage(), (int) gameTickCount, this::raidParty);
         if (type != ChatMessageType.GAMEMESSAGE && type != ChatMessageType.SPAM) return;
 
         String msg   = event.getMessage();
@@ -1083,8 +1099,25 @@ public class RuneAlyticsPlugin extends Plugin {
         // several forms ("chest count is", "completion count is", "Your
         // completed X count is", "Your subdued X count is"). All of them are
         // routed to the KillCountResolver via the manager.
-        if (lower.contains("count is"))
+        if (lower.contains(" is:"))
             lootManager.parseKillCountMessage(msg);
+    }
+
+    /** Two raids don't announce their team size; the game shows who is in the party. */
+    private int raidParty(String source) {
+        String name = LootTrackerManager.normalizeBossName(source);
+        boolean toa = name.equals("Tombs of Amascut");
+        if (!toa && !name.equals("Theatre of Blood")) return 0;
+        int members = 0;
+        for (int i = 0; i < (toa ? 8 : 5); i++)
+            if (client.getVarbitValue((toa ? VarbitID.TOA_CLIENT_P0 : VarbitID.TOB_CLIENT_P0) + i) > 0) members++;
+        return members;
+    }
+
+    private void onCompletion(CompletionTracker.Completion c) {
+        if (LootTrackerManager.normalizeBossName(c.source).equals("Tombs of Amascut"))
+            c.raidLevel = client.getVarbitValue(VarbitID.TOA_CLIENT_RAID_LEVEL);
+        lootManager.addCompletion(c);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -1109,6 +1142,8 @@ public class RuneAlyticsPlugin extends Plugin {
 
         // ── Death recovery guard: update region tracking ──────────────────────
         deathRecoveryGuard.onGameTick();
+
+        completions.onTick((int) gameTickCount);
 
         // ── Ground-based loot the game never reported ─────────────────────────
         if (!fallbackLoot.isEmpty()) {
@@ -1194,6 +1229,8 @@ public class RuneAlyticsPlugin extends Plugin {
             instanceLocations.reset();
             // Async work captured before this logout is now stale.
             state.nextSessionGeneration();
+
+            completions.flush();
 
             // Flush this account's loot to the server BEFORE marking logged-out,
             // so the sync slot can still be claimed and the live-sync path can't
@@ -1623,7 +1660,6 @@ public class RuneAlyticsPlugin extends Plugin {
         // material consumption is costed, but they never produce loot entries.
         if ((SKILLING_TRACKED.contains(skill) || ECONOMY_ONLY_SKILLS.contains(skill))
                 && gameTickCount >= lampXpSuppressUntilTick) {
-            skillXpTick = gameTickCount;
             String key = skill.getName();
             // Farming items appear within the same tick or next tick as the XP gain.
             // We use preFarmingSnapshot (captured at end of previous tick) as the
