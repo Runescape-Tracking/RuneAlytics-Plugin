@@ -207,4 +207,10 @@ public class FollowedNewsTest {
         String[] text = {"0", "950", "1K", "1.4K", "999.9K", "1.4M", "9.9M", "1.6B", "100B"};
         for (int i = 0; i < gp.length; i++) assertEquals(text[i], FollowedNews.shortGp(gp[i]));
     }
+
+    @Test
+    public void aDamagedSavedValueDoesNotStopTheHeartbeat() {
+        saved.put("followedSynced", "{\"followedDrops\":");
+        assertEquals(Collections.emptyMap(), news.changes());
+    }
 }

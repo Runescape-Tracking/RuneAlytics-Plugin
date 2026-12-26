@@ -496,4 +496,29 @@ public class UniversalLootTest {
         }
     }
 
+    @Test
+    public void aPetThatComesWhileItsKillIsBeingSentIsSentToo() throws Exception {
+        when(state.getVerifiedUsername()).thenReturn("player");
+        serverLoot(1, "Zulrah");
+        LootTrackerApiClient api = mock(LootTrackerApiClient.class);
+        when(api.bulkSyncKills(any(), any(), any())).thenAnswer(i -> {
+            manager.appendPetDrop("Zulrah", new ItemStack(12921, 1));
+            return true;
+        }).thenReturn(true);
+        LootTrackerManager uploader = new LootTrackerManager(client, clientThread, itemManager, config, state, storage,
+                api, mock(ConfigManager.class), executorService, mock(WebWorker.class), new Gson());
+        uploader.uploadUnsyncedKillsBlocking("player");
+        assertEquals("the pet still has to go", 1, storage.getAllUnsyncedKills().size());
+        uploader.uploadUnsyncedKillsBlocking("player");
+        assertTrue(storage.getAllUnsyncedKills().isEmpty());
+    }
+
+    @Test
+    public void aPetAfterAReloadIsAddedOnce() {
+        serverLoot(1, "Zulrah");
+        manager.refreshFromStorage();   // what every sync does
+        manager.appendPetDrop("Zulrah", new ItemStack(12921, 1));
+        List<LootStorageData.KillRecord> kills = storage.getCurrentData().getBossKills().get("Zulrah").getKills();
+        assertEquals(1, kills.get(0).getDrops().stream().filter(d -> d.getItemId() == 12921).count());
+    }
 }
