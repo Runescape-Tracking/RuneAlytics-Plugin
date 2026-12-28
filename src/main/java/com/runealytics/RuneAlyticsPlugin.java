@@ -811,6 +811,7 @@ public class RuneAlyticsPlugin extends Plugin {
      */
     @Subscribe
     public void onScriptPreFired(ScriptPreFired event) {
+        screenshots.onScript(event.getScriptId());
         if (event.getScriptId() != ScriptID.DOM_LOOT_CLAIM || !config.enableLootTracking() || coreTracksRewards()) return;
 
         ItemContainer pile = client.getItemContainer(net.runelite.api.gameval.InventoryID.DOM_LOOTPILE);
@@ -1032,6 +1033,8 @@ public class RuneAlyticsPlugin extends Plugin {
 
         // ── Slayer task: completed / cancelled / assignment lines ────────────
         slayerTasks.onChatMessage(event);
+
+        if (event.getType() == ChatMessageType.GAMEMESSAGE) screenshots.onGameMessage(event.getMessage());
 
         if (!config.enableLootTracking()) return;
 

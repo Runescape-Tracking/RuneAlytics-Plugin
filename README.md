@@ -60,7 +60,7 @@ The most used settings, by section:
 | Bank Visibility | Private | Who can see your bank, inventory and gear on the website |
 | Online Status | Public | Who can see that you are online and where you are |
 | Friends & Clan News | On | Which news appears in your chat box |
-| Take Screenshots | Off | Save pictures of drops (10M and up, you can go down to 100K), pets and levels (99, you can choose lower) on your profile |
+| Take Screenshots | Off | Save pictures of drops (10M and up, you can go down to 100K), pets, new collection log items and levels (99, you can choose lower) on your profile |
 | Sync Timeout | 30 s | How long to wait for the website |
 
 "Auth Token" is filled in by the plugin when you link a character. Treat it like a password.
@@ -91,7 +91,7 @@ The most used settings, by section:
 | **Clan**: name, your rank, and members' names, ranks and join dates | when it changes, and every few hours | Share clan roster |
 | **Quests, diaries and combat achievements** | when they change | Enable Achievement Sync |
 | **Slayer task** and kills left | when it changes | Share Slayer tasks |
-| **Screenshots** of drops, pets and levels | when one happens, only if you turn it on; never in the Wilderness or with your bank open | Take Screenshots (off by default) |
+| **Screenshots** of drops, pets, new collection log items and levels | when one happens, only if you turn it on; never in the Wilderness or with your bank open | Take Screenshots (off by default) |
 | Your visibility and news settings | when they change, and at login | – |
 
 **Never sent:** your password, bank PIN, payment details, player chat, or raid teammates' names.

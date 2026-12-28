@@ -4,8 +4,10 @@ import com.google.gson.Gson;
 import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
+import net.runelite.api.ScriptID;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
@@ -73,6 +75,7 @@ public class AutoScreenshotsTest {
         when(config.screenshots()).thenReturn(true);
         when(config.screenshotDrops()).thenReturn(true);
         when(config.screenshotPets()).thenReturn(true);
+        when(config.screenshotCollectionLog()).thenReturn(true);
         when(config.screenshotLevels()).thenReturn(true);
         when(config.screenshotHideChat()).thenReturn(true);
         when(config.screenshotMinValue()).thenReturn(1_000_000);
@@ -139,6 +142,46 @@ public class AutoScreenshotsTest {
         passTime();
         verify(api, times(1)).sendScreenshot(any(), eq("drop"),
                 eq("New pet from Zulrah + 9000 x Zulrah's scales (2M GP) from Zulrah + Level 99 Ranged"), any());
+    }
+
+    @Test
+    public void aNewCollectionLogItemCountsWhateverItIsWorth() {
+        screenshots.onGameMessage("Your Zulrah kill count is: <col=ff0000>12</col>.");
+        assertTrue(due.isEmpty());
+        screenshots.onGameMessage("New item added to your collection log: <col=ef1020>Jar of swamp</col>");
+        passTime();
+        verify(api).sendScreenshot(any(), eq("drop"), eq("New in the collection log: Jar of swamp"), any());
+    }
+
+    @Test
+    public void thePopUpOfTheGameCountsTooButOnlyForTheCollectionLog() {
+        when(client.getVarcStrValue(VarClientID.NOTIFICATION_TITLE)).thenReturn("Combat Task Completed!");
+        when(client.getVarcStrValue(VarClientID.NOTIFICATION_MAIN)).thenReturn("New item:<br><col=ffffff>Jar of swamp</col>");
+        popUp();
+        assertTrue(due.isEmpty());
+        when(client.getVarcStrValue(VarClientID.NOTIFICATION_TITLE)).thenReturn("Collection log");
+        screenshots.onScript(ScriptID.NOTIFICATION_DELAY);
+        assertTrue("not started: an older text", due.isEmpty());
+        popUp();
+        screenshots.onGameMessage("New item added to your collection log: Jar of swamp");
+        passTime();
+        verify(api, times(1)).sendScreenshot(any(), eq("drop"), eq("New in the collection log: Jar of swamp"), any());
+    }
+
+    private void popUp() {
+        screenshots.onScript(ScriptID.NOTIFICATION_START);
+        screenshots.onScript(ScriptID.NOTIFICATION_DELAY);
+    }
+
+    @Test
+    public void noSecondPictureWhenABigDropIsPickedUpAndNoneWhenSwitchedOff() {
+        screenshots.onLootUpdated(boss, kill("Tanzanite fang", 1, 4_260_000));
+        passTime();
+        screenshots.onGameMessage("New item added to your collection log: Tanzanite fang");
+        when(config.screenshotCollectionLog()).thenReturn(false);
+        screenshots.onGameMessage("New item added to your collection log: Magic fang");
+        passTime();
+        verify(api, times(1)).sendScreenshot(any(), any(), any(), any());
     }
 
     @Test

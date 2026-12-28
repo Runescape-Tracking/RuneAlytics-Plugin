@@ -475,7 +475,7 @@ public interface RunealyticsConfig extends Config {
     @ConfigItem(
             keyName = "followedMinValue",
             name = "Minimum Drop Value",
-            description = "Leaves out drops worth less, except very rare ones (at least 100,000 gp)",
+            description = "Leaves out drops worth less, except very rare ones and first collection log items (at least 100,000 gp)",
             section = followedSection,
             position = 2
     )
@@ -630,11 +630,23 @@ public interface RunealyticsConfig extends Config {
     }
 
     @ConfigItem(
+            keyName = "screenshotCollectionLog",
+            name = "Collection Log",
+            description = "New collection log items, whatever they are worth. "
+                    + "Needs the game's own collection log message or pop-up (Settings, Chat, Notifications)",
+            section = screenshotSection,
+            position = 4
+    )
+    default boolean screenshotCollectionLog() {
+        return true;
+    }
+
+    @ConfigItem(
             keyName = "screenshotLevels",
             name = "Levels",
             description = "Level-ups from the level below",
             section = screenshotSection,
-            position = 4
+            position = 5
     )
     default boolean screenshotLevels() {
         return true;
@@ -646,7 +658,7 @@ public interface RunealyticsConfig extends Config {
             name = "Minimum Level",
             description = "The lowest level to take a picture of",
             section = screenshotSection,
-            position = 5
+            position = 6
     )
     default int screenshotMinLevel() {
         return 99;
@@ -657,7 +669,7 @@ public interface RunealyticsConfig extends Config {
             name = "Hide Chat",
             description = "Paint over the chat box and private messages before the picture is sent",
             section = screenshotSection,
-            position = 6
+            position = 7
     )
     default boolean screenshotHideChat() {
         return true;

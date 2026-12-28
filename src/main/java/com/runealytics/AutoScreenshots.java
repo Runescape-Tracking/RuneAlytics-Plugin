@@ -5,8 +5,10 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
+import net.runelite.api.ScriptID;
 import net.runelite.api.Skill;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
@@ -40,7 +42,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Sends a picture of a big drop, a pet or a level to the player's own RuneAlytics profile,
+ * Sends a picture of a big drop, a pet, a new collection log item or a level to the player's own RuneAlytics profile,
  * where only they can see it until they share it. Off unless the player turns it on.
  *
  * <p>Never in the Wilderness (it would show where the player is) or with a bank or bank PIN
@@ -56,6 +58,9 @@ public class AutoScreenshots implements LootTrackerUpdateListener {
     static final int LONGEST_SIDE = 1600;
     static final int MAX_BYTES = 900 * 1024;
     private static final int TRIES = 3;
+    /** How the game tells a new item: in the chat box or in a pop-up, as the player chose in the game's settings. */
+    private static final String LOG_CHAT = "New item added to your collection log:";
+    private static final String LOG_POPUP = "New item:";
 
     @Inject private Client client;
     @Inject private ClientThread clientThread;
@@ -73,6 +78,8 @@ public class AutoScreenshots implements LootTrackerUpdateListener {
     private boolean waitingDrop;
     /** The last drop that was photographed; its kill is reported again when its count arrives. */
     private LootStorageData.KillRecord lastKill;
+    private String lastItem;
+    private boolean popup;
     /** The website's last refusal, told once until a picture is saved again. */
     private volatile String told;
 
@@ -88,6 +95,7 @@ public class AutoScreenshots implements LootTrackerUpdateListener {
         synchronized (this) {
             if (lastKill == kill) return;
             lastKill = kill;
+            lastItem = best.getItemName();
         }
         request(true, (best.getQuantity() > 1 ? best.getQuantity() + " x " : "") + best.getItemName()
                 + " (" + FollowedNews.shortGp(best.getTotalValue()) + " GP) from " + stats.getNpcName());
@@ -100,6 +108,30 @@ public class AutoScreenshots implements LootTrackerUpdateListener {
 
     void onPet(String from) {
         if (config.screenshotPets()) request(true, "New pet" + (from == null ? "" : " from " + from));
+    }
+
+    void onGameMessage(String message) {
+        String text = Text.removeTags(message);
+        if (text.startsWith(LOG_CHAT)) onNewLogItem(text.substring(LOG_CHAT.length()).trim());
+    }
+
+    /** The pop-up's text is set between these two scripts. */
+    void onScript(int id) {
+        if (id == ScriptID.NOTIFICATION_START) popup = true;
+        else if (id == ScriptID.NOTIFICATION_DELAY && popup) {
+            popup = false;
+            String text = Text.removeTags(client.getVarcStrValue(VarClientID.NOTIFICATION_MAIN));
+            if ("Collection log".equalsIgnoreCase(client.getVarcStrValue(VarClientID.NOTIFICATION_TITLE)) && text.startsWith(LOG_POPUP))
+                onNewLogItem(text.substring(LOG_POPUP.length()).trim());
+        }
+    }
+
+    /** Whatever it is worth. The game tells it when the item is picked up, so a big drop may have its picture already. */
+    private void onNewLogItem(String item) {
+        synchronized (this) {
+            if (item.equalsIgnoreCase(lastItem)) return;
+        }
+        if (config.screenshotCollectionLog()) request(true, "New in the collection log: " + item);
     }
 
     void onXp(Skill skill, int before, int after) {
