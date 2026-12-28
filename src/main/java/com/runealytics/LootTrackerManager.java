@@ -2354,7 +2354,7 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     public void addListener(LootTrackerUpdateListener listener) {
-        listeners.add(listener);
+        if (!listeners.contains(listener)) listeners.add(listener);
     }
 
     /**
