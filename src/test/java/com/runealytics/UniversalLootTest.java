@@ -63,6 +63,7 @@ public class UniversalLootTest {
     @Mock private com.runealytics.progress.ProgressTracker progressTracker;
     @Mock private com.runealytics.slayer.SlayerTaskSync slayerTasks;
     @Mock private PluginManager pluginManager;
+    @Mock private AutoScreenshots screenshots;
     @InjectMocks private RuneAlyticsPlugin plugin;
 
     private LootStorageManager storage;
