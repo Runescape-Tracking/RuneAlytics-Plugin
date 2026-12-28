@@ -168,6 +168,7 @@ public class LootStorageManager {
                 return readLoaded(reader, username);
             } catch (Exception e) {
                 log.debug("Failed to load loot data for {}", username, e);
+                setAside(file);
             }
         } else {
             // Filepath cannot see the old ~/.runelite root, so a failed move
@@ -187,6 +188,15 @@ public class LootStorageManager {
         currentData.setUsername(username);
         loadedFromLegacy = false;
         return currentData;
+    }
+
+    /** Keeps a file that can't be read: the next save would otherwise replace it, and all the loot in it. */
+    private static void setAside(Filepath file) {
+        try {
+            file.moveTo(file.getParent().joinSegment(file.getFileName() + ".damaged-" + System.currentTimeMillis()));
+        } catch (Exception e) {
+            log.debug("Could not set aside {}", file.getFileName(), e);
+        }
     }
 
     private LootStorageData readLoaded(Reader reader, String username) {
@@ -449,7 +459,10 @@ public class LootStorageManager {
         LootStorageData.KillRecord lastKill =
                 bossData.getKills().get(bossData.getKills().size() - 1);
 
-        lastKill.getDrops().addAll(drops);
+        // After a reload the panel shows this same kill, so its copy of the drops may be this list.
+        for (LootStorageData.DropRecord drop : drops) {
+            if (lastKill.getDrops().stream().noneMatch(d -> d == drop)) lastKill.getDrops().add(drop);
+        }
         lastKill.setSyncedToServer(false);
 
         // Update aggregated stats for the new drops

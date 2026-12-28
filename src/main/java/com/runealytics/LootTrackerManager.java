@@ -1016,13 +1016,24 @@ public class LootTrackerManager {
         Map<String, LootStorageData.BossKillData> bossLookup =
                 data != null ? data.getBossKills() : Collections.emptyMap();
 
+        // A pet or coins can join a kill while it is being sent: that kill has to go again.
+        Map<LootStorageData.KillRecord, Integer> sent = new IdentityHashMap<>();
+        synchronized (storageManager) {
+            for (List<LootStorageData.KillRecord> kills : byBoss.values())
+                for (LootStorageData.KillRecord kill : kills) sent.put(kill, kill.getDrops() == null ? 0 : kill.getDrops().size());
+        }
+
         boolean ok = apiClient.bulkSyncKills(username, byBoss, bossLookup);
         if (ok && !storageManager.isFor(username)) return;
         if (ok) {
             for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet()) {
                 long min = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).min().orElse(0);
                 long max = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).max().orElse(Long.MAX_VALUE);
-                storageManager.markKillsSynced(e.getKey(), min, max);
+                synchronized (storageManager) {
+                    storageManager.markKillsSynced(e.getKey(), min, max);
+                    for (LootStorageData.KillRecord kill : e.getValue())
+                        if (kill.getDrops() != null && kill.getDrops().size() != sent.get(kill)) kill.setSyncedToServer(false);
+                }
             }
         } else {
             log.debug("[Loot] Upload failed, will retry: {}", byBoss.keySet());

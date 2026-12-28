@@ -84,8 +84,13 @@ public class FollowedNews {
     }
 
     private Map<String, String> synced() {
-        Settings saved = gson.fromJson(configManager.getConfiguration(GROUP, SYNCED), Settings.class);
-        return saved == null ? Collections.emptyMap() : saved;
+        try {
+            Settings saved = gson.fromJson(configManager.getConfiguration(GROUP, SYNCED), Settings.class);
+            if (saved != null) return saved;
+        } catch (RuntimeException e) {
+            // A damaged value counts as none: the website's settings are taken over again.
+        }
+        return Collections.emptyMap();
     }
 
     /** Takes over the website's settings, except one changed here after {@code sent} left: that goes next time. */
