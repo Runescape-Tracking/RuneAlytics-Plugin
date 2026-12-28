@@ -938,6 +938,8 @@ public class LootTrackerManager {
                     // spaced out without an explicit inter-batch delay.
                     if (batchBuffer.size() >= BATCH_SIZE) {
                         processBatch(username, currentBatchMap);
+                        // The rest stays saved for the next try, a minute from now.
+                        if (apiClient.isWebsiteAway()) return;
                         batchBuffer.clear();
                         currentBatchMap.clear();
                     }
@@ -1027,10 +1029,8 @@ public class LootTrackerManager {
         if (ok && !storageManager.isFor(username)) return;
         if (ok) {
             for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet()) {
-                long min = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).min().orElse(0);
-                long max = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).max().orElse(Long.MAX_VALUE);
                 synchronized (storageManager) {
-                    storageManager.markKillsSynced(e.getKey(), min, max);
+                    storageManager.markKillsSynced(e.getValue());
                     for (LootStorageData.KillRecord kill : e.getValue())
                         if (kill.getDrops() != null && kill.getDrops().size() != sent.get(kill)) kill.setSyncedToServer(false);
                 }

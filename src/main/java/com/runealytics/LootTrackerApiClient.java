@@ -511,6 +511,13 @@ public class LootTrackerApiClient {
      *
      * @return true on HTTP 2xx
      */
+    private volatile boolean websiteAway;
+
+    /** The last upload got no answer, or the website was busy or restarting. */
+    boolean isWebsiteAway() {
+        return websiteAway;
+    }
+
     private boolean postJson(String path, JsonObject payload, String contextForLog) {
         String url = config.apiUrl() + path;
         RequestBody body = RequestBody.create(JSON, gson.toJson(payload));
@@ -524,6 +531,7 @@ public class LootTrackerApiClient {
         addLogin(rb);
 
         try (Response response = httpClient.newCall(rb.build()).execute()) {
+            websiteAway = RuneAlyticsHttp.isTemporary(response.code());
             if (!response.isSuccessful()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 state.uploadRefused(response.code(), responseBody);
@@ -532,6 +540,7 @@ public class LootTrackerApiClient {
             }
             return true;
         } catch (IOException e) {
+            websiteAway = true;
             log.debug("[{}] network failure: {}", contextForLog, e.getMessage());
             return false;
         }

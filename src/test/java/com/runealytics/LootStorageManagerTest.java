@@ -236,19 +236,19 @@ public class LootStorageManagerTest {
         assertEquals(1, manager.getUnsyncedKills("Zulrah").size());
         assertTrue(manager.getAllUnsyncedKills().containsKey("Zulrah"));
 
-        manager.markKillsSynced("Zulrah", 0L, Long.MAX_VALUE);
+        manager.markKillsSynced(manager.getUnsyncedKills("Zulrah"));
         assertTrue(manager.getUnsyncedKills("Zulrah").isEmpty());
         assertTrue(manager.getAllUnsyncedKills().isEmpty());
     }
 
     @Test
-    public void markKillsSynced_onlyWithinRange() {
+    public void markKillsSynced_onlyTheOnesGiven() {
         LootStorageData data = manager.getCurrentData();
         data.getBossKills().put("Zulrah", boss("Zulrah", 2, 0,
                 kill(1000L, 1, false, drop(1, 1, 1L, 1, 1)),
                 kill(5000L, 2, false, drop(1, 1, 1L, 1, 1))));
 
-        manager.markKillsSynced("Zulrah", 0L, 2000L);
+        manager.markKillsSynced(Arrays.asList(data.getBossKills().get("Zulrah").getKills().get(0)));
 
         List<LootStorageData.KillRecord> unsynced = manager.getUnsyncedKills("Zulrah");
         assertEquals(1, unsynced.size());

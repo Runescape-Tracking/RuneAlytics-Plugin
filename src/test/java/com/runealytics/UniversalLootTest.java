@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -267,14 +268,14 @@ public class UniversalLootTest {
     public void yamaLootThatAppearsSecondsAfterTheDeathIsOneKillAndIsUploaded() {
         chat("Your Yama success count is: <col=ff0000>500</col>.");
         serverLoot(14176, "Yama");
-        storage.markKillsSynced("Yama", 0, Long.MAX_VALUE);
+        storage.markKillsSynced(storage.getUnsyncedKills("Yama"));
         for (int delay : new int[] {5, 9, 10, 11, 25}) {
             int before = kills("Yama");
             chat("Your Yama success count is: <col=ff0000>" + (500 + before) + "</col>.");
             die(npc(1, "Yama"));
             ticks(delay);
             // A sync in between marks the still empty kill as done.
-            storage.markKillsSynced("Yama", 0, Long.MAX_VALUE);
+            storage.markKillsSynced(storage.getUnsyncedKills("Yama"));
             serverLoot(14176, "Yama");
             ticks(20);
 
@@ -282,7 +283,7 @@ public class UniversalLootTest {
             assertEquals("delay " + delay, 500 + before, lastKill("Yama").getKillNumber());
             assertEquals("delay " + delay, 2, lastKill("Yama").getDrops().size());
             assertEquals("delay " + delay, 1, storage.getAllUnsyncedKills().get("Yama").size());
-            storage.markKillsSynced("Yama", 0, Long.MAX_VALUE);
+            storage.markKillsSynced(storage.getUnsyncedKills("Yama"));
         }
     }
 
@@ -520,5 +521,67 @@ public class UniversalLootTest {
         manager.appendPetDrop("Zulrah", new ItemStack(12921, 1));
         List<LootStorageData.KillRecord> kills = storage.getCurrentData().getBossKills().get("Zulrah").getKills();
         assertEquals(1, kills.get(0).getDrops().stream().filter(d -> d.getItemId() == 12921).count());
+    }
+
+    /** Uploads to a website that answers with {@code codes}, one per request; -1 = no answer at all. */
+    private okhttp3.mockwebserver.MockWebServer website(int... codes) throws Exception {
+        okhttp3.mockwebserver.MockWebServer web = new okhttp3.mockwebserver.MockWebServer();
+        for (int code : codes) {
+            okhttp3.mockwebserver.MockResponse r = new okhttp3.mockwebserver.MockResponse();
+            web.enqueue(code < 0 ? r.setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                    : r.setResponseCode(code).setBody("{\"success\":" + (code == 200) + "}"));
+        }
+        web.start();
+        when(config.apiUrl()).thenReturn(web.url("/api").toString());
+        when(config.syncTimeout()).thenReturn(5);
+        when(state.getVerifiedUsername()).thenReturn("player");
+        return web;
+    }
+
+    private LootTrackerManager uploader(LootStorageManager from) {
+        okhttp3.OkHttpClient http = new okhttp3.OkHttpClient.Builder().retryOnConnectionFailure(false).build();
+        return new LootTrackerManager(client, clientThread, itemManager, config, state, from,
+                new LootTrackerApiClient(http, config, state, new Gson(), itemManager, clientThread),
+                mock(ConfigManager.class), executorService, mock(WebWorker.class), new Gson());
+    }
+
+    @Test
+    public void dropsMadeWhileTheWebsiteIsAwayAreKeptAndSentOnceItIsBack() throws Exception {
+        serverLoot(1, "Zulrah");
+        serverLoot(2, "Vorkath");
+        try (okhttp3.mockwebserver.MockWebServer web = website(503, -1, 401, 200)) {
+            LootTrackerManager uploader = uploader(storage);
+            for (String when : new String[]{"restarting", "down", "login refused"}) {
+                uploader.uploadUnsyncedKillsBlocking("player");
+                assertEquals(when, 2, storage.getAllUnsyncedKills().size());
+            }
+            LootStorageData reloaded = new Gson().fromJson(new Gson().toJson(storage.getCurrentData()), LootStorageData.class);
+            LootStorageData.KillRecord kept = reloaded.getBossKills().get("Zulrah").getKills().get(0);
+            assertFalse("still waiting after a restart of the game", kept.isSyncedToServer());
+
+            uploader.uploadUnsyncedKillsBlocking("player");
+            assertTrue(storage.getAllUnsyncedKills().isEmpty());
+            String sent = "";
+            for (okhttp3.mockwebserver.RecordedRequest r; (r = web.takeRequest(200, java.util.concurrent.TimeUnit.MILLISECONDS)) != null; )
+                sent = r.getBody().readUtf8();
+            assertTrue(sent.contains("Zulrah") && sent.contains("Vorkath"));
+            assertTrue("same id, so the website never counts it twice", sent.contains(kept.getEventId()));
+        }
+    }
+
+    @Test
+    public void onlyWhatWasSentIsTickedOffWhenTheWebsiteStopsHalfway() throws Exception {
+        for (int i = 0; i < 120; i++) serverLoot(1, "Dust devil");
+        List<LootStorageData.KillRecord> kills = storage.getCurrentData().getBossKills().get("Dust devil").getKills();
+        int all = kills.size();
+        for (LootStorageData.KillRecord kill : kills) kill.setTimestamp(1_000_000L);   // one barrage, one moment
+        try (okhttp3.mockwebserver.MockWebServer web = website(200, 503, 200, 200)) {
+            LootTrackerManager uploader = uploader(storage);
+            uploader.uploadUnsyncedKillsBlocking("player");
+            assertEquals("the first 50 arrived, the rest waits", all - 50, storage.getUnsyncedKills("Dust devil").size());
+            assertEquals("no more knocking while it is away", 2, web.getRequestCount());
+            uploader.uploadUnsyncedKillsBlocking("player");
+            assertTrue(storage.getAllUnsyncedKills().isEmpty());
+        }
     }
 }

@@ -597,26 +597,11 @@ public class LootStorageManager {
         if (queue != null && queue.removeAll(sent)) scheduleSave();
     }
 
-    /**
-     * Mark kills as synced to server
-     */
-    public synchronized void markKillsSynced(String npcName, long fromTimestamp, long toTimestamp) {
-        if (currentData == null) return;
-
-        LootStorageData.BossKillData bossData = currentData.getBossKills().get(npcName);
-        if (bossData == null) return;
-
-        int syncedCount = 0;
-        for (LootStorageData.KillRecord kill : bossData.getKills()) {
-            if (kill.getTimestamp() >= fromTimestamp && kill.getTimestamp() <= toTimestamp) {
-                kill.setSyncedToServer(true);
-                syncedCount++;
-            }
-        }
-
-        if (syncedCount > 0) {
-            scheduleSave();
-        }
+    /** Ticks off exactly these kills: one that wasn't sent itself must never count as sent. */
+    public synchronized void markKillsSynced(Collection<LootStorageData.KillRecord> sent) {
+        if (sent.isEmpty()) return;
+        for (LootStorageData.KillRecord kill : sent) kill.setSyncedToServer(true);
+        scheduleSave();
     }
 
     /**
