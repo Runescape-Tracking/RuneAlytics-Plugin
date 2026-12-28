@@ -625,6 +625,34 @@ public class RunealyticsApiClient {
         return postClan("/plugin/clan", own, now);
     }
 
+    /**
+     * Sends one automatic screenshot. Blocks: call it on the web worker.
+     *
+     * @return null when it is saved, "" when it may work later, otherwise why the website refused it
+     */
+    String sendScreenshot(String token, String kind, String caption, byte[] jpg) {
+        Request request = new Request.Builder()
+                .url(config.apiUrl() + "/plugin/v1/accounts/me/screenshots")
+                .post(new MultipartBody.Builder().setType(MultipartBody.FORM)
+                        .addFormDataPart("kind", kind)
+                        .addFormDataPart("caption", caption)
+                        .addFormDataPart("image", "screenshot.jpg", RequestBody.create(MediaType.parse("image/jpeg"), jpg))
+                        .build())
+                .addHeader("Authorization", "Bearer " + token)
+                .addHeader("Accept",        "application/json")
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (response.isSuccessful()) return null;
+            log.debug("[Screenshot] FAILED HTTP {}", response.code());
+            if (RuneAlyticsHttp.isTemporary(response.code())) return "";
+            String reason = RuneAlyticsJson.extractMessage(response.body() != null ? response.body().string() : "");
+            return reason == null || reason.isEmpty() ? "it answered with error " + response.code() : reason;
+        } catch (IOException e) {
+            log.debug("[Screenshot] Network failure: {}", e.getMessage());
+            return "";
+        }
+    }
+
     private boolean postClan(String path, JsonObject payload, long now) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();

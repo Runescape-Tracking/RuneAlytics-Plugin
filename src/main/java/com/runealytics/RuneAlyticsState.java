@@ -51,6 +51,9 @@ public class RuneAlyticsState {
      */
     private volatile boolean achievementSyncEnabled;
 
+    /** Server feature flag ({@code "screenshots"}): the website takes automatic screenshots. */
+    private volatile boolean screenshotsEnabled;
+
     /**
      * Current game mode resolved at the time of the last loot/XP event.
      * Possible values: "regular", "ironman", "leagues", "deadman",
@@ -142,6 +145,7 @@ public class RuneAlyticsState {
             // What the website allows is per character: ask again for this one.
             xpSessionSyncEnabled = false;
             achievementSyncEnabled = false;
+            screenshotsEnabled = false;
         }
     }
 
@@ -155,6 +159,7 @@ public class RuneAlyticsState {
         lastSyncTime = 0;
         xpSessionSyncEnabled = false;
         achievementSyncEnabled = false;
+        screenshotsEnabled = false;
         currentGameMode = "regular";
         currentAccountSubtype = "normal";
         currentLocation = null;

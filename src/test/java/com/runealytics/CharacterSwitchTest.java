@@ -57,6 +57,7 @@ public class CharacterSwitchTest {
     @Mock private RunealyticsApiClient apiClient;
     @Mock private LootTrackerManager lootManager;
     @Mock private com.google.inject.Injector injector;
+    @Mock private AutoScreenshots screenshots;
     @Mock private RuneAlyticsVerificationPanel verification;
     @Mock private RuneAlyticsPanel mainPanel;
     @Mock private LootTrackerPanel lootTrackerPanel;

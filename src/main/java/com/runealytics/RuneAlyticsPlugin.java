@@ -173,6 +173,7 @@ public class RuneAlyticsPlugin extends Plugin {
     @Inject private DeathRecoveryGuard       deathRecoveryGuard;
     @Inject private ClanRosterSync           clanRosterSync;
     @Inject private FollowedNews             followedNews;
+    @Inject private AutoScreenshots          screenshots;
     @Inject private ProgressTracker          progressTracker;
     @Inject private com.runealytics.slayer.SlayerTaskSync slayerTasks;
     @Inject private PrivacyWarningManager    privacyWarnings;
@@ -399,6 +400,7 @@ public class RuneAlyticsPlugin extends Plugin {
         state.setRefusalListener(reason -> privacyWarnings.sendChat("RuneAlytics isn't saving your uploads: " + reason
                 + " You can verify this character in the RuneAlytics panel."));
         xpTrackerManager.start();
+        lootManager.addListener(screenshots);
 
         // Create dedicated executor for loot sync operations (separate from RuneLite's pool)
         syncExecutor = SyncExecutorFactory.createSyncExecutor();
@@ -1055,6 +1057,7 @@ public class RuneAlyticsPlugin extends Plugin {
         // inventory (or bank) accompanied by one of these three game messages.
         if (lower.contains("funny feeling like you're being followed")
                 || lower.contains("sneaking into your backpack")) {
+            screenshots.onPet(lastKilledBoss);
             final List<ItemStack> snap = rowInventorySnapshot;
             final boolean wentToBank = lower.contains("sneaking into your backpack");
             clientThread.invokeLater(() -> {
@@ -1645,6 +1648,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
         int gained = current - prev;
         if (gained <= 0) return;
+        screenshots.onXp(skill, prev, current);
 
         // ── Website XP batch sync ─────────────────────────────────────────────
         // One POST per 30-second window. When it closes, XP of a character that
@@ -2037,6 +2041,7 @@ public class RuneAlyticsPlugin extends Plugin {
         // the XP tracker works without one.
         boolean xpTracker = flags.getOrDefault(FEATURE_XP_TRACKER, false) || !flags.containsValue(true);
         state.setXpSessionSyncEnabled(flags.getOrDefault(FEATURE_XP_SESSION, false));
+        state.setScreenshotsEnabled(flags.getOrDefault(RuneAlyticsPanel.FEATURE_SCREENSHOTS, false));
         applyAchievementFlag(flags);
 
         // Only touch the UI when a flag actually changed.
