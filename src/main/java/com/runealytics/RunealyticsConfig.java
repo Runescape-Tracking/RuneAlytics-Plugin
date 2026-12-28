@@ -471,11 +471,11 @@ public interface RunealyticsConfig extends Config {
         return true;
     }
 
-    @Range(min = 1_000_000)
+    @Range(min = 100_000)
     @ConfigItem(
             keyName = "followedMinValue",
             name = "Minimum Drop Value",
-            description = "Leaves out drops worth less, except very rare ones (at least 1,000,000 gp)",
+            description = "Leaves out drops worth less, except very rare ones (at least 100,000 gp)",
             section = followedSection,
             position = 2
     )
@@ -615,7 +615,7 @@ public interface RunealyticsConfig extends Config {
             position = 2
     )
     default int screenshotMinValue() {
-        return 1_000_000;
+        return 10_000_000;
     }
 
     @ConfigItem(
