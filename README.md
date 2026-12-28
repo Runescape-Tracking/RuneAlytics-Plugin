@@ -60,7 +60,7 @@ The most used settings, by section:
 | Bank Visibility | Private | Who can see your bank, inventory and gear on the website |
 | Online Status | Public | Who can see that you are online and where you are |
 | Friends & Clan News | On | Which news appears in your chat box |
-| Take Screenshots | Off | Save pictures of big drops, pets and levels on your profile |
+| Take Screenshots | Off | Save pictures of drops (10M and up, you can go down to 100K), pets and levels (99, you can choose lower) on your profile |
 | Sync Timeout | 30 s | How long to wait for the website |
 
 "Auth Token" is filled in by the plugin when you link a character. Treat it like a password.
