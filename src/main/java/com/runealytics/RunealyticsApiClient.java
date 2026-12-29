@@ -72,20 +72,24 @@ public class RunealyticsApiClient {
     /**
      * Prepares a {@code /xp/batch} upload.
      *
-     * @param xpGains skill-name (lowercase) → total XP gained in the window
+     * @param xpGains  skill-name (lowercase) → total XP gained in the window
+     * @param xpTotals skill-name (lowercase) → XP the game shows, for the skills where that is known
      * @return {@code null} when this character isn't linked or there is nothing to send
      */
-    XpBatch xpBatch(Map<String, Integer> xpGains) {
+    XpBatch xpBatch(Map<String, Integer> xpGains, Map<String, Integer> xpTotals) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
         if (token == null || token.isEmpty() || username == null || username.isEmpty() || xpGains.isEmpty()) return null;
 
         JsonObject skillsObj = new JsonObject();
         xpGains.forEach(skillsObj::addProperty);
+        JsonObject totalsObj = new JsonObject();
+        xpTotals.forEach(totalsObj::addProperty);
 
         JsonObject payload = new JsonObject();
         payload.addProperty("username",     username);
         payload.add("xp_gains",             skillsObj);
+        if (!xpTotals.isEmpty()) payload.add("xp_totals", totalsObj);
         payload.addProperty("game_mode",    state.getCurrentGameMode()    != null ? state.getCurrentGameMode()    : "regular");
         payload.addProperty("account_type", state.getCurrentAccountSubtype() != null ? state.getCurrentAccountSubtype() : "normal");
 

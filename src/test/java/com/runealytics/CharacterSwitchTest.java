@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +12,7 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
+import net.runelite.api.WorldType;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.PlayerSpawned;
 import net.runelite.api.events.StatChanged;
@@ -106,10 +108,15 @@ public class CharacterSwitchTest {
     public void firstGainAfterLoginCountsEvenBeforeTheLinkIsConfirmed() {
         xp(1000);   // sent by the game while still loading
         login("Zezima");
+        when(client.getWorldType()).thenReturn(EnumSet.of(WorldType.MEMBERS));
         xp(1040);
         xp(1100);
-        verify(xpTrackerManager).onXpGained(Skill.MAGIC, 40);
-        verify(xpTrackerManager).onXpGained(Skill.MAGIC, 60);
+        verify(xpTrackerManager).onXpGained(Skill.MAGIC, 40, 1040);
+        verify(xpTrackerManager).onXpGained(Skill.MAGIC, 60, 1100);
+        // The stats of a Leagues character are not this character's.
+        when(client.getWorldType()).thenReturn(EnumSet.of(WorldType.MEMBERS, WorldType.SEASONAL));
+        xp(1150);
+        verify(xpTrackerManager).onXpGained(Skill.MAGIC, 50, 0);
     }
 
     @Test

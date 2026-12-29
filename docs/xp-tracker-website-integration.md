@@ -12,7 +12,9 @@ prompt.
 ## 1. What the plugin already sends today (unchanged)
 
 - **`POST /api/xp/batch`** — incremental XP gained per skill in a rolling 30s
-  window. Authoritative for "total XP over time". Keep as-is.
+  window. Authoritative for "total XP over time". Keep as-is. From 2.1.2 it also has
+  `xp_totals`: the XP the game shows for the same skills (left out on Leagues, Deadman
+  and other worlds with their own stats), so the website can work out XP gained elsewhere.
 - **`POST /api/plugin/heartbeat`** — may contain an `xp_preview` object (XP
   gained so far in the open 30s window). **Non-authoritative** — never add it to
   a player's totals; it is only a live preview.

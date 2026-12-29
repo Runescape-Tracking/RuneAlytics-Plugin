@@ -276,6 +276,11 @@ public class RuneAlyticsPlugin extends Plugin {
     /** Runs the game reported as finished, with their times. */
     private final CompletionTracker completions = new CompletionTracker(this::onCompletion);
 
+    /** Worlds where the skills are not the character's own. */
+    private static final Set<WorldType> TEMPORARY_WORLDS = EnumSet.of(WorldType.DEADMAN, WorldType.SEASONAL,
+            WorldType.FRESH_START_WORLD, WorldType.TOURNAMENT_WORLD, WorldType.BETA_WORLD, WorldType.NOSAVE_MODE,
+            WorldType.PVP_ARENA, WorldType.LAST_MAN_STANDING, WorldType.QUEST_SPEEDRUNNING);
+
     /**
      * Baseline XP snapshot per skill — updated on every {@link StatChanged} event.
      * Used to compute the XP delta (gained this tick) passed to
@@ -1661,7 +1666,7 @@ public class RuneAlyticsPlugin extends Plugin {
             updateCurrentGameMode();
             // Where the XP was earned; keeps a private player's real coordinates out.
             state.setCurrentLocation(captureLocation());
-            xpTrackerManager.onXpGained(skill, gained);
+            xpTrackerManager.onXpGained(skill, gained, hasOwnXp() ? current : 0);
         }
 
         // ── Skilling loot snapshot ────────────────────────────────────────────
@@ -2360,6 +2365,12 @@ public class RuneAlyticsPlugin extends Plugin {
 
         String subtype = determineAccountSubtype();
         return "normal".equals(subtype) ? "regular" : "ironman";
+    }
+
+    /** Whether the skills on this world are the character's own, not those of Leagues or a temporary profile. */
+    private boolean hasOwnXp() {
+        EnumSet<WorldType> world = client.getWorldType();
+        return world != null && !config.gridMasterMode() && Collections.disjoint(world, TEMPORARY_WORLDS);
     }
 
     /**

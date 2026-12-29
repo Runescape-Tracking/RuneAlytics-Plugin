@@ -211,7 +211,7 @@ public class RunealyticsApiClientTest {
 
     @Test
     public void xpBatch_keepsTheCharacterAndLoginItWasGainedWith() throws Exception {
-        RunealyticsApiClient.XpBatch batch = client.xpBatch(Collections.singletonMap("attack", 25));
+        RunealyticsApiClient.XpBatch batch = client.xpBatch(Collections.singletonMap("attack", 25), Collections.singletonMap("attack", 1025));
         // Another character logs in before it is sent.
         state.playing("someone else");
         state.link("someone else", "OTHER");
@@ -224,6 +224,7 @@ public class RunealyticsApiClientTest {
         assertEquals("Bearer TOKEN", req.getHeader("Authorization"));
         JsonObject sent = new Gson().fromJson(req.getBody().readUtf8(), JsonObject.class);
         assertEquals(25, sent.getAsJsonObject("xp_gains").get("attack").getAsInt());
+        assertEquals(1025, sent.getAsJsonObject("xp_totals").get("attack").getAsInt());
         assertEquals("Zezima", sent.get("username").getAsString());
         assertEquals(batch.id, sent.get("batch_id").getAsString());
         assertEquals(batch.madeAt / 1000, sent.get("timestamp").getAsLong());
@@ -231,7 +232,7 @@ public class RunealyticsApiClientTest {
 
     @Test
     public void sendXpBatch_tellsApartWhatTheWebsiteDidWithIt() throws Exception {
-        RunealyticsApiClient.XpBatch batch = client.xpBatch(Collections.singletonMap("attack", 25));
+        RunealyticsApiClient.XpBatch batch = client.xpBatch(Collections.singletonMap("attack", 25), new HashMap<>());
         server.enqueue(new MockResponse().setResponseCode(200).setBody("{\"batch_id\":\"" + batch.id + "\"}"));
         assertEquals(RunealyticsApiClient.XpBatchResult.COUNTED_ONCE, send(batch));
         for (int code : new int[]{500, 503, 429}) {
@@ -248,9 +249,9 @@ public class RunealyticsApiClientTest {
 
     @Test
     public void xpBatch_isNullWhenNotLinkedOrEmpty() {
-        assertNull(client.xpBatch(new HashMap<>()));
+        assertNull(client.xpBatch(new HashMap<>(), new HashMap<>()));
         state.unlink();
-        assertNull(client.xpBatch(Collections.singletonMap("attack", 10)));
+        assertNull(client.xpBatch(Collections.singletonMap("attack", 10), new HashMap<>()));
     }
 
     @Test
