@@ -35,6 +35,7 @@ public class DoomRewardClaimTest {
     @Mock private RunealyticsConfig config;
     @Mock private LootTrackerManager lootManager;
     @Mock private DeathRecoveryGuard deathRecoveryGuard;
+    @Mock private AutoScreenshots screenshots;
     @InjectMocks private RuneAlyticsPlugin plugin;
 
     @Before
@@ -70,6 +71,7 @@ public class DoomRewardClaimTest {
     @Test
     public void otherScriptsAndLootTrackingOffRecordNothing() {
         plugin.onScriptPreFired(new ScriptPreFired(1));
+        verify(screenshots).onScript(1);
         when(config.enableLootTracking()).thenReturn(false);
         plugin.onScriptPreFired(new ScriptPreFired(ScriptID.DOM_LOOT_CLAIM));
 

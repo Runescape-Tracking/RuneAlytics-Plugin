@@ -168,6 +168,7 @@ public class LootStorageManager {
                 return readLoaded(reader, username);
             } catch (Exception e) {
                 log.debug("Failed to load loot data for {}", username, e);
+                setAside(file);
             }
         } else {
             // Filepath cannot see the old ~/.runelite root, so a failed move
@@ -187,6 +188,15 @@ public class LootStorageManager {
         currentData.setUsername(username);
         loadedFromLegacy = false;
         return currentData;
+    }
+
+    /** Keeps a file that can't be read: the next save would otherwise replace it, and all the loot in it. */
+    private static void setAside(Filepath file) {
+        try {
+            file.moveTo(file.getParent().joinSegment(file.getFileName() + ".damaged-" + System.currentTimeMillis()));
+        } catch (Exception e) {
+            log.debug("Could not set aside {}", file.getFileName(), e);
+        }
     }
 
     private LootStorageData readLoaded(Reader reader, String username) {
@@ -346,7 +356,8 @@ public class LootStorageManager {
         addKill(npcName, npcId, combatLevel, killNumber, world, prestige, drops, location, null);
     }
 
-    void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
+    /** @return the id the kill has here and on the website */
+    String addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
                  int prestige, List<LootStorageData.DropRecord> drops,
                  PlayerLocationSnapshot location, String kcMode) {
         // Snapshot first so a caller mutating the list cannot desync the
@@ -428,6 +439,7 @@ public class LootStorageManager {
             currentData.setRevision(currentData.getRevision() + 1);
 
             scheduleSave();
+            return killRecord.getEventId();
         }
     }
 
@@ -449,7 +461,10 @@ public class LootStorageManager {
         LootStorageData.KillRecord lastKill =
                 bossData.getKills().get(bossData.getKills().size() - 1);
 
-        lastKill.getDrops().addAll(drops);
+        // After a reload the panel shows this same kill, so its copy of the drops may be this list.
+        for (LootStorageData.DropRecord drop : drops) {
+            if (lastKill.getDrops().stream().noneMatch(d -> d == drop)) lastKill.getDrops().add(drop);
+        }
         lastKill.setSyncedToServer(false);
 
         // Update aggregated stats for the new drops
@@ -584,26 +599,11 @@ public class LootStorageManager {
         if (queue != null && queue.removeAll(sent)) scheduleSave();
     }
 
-    /**
-     * Mark kills as synced to server
-     */
-    public synchronized void markKillsSynced(String npcName, long fromTimestamp, long toTimestamp) {
-        if (currentData == null) return;
-
-        LootStorageData.BossKillData bossData = currentData.getBossKills().get(npcName);
-        if (bossData == null) return;
-
-        int syncedCount = 0;
-        for (LootStorageData.KillRecord kill : bossData.getKills()) {
-            if (kill.getTimestamp() >= fromTimestamp && kill.getTimestamp() <= toTimestamp) {
-                kill.setSyncedToServer(true);
-                syncedCount++;
-            }
-        }
-
-        if (syncedCount > 0) {
-            scheduleSave();
-        }
+    /** Ticks off exactly these kills: one that wasn't sent itself must never count as sent. */
+    public synchronized void markKillsSynced(Collection<LootStorageData.KillRecord> sent) {
+        if (sent.isEmpty()) return;
+        for (LootStorageData.KillRecord kill : sent) kill.setSyncedToServer(true);
+        scheduleSave();
     }
 
     /**

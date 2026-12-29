@@ -471,11 +471,11 @@ public interface RunealyticsConfig extends Config {
         return true;
     }
 
-    @Range(min = 1_000_000)
+    @Range(min = 100_000)
     @ConfigItem(
             keyName = "followedMinValue",
             name = "Minimum Drop Value",
-            description = "Leaves out drops worth less, except very rare ones (at least 1,000,000 gp)",
+            description = "Leaves out drops worth less, except very rare ones and first collection log items (at least 100,000 gp)",
             section = followedSection,
             position = 2
     )
@@ -568,6 +568,110 @@ public interface RunealyticsConfig extends Config {
             position = 10
     )
     default boolean followedClan() {
+        return true;
+    }
+
+    // ==================== SCREENSHOTS ====================
+
+    @ConfigSection(
+            name = "Automatic Screenshots",
+            description = "Save pictures of your big moments on your RuneAlytics.com profile. Only you can see them until you share them there. "
+                    + "Never taken where players can attack you or with your bank open.",
+            position = 8,
+            closedByDefault = true
+    )
+    String screenshotSection = "screenshots";
+
+    @ConfigItem(
+            keyName = "screenshots",
+            name = "Take Screenshots",
+            description = "Off unless you turn it on. Needs a linked character",
+            warning = "Pictures of your game are sent to RuneAlytics.com, a website not run by RuneLite. "
+                    + "They can show names and overhead text of players around you.",
+            section = screenshotSection,
+            position = 0
+    )
+    default boolean screenshots() {
+        return false;
+    }
+
+    @ConfigItem(
+            keyName = "screenshotDrops",
+            name = "Drops",
+            description = "Drops worth at least the value below",
+            section = screenshotSection,
+            position = 1
+    )
+    default boolean screenshotDrops() {
+        return true;
+    }
+
+    @Range(min = 100_000)
+    @ConfigItem(
+            keyName = "screenshotMinValue",
+            name = "Minimum Drop Value",
+            description = "The value of one item or stack, in gp (at least 100,000)",
+            section = screenshotSection,
+            position = 2
+    )
+    default int screenshotMinValue() {
+        return 10_000_000;
+    }
+
+    @ConfigItem(
+            keyName = "screenshotPets",
+            name = "Pets",
+            description = "New pets",
+            section = screenshotSection,
+            position = 3
+    )
+    default boolean screenshotPets() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "screenshotCollectionLog",
+            name = "Collection Log",
+            description = "New collection log items, whatever they are worth. "
+                    + "Needs the game's own collection log message or pop-up (Settings, Chat, Notifications)",
+            section = screenshotSection,
+            position = 4
+    )
+    default boolean screenshotCollectionLog() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "screenshotLevels",
+            name = "Levels",
+            description = "Level-ups from the level below",
+            section = screenshotSection,
+            position = 5
+    )
+    default boolean screenshotLevels() {
+        return true;
+    }
+
+    @Range(min = 2, max = 99)
+    @ConfigItem(
+            keyName = "screenshotMinLevel",
+            name = "Minimum Level",
+            description = "The lowest level to take a picture of",
+            section = screenshotSection,
+            position = 6
+    )
+    default int screenshotMinLevel() {
+        return 99;
+    }
+
+    @ConfigItem(
+            keyName = "screenshotHideChat",
+            name = "Hide Chat",
+            description = "Paint over the chat box and private messages before the picture is sent",
+            section = screenshotSection,
+            position = 7
+    )
+    default boolean screenshotHideChat() {
         return true;
     }
 

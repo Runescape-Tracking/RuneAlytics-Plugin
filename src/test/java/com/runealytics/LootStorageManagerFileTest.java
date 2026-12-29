@@ -289,4 +289,23 @@ public class LootStorageManagerFileTest {
         assertTrue(m.isFor("second"));
         assertTrue(m.getCurrentData().getBossKills().isEmpty());
     }
+
+    @Test
+    public void aFileThatCannotBeReadIsKeptNotReplaced() throws Exception {
+        File dir = new File(pluginDir, "runealytics");
+        assertTrue(dir.mkdirs());
+        String damaged = "{\"username\":\"player\",\"boss_kills\":{\"Zulrah\":{\"kill_cou";
+        write(new File(dir, "loot-player.json"), damaged);
+
+        LootStorageManager manager = managerFor("player");
+        manager.setDataDirectory(pluginPath);
+        manager.loadData();
+        manager.addKill("Vorkath", 8059, 732, 1, 330, 0, Collections.emptyList());
+        manager.saveData();
+
+        File[] kept = dir.listFiles((d, name) -> name.startsWith("loot-player.json.damaged-"));
+        assertEquals(1, kept.length);
+        assertEquals(damaged, read(kept[0]));
+        assertTrue("tracking goes on in a new file", read(new File(dir, "loot-player.json")).contains("Vorkath"));
+    }
 }

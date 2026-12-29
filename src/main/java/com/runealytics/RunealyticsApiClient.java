@@ -72,20 +72,24 @@ public class RunealyticsApiClient {
     /**
      * Prepares a {@code /xp/batch} upload.
      *
-     * @param xpGains skill-name (lowercase) → total XP gained in the window
+     * @param xpGains  skill-name (lowercase) → total XP gained in the window
+     * @param xpTotals skill-name (lowercase) → XP the game shows, for the skills where that is known
      * @return {@code null} when this character isn't linked or there is nothing to send
      */
-    XpBatch xpBatch(Map<String, Integer> xpGains) {
+    XpBatch xpBatch(Map<String, Integer> xpGains, Map<String, Integer> xpTotals) {
         String token    = state.getVerificationCode();
         String username = state.getVerifiedUsername();
         if (token == null || token.isEmpty() || username == null || username.isEmpty() || xpGains.isEmpty()) return null;
 
         JsonObject skillsObj = new JsonObject();
         xpGains.forEach(skillsObj::addProperty);
+        JsonObject totalsObj = new JsonObject();
+        xpTotals.forEach(totalsObj::addProperty);
 
         JsonObject payload = new JsonObject();
         payload.addProperty("username",     username);
         payload.add("xp_gains",             skillsObj);
+        if (!xpTotals.isEmpty()) payload.add("xp_totals", totalsObj);
         payload.addProperty("game_mode",    state.getCurrentGameMode()    != null ? state.getCurrentGameMode()    : "regular");
         payload.addProperty("account_type", state.getCurrentAccountSubtype() != null ? state.getCurrentAccountSubtype() : "normal");
 
@@ -623,6 +627,34 @@ public class RunealyticsApiClient {
         JsonObject own = new JsonObject();
         own.add("clan", clan);
         return postClan("/plugin/clan", own, now);
+    }
+
+    /**
+     * Sends one automatic screenshot. Blocks: call it on the web worker.
+     *
+     * @return null when it is saved, "" when it may work later, otherwise why the website refused it
+     */
+    String sendScreenshot(String token, String kind, String caption, byte[] jpg) {
+        Request request = new Request.Builder()
+                .url(config.apiUrl() + "/plugin/v1/accounts/me/screenshots")
+                .post(new MultipartBody.Builder().setType(MultipartBody.FORM)
+                        .addFormDataPart("kind", kind)
+                        .addFormDataPart("caption", caption)
+                        .addFormDataPart("image", "screenshot.jpg", RequestBody.create(MediaType.parse("image/jpeg"), jpg))
+                        .build())
+                .addHeader("Authorization", "Bearer " + token)
+                .addHeader("Accept",        "application/json")
+                .build();
+        try (Response response = httpClient.newCall(request).execute()) {
+            if (response.isSuccessful()) return null;
+            log.debug("[Screenshot] FAILED HTTP {}", response.code());
+            if (RuneAlyticsHttp.isTemporary(response.code())) return "";
+            String reason = RuneAlyticsJson.extractMessage(response.body() != null ? response.body().string() : "");
+            return reason == null || reason.isEmpty() ? "it answered with error " + response.code() : reason;
+        } catch (IOException e) {
+            log.debug("[Screenshot] Network failure: {}", e.getMessage());
+            return "";
+        }
     }
 
     private boolean postClan(String path, JsonObject payload, long now) {

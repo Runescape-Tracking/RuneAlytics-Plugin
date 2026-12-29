@@ -45,7 +45,7 @@ public class XpTrackerManagerTest {
         future = mock(ScheduledFuture.class);
         when(executor.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
                 .thenAnswer(inv -> future);
-        when(apiClient.xpBatch(any())).thenAnswer(inv -> batch());
+        when(apiClient.xpBatch(any(), any())).thenAnswer(inv -> batch());
         manager = new XpTrackerManager(apiClient, executor);
     }
 
@@ -55,7 +55,7 @@ public class XpTrackerManagerTest {
 
     /** One 30-second window: gains XP, closes the window, returns the batch it sent. */
     private XpBatch window() {
-        manager.onXpGained(Skill.ATTACK, 10);
+        manager.onXpGained(Skill.ATTACK, 10, 0);
         manager.flushImmediate();
         return lastSent().batch;
     }
@@ -89,9 +89,9 @@ public class XpTrackerManagerTest {
 
     @Test
     public void onXpGained_ignoresNonPositiveAndOverall() {
-        manager.onXpGained(Skill.ATTACK, 0);
-        manager.onXpGained(Skill.ATTACK, -5);
-        manager.onXpGained(Skill.OVERALL, 100);
+        manager.onXpGained(Skill.ATTACK, 0, 0);
+        manager.onXpGained(Skill.ATTACK, -5, 0);
+        manager.onXpGained(Skill.OVERALL, 100, 0);
 
         assertTrue(manager.peekPendingGains().isEmpty());
         verify(executor, never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
@@ -99,9 +99,9 @@ public class XpTrackerManagerTest {
 
     @Test
     public void onXpGained_mergesPerSkillAndSchedulesWindowOnce() {
-        manager.onXpGained(Skill.ATTACK, 10);
-        manager.onXpGained(Skill.ATTACK, 5);
-        manager.onXpGained(Skill.WOODCUTTING, 50);
+        manager.onXpGained(Skill.ATTACK, 10, 0);
+        manager.onXpGained(Skill.ATTACK, 5, 0);
+        manager.onXpGained(Skill.WOODCUTTING, 50, 0);
 
         Map<String, Integer> pending = manager.peekPendingGains();
         assertEquals(Integer.valueOf(15), pending.get("attack"));
@@ -113,7 +113,7 @@ public class XpTrackerManagerTest {
 
     @Test
     public void peekPendingGains_doesNotDrainBuffer() {
-        manager.onXpGained(Skill.FISHING, 42);
+        manager.onXpGained(Skill.FISHING, 42, 0);
         assertEquals(Integer.valueOf(42), manager.peekPendingGains().get("fishing"));
         // A second peek still sees the data.
         assertEquals(Integer.valueOf(42), manager.peekPendingGains().get("fishing"));
@@ -122,14 +122,16 @@ public class XpTrackerManagerTest {
     @Test
     @SuppressWarnings("unchecked")
     public void scheduledFlush_sendsBatchAndResetsWindow() {
-        manager.onXpGained(Skill.ATTACK, 10);
-        manager.onXpGained(Skill.STRENGTH, 20);
+        manager.onXpGained(Skill.ATTACK, 4, 1004);
+        manager.onXpGained(Skill.ATTACK, 6, 1010);
+        manager.onXpGained(Skill.STRENGTH, 15, 2015);
+        manager.onXpGained(Skill.STRENGTH, 5, 0);   // hopped to a world with other stats
         Runnable flush = captureScheduledFlush();
 
         flush.run();
 
         ArgumentCaptor<Map<String, Integer>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(apiClient).xpBatch(payload.capture());
+        verify(apiClient).xpBatch(payload.capture(), eq(Map.of("attack", 1010)));
         sentInTotal(1);
         assertEquals(Integer.valueOf(10), payload.getValue().get("attack"));
         assertEquals(Integer.valueOf(20), payload.getValue().get("strength"));
@@ -138,13 +140,13 @@ public class XpTrackerManagerTest {
         assertTrue(manager.peekPendingGains().isEmpty());
 
         // Window reset: the next gain schedules a fresh window.
-        manager.onXpGained(Skill.MAGIC, 5);
+        manager.onXpGained(Skill.MAGIC, 5, 0);
         verify(executor, times(2)).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
     }
 
     @Test
     public void flushImmediate_cancelsPendingTaskAndSends() {
-        manager.onXpGained(Skill.ATTACK, 7);
+        manager.onXpGained(Skill.ATTACK, 7, 0);
         when(future.isDone()).thenReturn(false);
 
         manager.flushImmediate();
@@ -225,8 +227,8 @@ public class XpTrackerManagerTest {
 
     @Test
     public void nothingIsSentForACharacterThatIsNotLinked() {
-        when(apiClient.xpBatch(any())).thenReturn(null);
-        manager.onXpGained(Skill.ATTACK, 7);
+        when(apiClient.xpBatch(any(), any())).thenReturn(null);
+        manager.onXpGained(Skill.ATTACK, 7, 0);
         manager.flushImmediate();
         sentInTotal(0);
     }

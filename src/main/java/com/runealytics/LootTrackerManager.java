@@ -621,6 +621,7 @@ public class LootTrackerManager {
 
                 // Quick in-memory update (no I/O, just data structure updates)
                 lastKill.getDrops().addAll(newDrops);
+                lastKill.setLootAt(System.currentTimeMillis());
                 lastKill.setSyncedToServer(false);
 
                 // Update aggregated stats quickly
@@ -820,9 +821,9 @@ public class LootTrackerManager {
             killNumber = effectiveClaim ? stats.getKillCount() : gameKC != null ? gameKC : stats.getKillCount() + 1;
             killRecord.setKillNumber(killNumber);
             stats.addKill(killRecord);
-            storageManager.addKill(
+            killRecord.setEventId(storageManager.addKill(
                     npcName, npcId, combatLevel, killNumber,
-                    world, state.getPrestige(), drops, location, killRecord.getKcMode());
+                    world, state.getPrestige(), drops, location, killRecord.getKcMode()));
         }
 
         notifyListeners(stats, killRecord);
@@ -938,6 +939,8 @@ public class LootTrackerManager {
                     // spaced out without an explicit inter-batch delay.
                     if (batchBuffer.size() >= BATCH_SIZE) {
                         processBatch(username, currentBatchMap);
+                        // The rest stays saved for the next try, a minute from now.
+                        if (apiClient.isWebsiteAway()) return;
                         batchBuffer.clear();
                         currentBatchMap.clear();
                     }
@@ -1016,13 +1019,22 @@ public class LootTrackerManager {
         Map<String, LootStorageData.BossKillData> bossLookup =
                 data != null ? data.getBossKills() : Collections.emptyMap();
 
+        // A pet or coins can join a kill while it is being sent: that kill has to go again.
+        Map<LootStorageData.KillRecord, Integer> sent = new IdentityHashMap<>();
+        synchronized (storageManager) {
+            for (List<LootStorageData.KillRecord> kills : byBoss.values())
+                for (LootStorageData.KillRecord kill : kills) sent.put(kill, kill.getDrops() == null ? 0 : kill.getDrops().size());
+        }
+
         boolean ok = apiClient.bulkSyncKills(username, byBoss, bossLookup);
         if (ok && !storageManager.isFor(username)) return;
         if (ok) {
             for (Map.Entry<String, List<LootStorageData.KillRecord>> e : byBoss.entrySet()) {
-                long min = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).min().orElse(0);
-                long max = e.getValue().stream().mapToLong(LootStorageData.KillRecord::getTimestamp).max().orElse(Long.MAX_VALUE);
-                storageManager.markKillsSynced(e.getKey(), min, max);
+                synchronized (storageManager) {
+                    storageManager.markKillsSynced(e.getValue());
+                    for (LootStorageData.KillRecord kill : e.getValue())
+                        if (kill.getDrops() != null && kill.getDrops().size() != sent.get(kill)) kill.setSyncedToServer(false);
+                }
             }
         } else {
             log.debug("[Loot] Upload failed, will retry: {}", byBoss.keySet());
@@ -2343,7 +2355,7 @@ public class LootTrackerManager {
     // ═════════════════════════════════════════════════════════════════════════
 
     public void addListener(LootTrackerUpdateListener listener) {
-        listeners.add(listener);
+        if (!listeners.contains(listener)) listeners.add(listener);
     }
 
     /**

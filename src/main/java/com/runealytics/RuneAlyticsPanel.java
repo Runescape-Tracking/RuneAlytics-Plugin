@@ -48,6 +48,7 @@ public class RuneAlyticsPanel extends PluginPanel {
      * tab is always visible; this only enables the server-side session sync.
      */
     public static final String FEATURE_XP_SESSION   = "xp_session";
+    public static final String FEATURE_SCREENSHOTS  = "screenshots";
     /**
      * Server-controlled: gates whether quest / diary / combat-achievement progress
      * is uploaded to {@code /api/plugin/v1/accounts/me/progress}. Progress is still

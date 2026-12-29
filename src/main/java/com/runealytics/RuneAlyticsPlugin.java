@@ -57,6 +57,8 @@ public class RuneAlyticsPlugin extends Plugin {
     // ── Timing ────────────────────────────────────────────────────────────────
     /** Seconds before lastKilledBoss is cleared. */
     private static final long BOSS_CLEAR_TIMEOUT_SECONDS = 30;
+    /** A pet belongs to a kill at most two ticks before its message; an older one says nothing (a skilling pet). */
+    private static final long PET_KILL_MS = 1200;
     /** Wait between a pet message and adding the pet to the kill it came from. */
     private static final long PET_DELAY_MS = 2_000;
 
@@ -173,6 +175,7 @@ public class RuneAlyticsPlugin extends Plugin {
     @Inject private DeathRecoveryGuard       deathRecoveryGuard;
     @Inject private ClanRosterSync           clanRosterSync;
     @Inject private FollowedNews             followedNews;
+    @Inject private AutoScreenshots          screenshots;
     @Inject private ProgressTracker          progressTracker;
     @Inject private com.runealytics.slayer.SlayerTaskSync slayerTasks;
     @Inject private PrivacyWarningManager    privacyWarnings;
@@ -275,12 +278,19 @@ public class RuneAlyticsPlugin extends Plugin {
     /** Runs the game reported as finished, with their times. */
     private final CompletionTracker completions = new CompletionTracker(this::onCompletion);
 
+    /** Worlds where the skills are not the character's own. */
+    private static final Set<WorldType> TEMPORARY_WORLDS = EnumSet.of(WorldType.DEADMAN, WorldType.SEASONAL,
+            WorldType.FRESH_START_WORLD, WorldType.TOURNAMENT_WORLD, WorldType.BETA_WORLD, WorldType.NOSAVE_MODE,
+            WorldType.PVP_ARENA, WorldType.LAST_MAN_STANDING, WorldType.QUEST_SPEEDRUNNING);
+
     /**
      * Baseline XP snapshot per skill — updated on every {@link StatChanged} event.
      * Used to compute the XP delta (gained this tick) passed to
      * {@link XpTrackerManager#onXpGained}.
      */
     private final Map<Skill, Integer> previousXp = new EnumMap<>(Skill.class);
+    /** The {@link #TEMPORARY_WORLDS} types of the world {@link #previousXp} is from. */
+    private EnumSet<WorldType> baselineWorld;
 
     // ─────────────────────────────────────────────────────────────────────────
     //  PICKPOCKET / THIEVING STATE
@@ -399,6 +409,7 @@ public class RuneAlyticsPlugin extends Plugin {
         state.setRefusalListener(reason -> privacyWarnings.sendChat("RuneAlytics isn't saving your uploads: " + reason
                 + " You can verify this character in the RuneAlytics panel."));
         xpTrackerManager.start();
+        lootManager.addListener(screenshots);
 
         // Create dedicated executor for loot sync operations (separate from RuneLite's pool)
         syncExecutor = SyncExecutorFactory.createSyncExecutor();
@@ -511,6 +522,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
         // Stop progress capture: cancels its scheduled flush and persists pending changes.
         clientThread.invoke(slayerTasks::onLoggedOut);
+        clientThread.invoke(previousXp::clear);   // XP gained while switched off is not one gain
         try { progressTracker.stop(); } catch (Exception e) { log.debug("Progress tracker stop failed: {}", e.getMessage()); }
 
         // Stop health monitors before shutting down executors.
@@ -809,6 +821,7 @@ public class RuneAlyticsPlugin extends Plugin {
      */
     @Subscribe
     public void onScriptPreFired(ScriptPreFired event) {
+        screenshots.onScript(event.getScriptId());
         if (event.getScriptId() != ScriptID.DOM_LOOT_CLAIM || !config.enableLootTracking() || coreTracksRewards()) return;
 
         ItemContainer pile = client.getItemContainer(net.runelite.api.gameval.InventoryID.DOM_LOOTPILE);
@@ -1031,6 +1044,8 @@ public class RuneAlyticsPlugin extends Plugin {
         // ── Slayer task: completed / cancelled / assignment lines ────────────
         slayerTasks.onChatMessage(event);
 
+        if (event.getType() == ChatMessageType.GAMEMESSAGE) screenshots.onGameMessage(event.getMessage());
+
         if (!config.enableLootTracking()) return;
 
         ChatMessageType type = event.getType();
@@ -1055,6 +1070,8 @@ public class RuneAlyticsPlugin extends Plugin {
         // inventory (or bank) accompanied by one of these three game messages.
         if (lower.contains("funny feeling like you're being followed")
                 || lower.contains("sneaking into your backpack")) {
+            final long petAt = System.currentTimeMillis();
+            screenshots.onPet(() -> lastKillTime > petAt - PET_KILL_MS ? lastKilledBoss : null);
             final List<ItemStack> snap = rowInventorySnapshot;
             final boolean wentToBank = lower.contains("sneaking into your backpack");
             clientThread.invokeLater(() -> {
@@ -1286,6 +1303,9 @@ public class RuneAlyticsPlugin extends Plugin {
             });
             return;
         }
+
+        // The next world can have other stats: XP of both must not share a batch.
+        if (gs == GameState.HOPPING) xpTrackerManager.flushImmediate();
 
         if (gs == GameState.HOPPING || gs == GameState.CONNECTION_LOST) {
             // Same account, but the server re-sends variables after the hop/reconnect.
@@ -1638,6 +1658,12 @@ public class RuneAlyticsPlugin extends Plugin {
             xpSessionManager.recordXp(skill, current);
         }
 
+        // The stats of a Leagues character are no baseline for the normal one, or the other way round.
+        EnumSet<WorldType> special = EnumSet.copyOf(TEMPORARY_WORLDS);
+        special.retainAll(client.getWorldType() == null ? EnumSet.noneOf(WorldType.class) : client.getWorldType());
+        if (!special.equals(baselineWorld)) previousXp.clear();
+        baselineWorld = special;
+
         // First observation for this skill is the baseline. Recorded before anything else
         // is checked, so the first gain after login counts even if linking takes a moment.
         Integer prev = previousXp.put(skill, current);
@@ -1645,6 +1671,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
         int gained = current - prev;
         if (gained <= 0) return;
+        screenshots.onXp(skill, prev, current);
 
         // ── Website XP batch sync ─────────────────────────────────────────────
         // One POST per 30-second window. When it closes, XP of a character that
@@ -1654,7 +1681,7 @@ public class RuneAlyticsPlugin extends Plugin {
             updateCurrentGameMode();
             // Where the XP was earned; keeps a private player's real coordinates out.
             state.setCurrentLocation(captureLocation());
-            xpTrackerManager.onXpGained(skill, gained);
+            xpTrackerManager.onXpGained(skill, gained, hasOwnXp() ? current : 0);
         }
 
         // ── Skilling loot snapshot ────────────────────────────────────────────
@@ -2037,6 +2064,7 @@ public class RuneAlyticsPlugin extends Plugin {
         // the XP tracker works without one.
         boolean xpTracker = flags.getOrDefault(FEATURE_XP_TRACKER, false) || !flags.containsValue(true);
         state.setXpSessionSyncEnabled(flags.getOrDefault(FEATURE_XP_SESSION, false));
+        state.setScreenshotsEnabled(flags.getOrDefault(RuneAlyticsPanel.FEATURE_SCREENSHOTS, false));
         applyAchievementFlag(flags);
 
         // Only touch the UI when a flag actually changed.
@@ -2352,6 +2380,12 @@ public class RuneAlyticsPlugin extends Plugin {
 
         String subtype = determineAccountSubtype();
         return "normal".equals(subtype) ? "regular" : "ironman";
+    }
+
+    /** Whether the skills on this world are the character's own, not those of Leagues or a temporary profile. */
+    private boolean hasOwnXp() {
+        EnumSet<WorldType> world = client.getWorldType();
+        return world != null && !config.gridMasterMode() && Collections.disjoint(world, TEMPORARY_WORLDS);
     }
 
     /**

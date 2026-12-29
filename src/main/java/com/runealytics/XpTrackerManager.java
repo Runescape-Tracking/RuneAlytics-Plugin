@@ -68,6 +68,8 @@ public class XpTrackerManager {
      * can access it without an explicit lock.</p>
      */
     private final ConcurrentHashMap<Skill, Integer> xpBuffer = new ConcurrentHashMap<>();
+    /** The XP the game shows for the skills in {@link #xpBuffer}, where it is the character's own. */
+    private final ConcurrentHashMap<Skill, Integer> totals = new ConcurrentHashMap<>();
 
     /**
      * {@code true} while a 30-second flush is already scheduled.
@@ -119,9 +121,15 @@ public class XpTrackerManager {
      *
      * @param skill     the skill that gained XP (must not be {@link Skill#OVERALL})
      * @param xpGained  the raw XP amount gained this tick (must be &gt; 0)
+     * @param totalXp   the skill's XP after it, or 0 when it isn't the character's own (Leagues and such)
      */
-    public void onXpGained(Skill skill, int xpGained) {
+    public void onXpGained(Skill skill, int xpGained, int totalXp) {
         if (xpGained <= 0 || skill == Skill.OVERALL) return;
+
+        // Before the gain: a window that closes in between then sends a total that is ahead,
+        // which the website evens out with the next batch.
+        if (totalXp > 0) totals.put(skill, totalXp);
+        else totals.remove(skill);
 
         // Thread-safe accumulation: atomically adds xpGained to the existing value
         // (or sets it if this is the first gain for this skill in the window).
@@ -229,15 +237,19 @@ public class XpTrackerManager {
         // Convert Skill enum keys to lowercase name strings so RunealyticsApiClient
         // has no dependency on the RuneLite API Skill type.
         Map<String, Integer> toSend = new HashMap<>();
+        Map<String, Integer> totalXp = new HashMap<>();
         for (Skill skill : Skill.values()) {
             Integer gained = xpBuffer.remove(skill);
-            if (gained != null && gained > 0)
-                toSend.put(skill.getName().toLowerCase(), gained);
+            if (gained == null || gained <= 0) continue;
+            String name = skill.getName().toLowerCase();
+            toSend.put(name, gained);
+            Integer total = totals.get(skill);
+            if (total != null) totalXp.put(name, total);
         }
 
         if (toSend.isEmpty()) return;
 
-        send(apiClient.xpBatch(toSend));
+        send(apiClient.xpBatch(toSend, totalXp));
     }
 
     private void send(XpBatch batch) {
