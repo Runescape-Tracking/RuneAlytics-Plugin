@@ -585,4 +585,15 @@ public class UniversalLootTest {
             assertTrue(storage.getAllUnsyncedKills().isEmpty());
         }
     }
+
+    @Test
+    public void aBatchTheWebsiteCannotHandleDoesNotHoldUpTheOthers() throws Exception {
+        for (int i = 0; i < 120; i++) serverLoot(1, "Dust devil");
+        int all = storage.getUnsyncedKills("Dust devil").size();
+        try (okhttp3.mockwebserver.MockWebServer web = website(500, 200, 200)) {
+            uploader(storage).uploadUnsyncedKillsBlocking("player");
+            assertEquals(3, web.getRequestCount());
+            assertEquals("only the first 50 of " + all + " wait", 50, storage.getUnsyncedKills("Dust devil").size());
+        }
+    }
 }

@@ -91,7 +91,7 @@ The most used settings, by section:
 | **Clan**: name, your rank, and members' names, ranks and join dates | when it changes, and every few hours | Share clan roster |
 | **Quests, diaries and combat achievements** | when they change | Enable Achievement Sync |
 | **Slayer task** and kills left | when it changes | Share Slayer tasks |
-| **Screenshots** of drops, pets, new collection log items and levels | when one happens, only if you turn it on; never in the Wilderness or with your bank open | Take Screenshots (off by default) |
+| **Screenshots** of drops, pets, new collection log items and levels | when one happens, only if you turn it on; never in the Wilderness, in other places where players can attack you, or with your bank open | Take Screenshots (off by default) |
 | Your visibility and news settings | when they change, and at login | – |
 
 **Never sent:** your password, bank PIN, payment details, player chat, or raid teammates' names.

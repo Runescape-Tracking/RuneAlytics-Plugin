@@ -57,6 +57,8 @@ public class RuneAlyticsPlugin extends Plugin {
     // ── Timing ────────────────────────────────────────────────────────────────
     /** Seconds before lastKilledBoss is cleared. */
     private static final long BOSS_CLEAR_TIMEOUT_SECONDS = 30;
+    /** A pet belongs to a kill at most two ticks before its message; an older one says nothing (a skilling pet). */
+    private static final long PET_KILL_MS = 1200;
     /** Wait between a pet message and adding the pet to the kill it came from. */
     private static final long PET_DELAY_MS = 2_000;
 
@@ -287,6 +289,8 @@ public class RuneAlyticsPlugin extends Plugin {
      * {@link XpTrackerManager#onXpGained}.
      */
     private final Map<Skill, Integer> previousXp = new EnumMap<>(Skill.class);
+    /** The {@link #TEMPORARY_WORLDS} types of the world {@link #previousXp} is from. */
+    private EnumSet<WorldType> baselineWorld;
 
     // ─────────────────────────────────────────────────────────────────────────
     //  PICKPOCKET / THIEVING STATE
@@ -518,6 +522,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
         // Stop progress capture: cancels its scheduled flush and persists pending changes.
         clientThread.invoke(slayerTasks::onLoggedOut);
+        clientThread.invoke(previousXp::clear);   // XP gained while switched off is not one gain
         try { progressTracker.stop(); } catch (Exception e) { log.debug("Progress tracker stop failed: {}", e.getMessage()); }
 
         // Stop health monitors before shutting down executors.
@@ -1065,7 +1070,8 @@ public class RuneAlyticsPlugin extends Plugin {
         // inventory (or bank) accompanied by one of these three game messages.
         if (lower.contains("funny feeling like you're being followed")
                 || lower.contains("sneaking into your backpack")) {
-            screenshots.onPet(lastKilledBoss);
+            final long petAt = System.currentTimeMillis();
+            screenshots.onPet(() -> lastKillTime > petAt - PET_KILL_MS ? lastKilledBoss : null);
             final List<ItemStack> snap = rowInventorySnapshot;
             final boolean wentToBank = lower.contains("sneaking into your backpack");
             clientThread.invokeLater(() -> {
@@ -1297,6 +1303,9 @@ public class RuneAlyticsPlugin extends Plugin {
             });
             return;
         }
+
+        // The next world can have other stats: XP of both must not share a batch.
+        if (gs == GameState.HOPPING) xpTrackerManager.flushImmediate();
 
         if (gs == GameState.HOPPING || gs == GameState.CONNECTION_LOST) {
             // Same account, but the server re-sends variables after the hop/reconnect.
@@ -1648,6 +1657,12 @@ public class RuneAlyticsPlugin extends Plugin {
         if (config.enableXpTracker() && state.isLoggedIn()) {
             xpSessionManager.recordXp(skill, current);
         }
+
+        // The stats of a Leagues character are no baseline for the normal one, or the other way round.
+        EnumSet<WorldType> special = EnumSet.copyOf(TEMPORARY_WORLDS);
+        special.retainAll(client.getWorldType() == null ? EnumSet.noneOf(WorldType.class) : client.getWorldType());
+        if (!special.equals(baselineWorld)) previousXp.clear();
+        baselineWorld = special;
 
         // First observation for this skill is the baseline. Recorded before anything else
         // is checked, so the first gain after login counts even if linking takes a moment.

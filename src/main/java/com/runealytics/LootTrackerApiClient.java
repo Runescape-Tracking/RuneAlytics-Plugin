@@ -87,6 +87,7 @@ public class LootTrackerApiClient {
             String username,
             Map<String, List<LootStorageData.KillRecord>> killsByBoss,
             Map<String, LootStorageData.BossKillData> bossLookup) throws IOException {
+        websiteAway = false;   // what another upload met says nothing about this one
         if (killsByBoss == null || killsByBoss.isEmpty()) return true;
 
         List<JsonObject> killPayloads = new ArrayList<>();
@@ -531,7 +532,8 @@ public class LootTrackerApiClient {
         addLogin(rb);
 
         try (Response response = httpClient.newCall(rb.build()).execute()) {
-            websiteAway = RuneAlyticsHttp.isTemporary(response.code());
+            // An error 500 can be about this one upload, so it doesn't hold up the others.
+            websiteAway = RuneAlyticsHttp.isTemporary(response.code()) && response.code() != 500;
             if (!response.isSuccessful()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 state.uploadRefused(response.code(), responseBody);

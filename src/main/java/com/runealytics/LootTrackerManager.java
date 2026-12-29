@@ -621,6 +621,7 @@ public class LootTrackerManager {
 
                 // Quick in-memory update (no I/O, just data structure updates)
                 lastKill.getDrops().addAll(newDrops);
+                lastKill.setLootAt(System.currentTimeMillis());
                 lastKill.setSyncedToServer(false);
 
                 // Update aggregated stats quickly
@@ -820,9 +821,9 @@ public class LootTrackerManager {
             killNumber = effectiveClaim ? stats.getKillCount() : gameKC != null ? gameKC : stats.getKillCount() + 1;
             killRecord.setKillNumber(killNumber);
             stats.addKill(killRecord);
-            storageManager.addKill(
+            killRecord.setEventId(storageManager.addKill(
                     npcName, npcId, combatLevel, killNumber,
-                    world, state.getPrestige(), drops, location, killRecord.getKcMode());
+                    world, state.getPrestige(), drops, location, killRecord.getKcMode()));
         }
 
         notifyListeners(stats, killRecord);

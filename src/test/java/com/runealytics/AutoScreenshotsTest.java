@@ -136,7 +136,7 @@ public class AutoScreenshotsTest {
 
     @Test
     public void thingsInTheSameMomentShareOnePicture() {
-        screenshots.onPet("Zulrah");
+        screenshots.onPet(() -> "Zulrah");
         screenshots.onLootUpdated(boss, kill("Zulrah's scales", 9000, 2_000_000));
         screenshots.onXp(Skill.RANGED, Experience.getXpForLevel(99) - 5, Experience.getXpForLevel(99));
         passTime();
@@ -185,6 +185,86 @@ public class AutoScreenshotsTest {
     }
 
     @Test
+    public void anAnnouncedCountWithoutLootAndThingsMadeAreNoDrops() {
+        screenshots.onLootUpdated(boss, null);
+        screenshots.onLootUpdated(new BossKillStats(LootTrackerManager.SKILLING_PREFIX + "Crafting", 1), kill("Zenyte", 1, 9_000_000));
+        neverSent();
+    }
+
+    @Test
+    public void lootThatComesLateToItsKillStillCounts() {
+        LootStorageData.KillRecord kill = kill("Tanzanite fang", 1, 4_260_000);
+        kill.setTimestamp(System.currentTimeMillis() - 60_000);
+        kill.setLootAt(System.currentTimeMillis());
+        screenshots.onLootUpdated(boss, kill);
+        passTime();
+        verify(api, times(1)).sendScreenshot(any(), any(), any(), any());
+    }
+
+    @Test
+    public void aLatePopUpAndAKillReportedAfterAnotherOneGetNoSecondPicture() {
+        LootStorageData.KillRecord first = kill("Tanzanite fang", 1, 4_260_000);
+        first.setEventId("a");
+        LootStorageData.KillRecord reloaded = kill("Tanzanite fang", 1, 4_260_000);
+        reloaded.setEventId("a");
+        screenshots.onLootUpdated(boss, first);
+        passTime();
+        screenshots.onLootUpdated(boss, kill("Magic fang", 1, 5_000_000));
+        passTime();
+        screenshots.onLootUpdated(boss, reloaded);
+        screenshots.onGameMessage("New item added to your collection log: Jar of swamp");
+        passTime();
+        when(client.getVarcStrValue(VarClientID.NOTIFICATION_TITLE)).thenReturn("Collection log");
+        when(client.getVarcStrValue(VarClientID.NOTIFICATION_MAIN)).thenReturn("New item:<br>Jar of swamp");
+        popUp();
+        passTime();
+        verify(api, times(3)).sendScreenshot(any(), any(), any(), any());
+    }
+
+    @Test
+    public void anItemWhoseDropPictureWasNotTakenStillGetsOne() {
+        when(client.getVarbitValue(VarbitID.PVP_AREA_CLIENT)).thenReturn(1);
+        screenshots.onLootUpdated(boss, kill("Tanzanite fang", 1, 4_260_000));
+        neverSent();
+        when(client.getVarbitValue(VarbitID.PVP_AREA_CLIENT)).thenReturn(0);
+        screenshots.onGameMessage("New item added to your collection log: Tanzanite fang");
+        passTime();
+        verify(api).sendScreenshot(any(), any(), eq("New in the collection log: Tanzanite fang"), any());
+    }
+
+    @Test
+    public void nothingGoesToTheNextCharacter() {
+        screenshots.onPet(() -> "Zulrah");
+        when(state.getVerificationCode()).thenReturn("OTHER");
+        neverSent();
+        screenshots.onXp(Skill.RANGED, Experience.getXpForLevel(98), Experience.getXpForLevel(101));
+        passTime();
+        verify(api, times(1)).sendScreenshot(eq("OTHER"), eq("achievement"), eq("Level 99 Ranged"), any());
+    }
+
+    @Test
+    public void anUploadIsNotTriedAgainOnceSwitchedOff() {
+        when(api.sendScreenshot(any(), any(), any(), any())).thenReturn("");
+        when(webWorker.schedule(any(Runnable.class), anyLong(), any())).thenAnswer(i -> { due.add(i.getArgument(0)); return null; });
+        screenshots.onPet(() -> null);
+        passTime();
+        when(config.screenshots()).thenReturn(false);
+        passTime();
+        verify(api, times(1)).sendScreenshot(any(), any(), any(), any());
+    }
+
+    @Test
+    public void theLevelUpMessageIsNotHidden() throws Exception {
+        Widget box = widget(new Rectangle(0, 400, 500, 200), "");
+        Widget level = widget(new Rectangle(0, 400, 500, 150), "");
+        when(client.getWidget(InterfaceID.Chatbox.UNIVERSE)).thenReturn(box);
+        when(client.getWidget(InterfaceID.LevelupDisplay.UNIVERSE)).thenReturn(level);
+        screenshots.onXp(Skill.COOKING, Experience.getXpForLevel(90) - 1, Experience.getXpForLevel(90));
+        passTime();
+        assertLight(sentPicture(), 250, 500);
+    }
+
+    @Test
     public void levelsCountFromTheChosenLevelAndOnlyWhenReached() {
         screenshots.onXp(Skill.COOKING, Experience.getXpForLevel(89) - 1, Experience.getXpForLevel(89));
         screenshots.onXp(Skill.COOKING, Experience.getXpForLevel(90), Experience.getXpForLevel(90) + 50);
@@ -202,27 +282,27 @@ public class AutoScreenshotsTest {
         old.setTimestamp(System.currentTimeMillis() - AutoScreenshots.FRESH_MS - 1000);
         screenshots.onLootUpdated(boss, old);
         when(config.screenshotPets()).thenReturn(false);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
     }
 
     @Test
     public void nothingWhileSwitchedOffHereOrOnTheWebsite() {
         when(config.screenshots()).thenReturn(false);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         when(config.screenshots()).thenReturn(true);
         when(state.isScreenshotsEnabled()).thenReturn(false);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         when(state.isScreenshotsEnabled()).thenReturn(true);
         when(state.isVerified()).thenReturn(false);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
     }
 
     @Test
     public void neverInTheWilderness() {
         when(client.getVarbitValue(VarbitID.INSIDE_WILDERNESS)).thenReturn(1);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
     }
 
@@ -230,19 +310,19 @@ public class AutoScreenshotsTest {
     public void neverWithTheBankOrPinOpenAnotherCharacterOrLoggedOut() {
         Widget open = mock(Widget.class);
         when(client.getWidget(InterfaceID.BANKPIN_KEYPAD, 0)).thenReturn(open);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
         when(client.getWidget(InterfaceID.BANKPIN_KEYPAD, 0)).thenReturn(null);
         when(client.getWidget(InterfaceID.BANKMAIN, 0)).thenReturn(open);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
         when(client.getWidget(InterfaceID.BANKMAIN, 0)).thenReturn(null);
         when(identity.canSync()).thenReturn(false);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
         when(identity.canSync()).thenReturn(true);
         when(client.getGameState()).thenReturn(GameState.LOGIN_SCREEN);
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         neverSent();
     }
 
@@ -255,7 +335,7 @@ public class AutoScreenshotsTest {
         when(client.getWidget(InterfaceID.Chatbox.UNIVERSE)).thenReturn(box);
         when(client.getWidget(InterfaceID.PmChat.CONTAINER)).thenReturn(pm);
 
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         passTime();
         BufferedImage sent = sentPicture();
         assertDark(sent, 250, 500);
@@ -294,7 +374,7 @@ public class AutoScreenshotsTest {
     public void triesAgainOnlyWhenItMayWorkLater() {
         when(api.sendScreenshot(any(), any(), any(), any())).thenReturn("");
         when(webWorker.schedule(any(Runnable.class), anyLong(), any())).thenAnswer(i -> { due.add(i.getArgument(0)); return null; });
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         for (int i = 0; i < 6; i++) passTime();
         verify(api, times(3)).sendScreenshot(any(), any(), any(), any());
         verify(chat, never()).queue(any());
@@ -303,9 +383,9 @@ public class AutoScreenshotsTest {
     @Test
     public void aRefusalIsToldOnce() {
         when(api.sendScreenshot(any(), any(), any(), any())).thenReturn("You have 50 screenshots.");
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         passTime();
-        screenshots.onPet(null);
+        screenshots.onPet(() -> null);
         passTime();
         ArgumentCaptor<QueuedMessage> message = ArgumentCaptor.forClass(QueuedMessage.class);
         verify(chat, times(1)).queue(message.capture());

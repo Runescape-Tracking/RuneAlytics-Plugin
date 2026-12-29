@@ -115,8 +115,13 @@ public class CharacterSwitchTest {
         verify(xpTrackerManager).onXpGained(Skill.MAGIC, 60, 1100);
         // The stats of a Leagues character are not this character's.
         when(client.getWorldType()).thenReturn(EnumSet.of(WorldType.MEMBERS, WorldType.SEASONAL));
-        xp(1150);
+        xp(5000);
+        verify(xpTrackerManager, never()).onXpGained(Skill.MAGIC, 3900, 0);
+        xp(5050);
         verify(xpTrackerManager).onXpGained(Skill.MAGIC, 50, 0);
+        // Hopping sends what was gained before the world changes.
+        gameState(GameState.HOPPING);
+        verify(xpTrackerManager).flushImmediate();
     }
 
     @Test

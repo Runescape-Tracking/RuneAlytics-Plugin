@@ -356,7 +356,8 @@ public class LootStorageManager {
         addKill(npcName, npcId, combatLevel, killNumber, world, prestige, drops, location, null);
     }
 
-    void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
+    /** @return the id the kill has here and on the website */
+    String addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
                  int prestige, List<LootStorageData.DropRecord> drops,
                  PlayerLocationSnapshot location, String kcMode) {
         // Snapshot first so a caller mutating the list cannot desync the
@@ -438,6 +439,7 @@ public class LootStorageManager {
             currentData.setRevision(currentData.getRevision() + 1);
 
             scheduleSave();
+            return killRecord.getEventId();
         }
     }
 

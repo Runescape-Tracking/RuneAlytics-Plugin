@@ -576,7 +576,7 @@ public interface RunealyticsConfig extends Config {
     @ConfigSection(
             name = "Automatic Screenshots",
             description = "Save pictures of your big moments on your RuneAlytics.com profile. Only you can see them until you share them there. "
-                    + "Never taken in the Wilderness or with your bank open.",
+                    + "Never taken where players can attack you or with your bank open.",
             position = 8,
             closedByDefault = true
     )

@@ -104,6 +104,9 @@ public class LootStorageData {
         /** A claim whose kill the game may still be about to count. */
         private transient boolean unlinked;
 
+        /** When loot was added to a kill that was recorded without it. */
+        private transient long lootAt;
+
         @SerializedName("timestamp")
         private long timestamp;
 
