@@ -353,13 +353,13 @@ public class LootStorageManager {
     public void addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
                         int prestige, List<LootStorageData.DropRecord> drops,
                         PlayerLocationSnapshot location) {
-        addKill(npcName, npcId, combatLevel, killNumber, world, prestige, drops, location, null);
+        addKill(npcName, npcId, combatLevel, killNumber, world, prestige, drops, location, null, null);
     }
 
     /** @return the id the kill has here and on the website */
     String addKill(String npcName, int npcId, int combatLevel, int killNumber, int world,
                  int prestige, List<LootStorageData.DropRecord> drops,
-                 PlayerLocationSnapshot location, String kcMode) {
+                 PlayerLocationSnapshot location, String kcMode, RunDetails.Run run) {
         // Snapshot first so a caller mutating the list cannot desync the
         // pre-computed totals from the stored kill, or throw CME mid-add.
         List<LootStorageData.DropRecord> snapshot =
@@ -413,6 +413,7 @@ public class LootStorageManager {
             killRecord.setLocation(location);
             killRecord.setEventId(UUID.randomUUID().toString());
             killRecord.setKcMode(kcMode);
+            killRecord.setRun(run);
 
             // Add kill to list
             bossData.getKills().add(killRecord);

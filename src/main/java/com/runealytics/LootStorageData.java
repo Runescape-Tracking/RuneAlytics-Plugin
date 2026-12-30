@@ -101,6 +101,10 @@ public class LootStorageData {
         @SerializedName("kc_mode")
         private String kcMode;
 
+        /** Points, team, delve or wave of the raid or run the loot is from. */
+        @SerializedName("run")
+        private RunDetails.Run run;
+
         /** A claim whose kill the game may still be about to count. */
         private transient boolean unlinked;
 
