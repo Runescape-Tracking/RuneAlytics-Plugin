@@ -126,6 +126,9 @@ public class LootTrackerManager {
     //  INJECTED DEPENDENCIES
     // ═════════════════════════════════════════════════════════════════════════
 
+    /** The plugin's own, once it has started. */
+    RunDetails runDetails = new RunDetails();
+
     private final Client                   client;
     private final ClientThread             clientThread;
     private final ItemManager              itemManager;
@@ -823,7 +826,8 @@ public class LootTrackerManager {
             stats.addKill(killRecord);
             killRecord.setEventId(storageManager.addKill(
                     npcName, npcId, combatLevel, killNumber,
-                    world, state.getPrestige(), drops, location, killRecord.getKcMode()));
+                    world, state.getPrestige(), drops, location, killRecord.getKcMode(),
+                    chestReward ? runDetails.take(npcName) : null));
         }
 
         notifyListeners(stats, killRecord);
@@ -2248,6 +2252,7 @@ public class LootTrackerManager {
 
     /** A run the game reported as finished, with its time when it gave one. */
     void addCompletion(CompletionTracker.Completion c) {
+        runDetails.onCompletion(c, client);
         if (storageManager.account() == null) return;   // no character to keep it for
         c.gameMode = state.getCurrentGameMode();
         c.world = client.getWorld();

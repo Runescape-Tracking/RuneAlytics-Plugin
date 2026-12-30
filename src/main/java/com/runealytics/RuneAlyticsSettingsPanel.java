@@ -44,7 +44,7 @@ public class RuneAlyticsSettingsPanel extends JPanel {
     private static final Color DIM_TEXT         = new Color(190, 190, 190);
 
     /** The same as in build.gradle. */
-    static final String VERSION = "2.1.2";
+    static final String VERSION = "2.1.3";
 
     private final RuneAlyticsVerificationPanel verificationPanel;
     private final RunealyticsConfig            config;

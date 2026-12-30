@@ -277,6 +277,7 @@ public class RuneAlyticsPlugin extends Plugin {
     private int pickpocketTick = -1;
     /** Runs the game reported as finished, with their times. */
     private final CompletionTracker completions = new CompletionTracker(this::onCompletion);
+    private final RunDetails runDetails = new RunDetails();
 
     /** Worlds where the skills are not the character's own. */
     private static final Set<WorldType> TEMPORARY_WORLDS = EnumSet.of(WorldType.DEADMAN, WorldType.SEASONAL,
@@ -391,6 +392,7 @@ public class RuneAlyticsPlugin extends Plugin {
         // Until the website says otherwise (heartbeat "debug_logging": true), only
         // critical RuneAlytics log lines (failures/errors) are written.
         RuneAlyticsLogGate.install();
+        lootManager.runDetails = runDetails;
 
         // Loot files live in ~/.runelite/plugin-data/runealytics. If the directory
         // can't be resolved, loot tracking still works in memory for the session.
@@ -738,6 +740,7 @@ public class RuneAlyticsPlugin extends Plugin {
         if (hs == null || !hs.isMine()) return;
 
         damagedNpcs.put(((NPC) target).getIndex(), (NPC) target);
+        if (raidParty(RunDetails.TOMBS) > 0) runDetails.onTombsHit((NPC) target, hs.getAmount());
     }
 
     @Subscribe
@@ -748,6 +751,8 @@ public class RuneAlyticsPlugin extends Plugin {
         deathRecoveryGuard.onActorDeath(event);
 
         if (!config.enableLootTracking()) return;
+
+        if (actor == client.getLocalPlayer() && raidParty(RunDetails.TOMBS) > 0) runDetails.onTombsDeath();
 
         if (!(actor instanceof NPC)) return;
 
@@ -1056,6 +1061,7 @@ public class RuneAlyticsPlugin extends Plugin {
 
         String msg   = event.getMessage();
         String lower = msg.toLowerCase();
+        runDetails.onMessage(msg, raidParty(RunDetails.TOMBS));
 
         // The game reports a pickpocket as NPC loot; it is not a kill.
         if (PICKPOCKET_PATTERN.matcher(msg).matches()) {
@@ -1171,6 +1177,9 @@ public class RuneAlyticsPlugin extends Plugin {
         // ── Remember the spot outside instances (shown while inside one) ──────
         instanceLocations.onGameTick();
 
+        // ── Points, delves and waves of the run going on ──────────────────────
+        runDetails.onTick(client, raidParty(RunDetails.TOMBS) > 0);
+
         // ── Death recovery guard: update region tracking ──────────────────────
         deathRecoveryGuard.onGameTick();
 
@@ -1262,6 +1271,7 @@ public class RuneAlyticsPlugin extends Plugin {
             state.nextSessionGeneration();
 
             completions.flush();
+            runDetails.reset();
 
             // Flush this account's loot to the server BEFORE marking logged-out,
             // so the sync slot can still be claimed and the live-sync path can't

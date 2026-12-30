@@ -111,6 +111,7 @@ public class LootTrackerApiClient {
                 }
 
                 JsonObject killPayload = LootKillJsonBuilder.buildKill(kill, npcName, npcId, prestige);
+                if (kill.getRun() != null && kill.getRun().known()) killPayload.add("run", gson.toJsonTree(kill.getRun()));
 
                 killPayloads.add(killPayload);
             }
