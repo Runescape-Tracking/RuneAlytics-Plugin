@@ -58,7 +58,7 @@ RuneLite gets a version without our tests and tools. A workflow makes it.
 
    Change `warning=` only when the plugin starts sending another kind of information.
 3. Click **Commit changes...**
-4. Commit message: `update runealytics`
+4. Commit message: the version and what is new, for example `Update RuneAlytics to 2.1.3: raid points, delves and waves`
 5. Choose **Create a new branch for this commit and start a pull request**. Name it, for example, `runealytics-2.1.3`.
 6. Click **Propose changes**.
 
@@ -70,7 +70,17 @@ GitHub first suggests our own fork as the target. That has to change.
 2. Set **base repository** to `runelite/plugin-hub` and **base** to `master`.
 3. **Head repository** stays `Runescape-Tracking/plugin-hub`, **compare** is your new branch.
 4. Check that it says **1 file changed**, with only the `commit=` line in red and green.
-5. Click **Create pull request**. Title: `update runealytics`. In the text, say in a few lines what is new.
+5. Click **Create pull request**. Always give it a real title and say what changed:
+
+   ```
+   Title: Update RuneAlytics to X.Y.Z: <what is new, in a few words>
+
+   ## What changed
+   - <each new feature or fix, one line>
+
+   ## Data sent to runealytics.com
+   - <what is new, or "Nothing new">
+   ```
 6. Click **Create pull request** again.
 
 ## Step 6: Until it is live
