@@ -2,7 +2,6 @@
 
 **Date:** 2026-08-21  
 **Status:** Phase 1 Complete - Foundation & Testing Infrastructure  
-**Branch:** `claude/runealytics-loot-audit-y9uijz`
 
 ---
 
@@ -549,5 +548,4 @@ Future phases will add script-based detection, transaction IDs, and specialized 
 
 ---
 
-**Branch:** `claude/runealytics-loot-audit-y9uijz`  
 **Ready for:** Code review, testing, and deployment
